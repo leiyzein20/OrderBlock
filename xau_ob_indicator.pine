@@ -1,0 +1,1304 @@
+//@version=6
+// =====================================================================================
+//  XAU OB Assistant  ·  Pine Script v6  ·  made for XAUUSD (spot gold)
+// -------------------------------------------------------------------------------------
+//  PLEASE READ FIRST
+//  • This is an EDUCATIONAL tool for study, forward-testing and backtesting.
+//  • There is no peer-reviewed evidence that order blocks or fair value gaps beat
+//    randomly chosen zones. Signals are NOT guaranteed trades and this is NOT
+//    financial advice. Test on a demo account or with very small size first.
+//  • Gold can move $10+ in seconds around news. Always use a stop loss.
+//
+//  HOW IT WORKS (short version)
+//  1. A "zone timeframe" (15 minutes when your chart is 15m, 5m or 1m) finds market
+//     structure (BOS / CHoCH / MSS), fair value gaps (pink) and order blocks (grey).
+//     It only reads CLOSED candles of that timeframe, so nothing repaints.
+//  2. Every box is pinned to the real open TIME of its candle, so the same box sits
+//     on the same candles on the 15m, 5m and 1m charts.
+//  3. Order blocks get a quality score out of 6. Only high scorers are drawn.
+//  4. On the 1m and 5m charts a BUY / SELL arrow appears only when price taps a
+//     high-quality zone for the FIRST time and the small chart confirms the turn
+//     (inversion FVG and/or market structure shift) inside a killzone.
+//  5. Hover any small label (OB, FVG, BOS, BUY...) to read a plain-English explanation.
+//     The dashboard (top right) and the price tags repeat every important number.
+// =====================================================================================
+indicator("XAU OB Assistant", shorttitle = "XAU OB", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 200)
+
+// =====================================================================================
+// SETTINGS (beginners only need group 1; everything else is already set for you)
+// =====================================================================================
+string G1 = "1 · Quick settings (start here)"
+float  iEquity   = input.float(1000.0, "Account size ($)", minval = 1, group = G1, tooltip = "Your trading account balance in US dollars. Used only to work out the lot size for each signal.")
+float  iRiskPct  = input.float(1.0, "Risk per trade (%)", minval = 0.1, maxval = 5.0, step = 0.1, group = G1, tooltip = "How much of your account you are willing to lose if the stop loss is hit. 1% of $1,000 = $10. Beginners: stay between 0.5% and 1%.")
+bool   iShowSig  = input.bool(true, "Show BUY / SELL signals", group = G1, tooltip = "Arrows only appear on the 1-minute and 5-minute charts. Higher charts are your 'planning map'.")
+bool   iShowDash = input.bool(true, "Show dashboard", group = G1, tooltip = "The small table in the top-right corner: trend, killzone, news, current setup, last signal and results.")
+bool   iLearn    = input.bool(false, "Learning mode (also show low-score zones)", group = G1, tooltip = "Shows every order block, even weak ones (very faint). Weak zones never give signals. Leave OFF for a clean chart.")
+string iNews1    = input.string("", "News time 1 (Manila time, HH:MM)", group = G1, tooltip = "Type today's high-impact news time in Philippine time, for example 20:30 for US CPI or NFP. No signals appear close to this time. Leave empty if there is no news.")
+string iNews2    = input.string("", "News time 2 (Manila time, HH:MM)", group = G1, tooltip = "A second news time, for example 02:00 for an FOMC decision. Leave empty if not needed.")
+int    iNewsBuf  = input.int(30, "News buffer (minutes before and after)", minval = 0, maxval = 180, group = G1, tooltip = "No signals this many minutes before AND after each news time.")
+
+string G2 = "2 · Higher Timeframe"
+string iTfMode   = input.string("Auto", "Zone timeframe", options = ["Auto", "Manual"], group = G2, tooltip = "Auto: 1m, 5m and 15m charts use 15-minute zones. 1H uses 1H, 2H uses 2H, 3H uses 3H, 4H uses 4H, 1D uses 1D. Manual: pick your own below.")
+string iTfMan    = input.timeframe("15", "Manual zone timeframe", group = G2, tooltip = "Only used when 'Zone timeframe' is Manual. It must be the same as or higher than your chart timeframe.")
+bool   iShowPOI  = input.bool(true, "Show higher-timeframe POIs (dashed outlines)", group = G2, tooltip = "POI = point of interest. Order blocks from the next two higher timeframes (1H and 4H when you trade 15m zones), drawn as thin dashed outlines behind your zones.")
+int    iMaxPoi   = input.int(2, "Max POIs per side", minval = 1, maxval = 5, group = G2, tooltip = "Only the nearest ones to price are kept, to keep the chart clean.")
+int    iPoiLife  = input.int(5, "POI life (trading days)", minval = 1, maxval = 20, group = G2, tooltip = "Higher-timeframe POIs are removed after this many gold trading days.")
+
+string G3 = "3 · Order Blocks"
+int    iMinScore = input.int(3, "Minimum zone score (0-6)", minval = 0, maxval = 6, group = G3, tooltip = "Order blocks are scored out of 6 (hover a zone label to see why). Only zones with at least this score are drawn and can give signals. Higher = fewer but stronger zones.")
+int    iMaxZones = input.int(3, "Max active order blocks per side", minval = 1, maxval = 10, group = G3, tooltip = "Only the nearest untouched order blocks above and below price are kept.")
+int    iZoneLife = input.int(1, "Zone life (trading days)", minval = 1, maxval = 10, group = G3, tooltip = "For 15m zones: an untouched zone stops extending when the gold trading day ends (17:00 New York = 06:00 Manila in winter, 05:00 in summer). Zones on 1H-4H charts use the POI life instead, daily zones 4x the POI life.")
+bool   iShowMT   = input.bool(true, "Show 50% line (mean threshold)", group = G3, tooltip = "A dashed line through the middle of each order block. Strong zones usually hold above (buy zone) or below (sell zone) this line.")
+string iInvMode  = input.string("Delete", "Broken zones", options = ["Delete", "Dotted outline"], group = G3, tooltip = "A zone is broken when a candle BODY of the zone timeframe closes beyond its far edge. Delete it, or keep it as a dotted outline for study.")
+
+string G4 = "4 · Fair Value Gaps"
+bool   iShowFvg  = input.bool(true, "Show fair value gaps (pink)", group = G4, tooltip = "A 3-candle gap left by a fast move. Shown as proof that the move was strong.")
+float  iFvgMult  = input.float(0.25, "Minimum gap size (x ATR)", minval = 0.05, maxval = 2.0, step = 0.05, group = G4, tooltip = "Gaps smaller than this part of the average candle range (ATR 14) are ignored. 0.25 = a quarter of a normal candle.")
+int    iMaxFvg   = input.int(3, "Max active FVGs per side", minval = 1, maxval = 10, group = G4, tooltip = "Only the nearest untouched gaps above and below price are kept.")
+
+string G5 = "5 · Structure"
+bool   iShowStr  = input.bool(true, "Show BOS / CHoCH / MSS", group = G5, tooltip = "Dotted lines at broken swing levels with a small label. Only candle BODY closes count. A wick through a level is a liquidity sweep, not a break.")
+int    iPivLen   = input.int(3, "Swing strength (candles each side)", minval = 2, maxval = 10, group = G5, tooltip = "A swing high needs this many lower highs on each side. 3 = balanced. Higher = fewer, bigger swings.")
+int    iMaxStr   = input.int(6, "Max structure labels", minval = 1, maxval = 20, group = G5, tooltip = "Older structure labels are removed.")
+
+string G6 = "6 · Entry Signals"
+string iEntryTfs = input.string("1m and 5m", "Show entries on", options = ["1m and 5m", "1m only"], group = G6, tooltip = "Charts on which BUY / SELL arrows can appear. 15m and higher charts never show arrows.")
+string iConfirm  = input.string("IFVG or MSS", "Confirmation needed", options = ["IFVG or MSS", "IFVG and MSS", "IFVG only", "MSS only"], group = G6, tooltip = "What the small chart must show after the zone is tapped. IFVG = a gap in the wrong direction is closed through by a candle body. MSS = a candle body closes beyond the last small swing. Getting BOTH adds a point to the grade.")
+int    iWindow   = input.int(4, "Signal window (zone candles after the tap)", minval = 1, maxval = 12, group = G6, tooltip = "After the first tap, confirmation must come within this many zone-timeframe candles. 4 x 15m = 1 hour.")
+string iMinGrade = input.string("A (6+ of 8)", "Minimum grade", options = ["A (6+ of 8)", "B (4+ of 8)"], group = G6, tooltip = "Signal grade = zone score (max 6) + 1 if inducement was swept + 1 if both IFVG and MSS confirmed. A = 6 or more (recommended).")
+bool   iShowB    = input.bool(false, "Show B-grade setups as small grey dots", group = G6, tooltip = "For study only. B-grade setups do not get arrows, trade lines or alerts.")
+bool   iUseTrend = input.bool(true, "Only trade with the zone-timeframe trend", group = G6, tooltip = "BUY only when the last 15m structure break was bullish, SELL only when it was bearish.")
+bool   iUseHtf   = input.bool(true, "Require a higher-timeframe reason", group = G6, tooltip = "The zone must sit in or near a 1H/4H order block, OR it must have formed right after a liquidity sweep (previous day high/low, Asian range, session high/low or a swing).")
+bool   iUseRoom  = input.bool(true, "Require room to TP2", group = G6, tooltip = "Skip the signal if obvious liquidity (swing high/low, previous day high/low or Asian high/low) sits between the entry and TP2.")
+
+string G7 = "7 · Risk & Targets"
+string iStopMode = input.string("Entry swing", "Stop loss at", options = ["Entry swing", "Zone far edge"], group = G7, tooltip = "Entry swing: beyond the lowest low (buy) or highest high (sell) made since the tap. Zone far edge: beyond the whole order block (wider, safer, smaller lot).")
+float  iStopBuf  = input.float(0.40, "Stop buffer ($)", minval = 0.0, maxval = 5.0, step = 0.05, group = G7, tooltip = "Extra distance added beyond the stop level, to survive your broker's spread and small spikes.")
+float  iMinStop  = input.float(1.50, "Minimum stop ($)", minval = 0.1, maxval = 20.0, step = 0.1, group = G7, tooltip = "If the stop is closer than this to the entry it is widened to this distance. Very tight stops on gold get hit by noise.")
+float  iTp1R     = input.float(1.0, "TP1 (x risk)", minval = 0.5, maxval = 5.0, step = 0.25, group = G7, tooltip = "TP1 = entry + this many times the stop distance. Many traders move the stop to entry when TP1 is hit.")
+float  iTp2R     = input.float(2.0, "TP2 (x risk)", minval = 1.0, maxval = 10.0, step = 0.25, group = G7, tooltip = "Main target. The results row counts a win when TP2 is hit before the stop.")
+bool   iUseTp3   = input.bool(true, "TP3 = next liquidity level beyond TP2", group = G7, tooltip = "Adds a third target at the nearest swing high/low, previous day high/low or Asian high/low beyond TP2.")
+float  iContract = input.float(100.0, "Ounces per 1.00 lot", minval = 1.0, maxval = 1000.0, group = G7, tooltip = "Most MetaTrader brokers: 1.00 lot of XAUUSD = 100 ounces. Check your broker's contract size.")
+int    iLineBars = input.int(20, "Trade line length (candles)", minval = 5, maxval = 100, group = G7, tooltip = "How far to the right the Entry / Stop / TP lines reach. They disappear when the stop or the last target is hit.")
+bool   iShowStat = input.bool(true, "Show results row in dashboard", group = G7, tooltip = "Counts signals, TP1 hits, TP2 wins and stop losses on the loaded chart history.")
+
+string G8 = "8 · Sessions (New York time, summer time is automatic)"
+bool   iUseKZ    = input.bool(true, "Only signal inside killzones", group = G8, tooltip = "Killzones are the busiest hours, when order blocks work best.")
+string iLonSess  = input.session("0200-0500", "London killzone", group = G8, tooltip = "In New York time, so it shifts automatically with US daylight saving. 02:00-05:00 New York = 15:00-18:00 Manila (winter) or 14:00-17:00 Manila (summer).")
+string iNySess   = input.session("0700-1000", "New York AM killzone", group = G8, tooltip = "07:00-10:00 New York = 20:00-23:00 Manila (winter) or 19:00-22:00 Manila (summer).")
+string iAsiaSess = input.session("2000-0000", "Asian range", group = G8, tooltip = "20:00-00:00 New York = 09:00-13:00 Manila (winter). Its high and low are liquidity levels.")
+bool   iBlockRol = input.bool(true, "Block the rollover hour", group = G8, tooltip = "No signals 17:00-18:00 New York (06:00-07:00 Manila in winter). Spreads are wide and prices jump at the daily rollover.")
+bool   iShowLvl  = input.bool(true, "Show PDH / PDL and Asian high / low", group = G8, tooltip = "Short dotted lines on the right: previous gold-day high/low and the Asian range high/low.")
+bool   iShowKZBg = input.bool(false, "Shade killzones on the chart", group = G8, tooltip = "Light yellow background during the London and New York AM killzones.")
+
+string G9 = "9 · Colors"
+color  cObFill   = input.color(color.new(color.gray, 80), "Order block fill", group = G9)
+color  cBullBrd  = input.color(color.new(color.green, 60), "Bullish order block border", group = G9)
+color  cBearBrd  = input.color(color.new(color.red, 60), "Bearish order block border", group = G9)
+color  cFvgFill  = input.color(color.new(#FF69B4, 80), "FVG fill", group = G9)
+color  cFvgBrd   = input.color(color.new(#FF69B4, 70), "FVG border", group = G9)
+color  cPoiCol   = input.color(color.new(color.gray, 40), "Higher-timeframe POI outline", group = G9)
+color  cBullStr  = input.color(color.new(color.green, 30), "Bullish structure", group = G9)
+color  cBearStr  = input.color(color.new(color.red, 30), "Bearish structure", group = G9)
+color  cTextCol  = input.color(color.gray, "Zone label text", group = G9)
+color  cLvlCol   = input.color(color.new(color.orange, 30), "PDH / PDL / Asian levels", group = G9)
+color  cEntryCol = input.color(color.white, "Entry line", group = G9)
+color  cSlCol    = input.color(color.red, "Stop loss line", group = G9)
+color  cTpCol    = input.color(color.green, "Take profit lines", group = G9)
+
+string G10 = "10 · Alerts & Debug"
+bool   iAlSig    = input.bool(true, "Alert: BUY / SELL signal (full trade plan)", group = G10, tooltip = "Create ONE alert with condition 'Any alert() function call' and tick 'Notify in app' to get these on your phone.")
+bool   iAlZone   = input.bool(false, "Alert: new high-quality order block", group = G10)
+bool   iAlTap    = input.bool(false, "Alert: order block tapped (watch the 1m chart)", group = G10)
+bool   iDebug    = input.bool(false, "Debug mode", group = G10, tooltip = "Adds raw values and IDs to tooltips and writes events to the Pine Logs panel.")
+
+// =====================================================================================
+// CONSTANTS
+// =====================================================================================
+string TZ_NY = "America/New_York"
+string TZ_PH = "Asia/Manila"
+
+// =====================================================================================
+// DATA TYPES
+// =====================================================================================
+// One zone on the chart: an order block (kind 0), a fair value gap (kind 1)
+// or a higher-timeframe point of interest (kind 2).
+type Zone
+    int    id
+    int    dir
+    int    kind
+    float  top
+    float  bottom
+    int    left
+    int    tfSec
+    int    born
+    int    bornDay
+    int    state   = 0
+    int    endDay  = 0
+    int    tapTime
+    float  extreme
+    int    score   = 0
+    int    weak    = 0
+    int    poiConf = 0
+    int    origin  = 0
+    int    idm     = 0
+    int    gotIfvg = 0
+    int    gotMss  = 0
+    int    used    = 0
+    int    dotDone = 0
+    string name
+    string checks
+    color  fillCol
+    box    bx
+    line   mt
+    label  lb
+
+// One BOS / CHoCH / MSS drawing.
+type Mark
+    int   t
+    float lvl
+    line  ln
+    label lb
+
+// One signal with its trade lines, used for the results row.
+type Trade
+    int          dir
+    float        entry
+    float        sl
+    float        tp1
+    float        tp2
+    float        tp3
+    int          bornDay
+    int          result = 0
+    int          tp1Hit = 0
+    array<line>  lns
+    array<label> tags
+
+// =====================================================================================
+// SMALL HELPER FUNCTIONS
+// =====================================================================================
+// Price as text with the symbol's tick size, e.g. 2651.80
+fmt(float x) =>
+    str.tostring(x, format.mintick)
+
+// Reads one yes/no flag (bit n) from a packed number.
+bitOn(int f, int n) =>
+    int(math.floor(f / math.pow(2, n))) % 2
+
+// Timeframe string -> friendly name.
+tfName(string tf) =>
+    switch tf
+        "1"   => "1m"
+        "3"   => "3m"
+        "5"   => "5m"
+        "15"  => "15m"
+        "30"  => "30m"
+        "60"  => "1H"
+        "120" => "2H"
+        "180" => "3H"
+        "240" => "4H"
+        "D"   => "1D"
+        "1D"  => "1D"
+        => tf
+
+// Is a price level inside a zone, or within "tol" of it?
+near(float lvl, float top, float bot, float tol) =>
+    not na(lvl) and lvl >= bot - tol and lvl <= top + tol
+
+// Did this candle's wick go below a level while its body closed back above? (liquidity sweep)
+sweptBelow(float lvl) =>
+    not na(lvl) and low < lvl and close > lvl
+
+// Did this candle's wick go above a level while its body closed back below?
+sweptAbove(float lvl) =>
+    not na(lvl) and high > lvl and close < lvl
+
+// Previous gold trading-day high/low. The gold day starts at 17:00 New York,
+// so we shift the time by +7 hours and read the calendar day in New York.
+// (Alternative: timeframe.change("1D"), which follows the symbol's daily session.)
+dayLevels() =>
+    int  td = dayofmonth(time + 7 * 3600000, "America/New_York")
+    bool nd = td != td[1]
+    var float dHi = na
+    var float dLo = na
+    var float pdh = na
+    var float pdl = na
+    if nd
+        pdh := dHi
+        pdl := dLo
+        dHi := high
+        dLo := low
+    else
+        dHi := na(dHi) ? high : math.max(dHi, high)
+        dLo := na(dLo) ? low : math.min(dLo, low)
+    [pdh, pdl, nd]
+
+// High/low of a session (New York time). Returns the running high/low of the
+// current session and the high/low of the last finished one.
+sessionHL(string sess) =>
+    bool inS = not na(time(timeframe.period, sess, "America/New_York"))
+    var float curHi  = na
+    var float curLo  = na
+    var float lastHi = na
+    var float lastLo = na
+    if inS and not inS[1]
+        curHi := high
+        curLo := low
+    else if inS
+        curHi := math.max(curHi, high)
+        curLo := math.min(curLo, low)
+    if not inS and inS[1]
+        lastHi := curHi
+        lastLo := curLo
+    [curHi, curLo, lastHi, lastLo, inS]
+
+// "HH:MM" text from minutes after midnight.
+hhmm(int m) =>
+    int mm = ((m % 1440) + 1440) % 1440
+    int h  = int(math.floor(mm / 60))
+    int mi = mm % 60
+    (h < 10 ? "0" : "") + str.tostring(h) + ":" + (mi < 10 ? "0" : "") + str.tostring(mi)
+
+// Session start / end in minutes after midnight, from a string like "0200-0500".
+sessStart(string s) =>
+    int(str.tonumber(str.substring(s, 0, 2))) * 60 + int(str.tonumber(str.substring(s, 2, 4)))
+sessEnd(string s) =>
+    int(str.tonumber(str.substring(s, 5, 7))) * 60 + int(str.tonumber(str.substring(s, 7, 9)))
+
+// News time "HH:MM" -> minutes after midnight (na when empty or invalid).
+newsMin(string s) =>
+    float res = na
+    if str.length(s) >= 4
+        array<string> parts = str.split(s, ":")
+        if array.size(parts) == 2
+            float h = str.tonumber(array.get(parts, 0))
+            float m = str.tonumber(array.get(parts, 1))
+            if not na(h) and not na(m) and h >= 0 and h < 24 and m >= 0 and m < 60
+                res := h * 60 + m
+    res
+
+// Minutes between now and a news time (handles midnight).
+newsDist(float nm, int nowM) =>
+    float d = na(nm) ? 9999.0 : math.abs(nowM - nm)
+    math.min(d, 1440.0 - d)
+
+// Nearest liquidity level beyond "from" in the trade direction.
+nextLevel(int dir, float ref, float a, float b, float c) =>
+    float best = na
+    for lv in array.from(a, b, c)
+        if not na(lv) and (dir == 1 ? lv > ref : lv < ref)
+            if na(best) or math.abs(lv - ref) < math.abs(best - ref)
+                best := lv
+    best
+
+trendTxt(int t) =>
+    t == 1 ? "▲ Bullish" : t == -1 ? "▼ Bearish" : "— (not enough data)"
+
+ck(int v) =>
+    v == 1 ? "✔" : "✖"
+
+// =====================================================================================
+// THE ZONE ENGINE
+// Runs on the zone timeframe (and on the 1H/4H POI timeframes) through
+// request.security(). It finds swings, structure breaks, fair value gaps and order
+// blocks using ONLY that timeframe's candles. Every returned value is offset by [1]
+// and requested with lookahead_on: TradingView's documented non-repainting pattern,
+// so the chart only ever receives values of a fully CLOSED higher-timeframe candle.
+// =====================================================================================
+zoneEngine(int pivLen, float fvgMult, string asiaSess, string lonSess, string nySess) =>
+    // Step 0: measurements needed on every candle
+    float hAtr = ta.atr(14)
+    float hPH  = ta.pivothigh(high, pivLen, pivLen)
+    float hPL  = ta.pivotlow(low, pivLen, pivLen)
+    [hPdh, hPdl, hNewDay] = dayLevels()
+    [hAsH, hAsL, hAsLH, hAsLL, hInAs] = sessionHL(asiaSess)
+    [hLoH, hLoL, hLoLH, hLoLL, hInLo] = sessionHL(lonSess)
+    [hNyH, hNyL, hNyLH, hNyLL, hInNy] = sessionHL(nySess)
+
+    // Swing memory: the most recent swing high (sh) and swing low (sl).
+    // Status: 0 = unbroken, 1 = broken by a body close. "Sw" = 1 once a wick has swept it
+    // (a sweep is NOT a break: the level can still be broken later by a body close).
+    var float shLvl = na
+    var int   shT   = na
+    var int   shB   = na
+    var int   shSt  = 0
+    var int   shSw  = 0
+    var float slLvl = na
+    var int   slT   = na
+    var int   slB   = na
+    var int   slSt  = 0
+    var int   slSw  = 0
+
+    // Step 1: did this candle sweep liquidity (wick through a level, body back inside)?
+    int sweepLo = (sweptBelow(hPdl) or sweptBelow(hAsLL) or sweptBelow(hLoLL) or sweptBelow(hNyLL) or (slSt == 0 and slSw == 0 and sweptBelow(slLvl))) ? 1 : 0
+    int sweepHi = (sweptAbove(hPdh) or sweptAbove(hAsLH) or sweptAbove(hLoLH) or sweptAbove(hNyLH) or (shSt == 0 and shSw == 0 and sweptAbove(shLvl))) ? 1 : 0
+
+    // Step 2: new swing points (confirmed pivLen candles after they form) and equal highs/lows
+    var float lastPH  = na
+    var int   lastPHB = na
+    var float lastPL  = na
+    var int   lastPLB = na
+    var float eqHi    = na
+    var float eqLo    = na
+    if not na(hPH)
+        if not na(lastPH) and math.abs(hPH - lastPH) <= 0.1 * hAtr and (bar_index - pivLen) - lastPHB <= 50
+            eqHi := math.max(hPH, lastPH)
+        lastPH  := hPH
+        lastPHB := bar_index - pivLen
+        shLvl   := hPH
+        shT     := time[pivLen]
+        shB     := bar_index - pivLen
+        shSt    := 0
+        shSw    := 0
+    if not na(hPL)
+        if not na(lastPL) and math.abs(hPL - lastPL) <= 0.1 * hAtr and (bar_index - pivLen) - lastPLB <= 50
+            eqLo := math.min(hPL, lastPL)
+        lastPL  := hPL
+        lastPLB := bar_index - pivLen
+        slLvl   := hPL
+        slT     := time[pivLen]
+        slB     := bar_index - pivLen
+        slSt    := 0
+        slSw    := 0
+    if not na(eqHi) and high > eqHi
+        eqHi := na
+    if not na(eqLo) and low < eqLo
+        eqLo := na
+
+    // Step 3: fair value gaps. Candle 1 = two candles ago, candle 3 = this candle.
+    float bullGap = low - high[2]
+    float bearGap = low[2] - high
+    int   bullF   = (bullGap > 0 and bullGap >= fvgMult * hAtr) ? 1 : 0
+    int   bearF   = (bearGap > 0 and bearGap >= fvgMult * hAtr) ? 1 : 0
+    float bullSz  = bullF == 1 ? bullGap : 0.0
+    float bearSz  = bearF == 1 ? bearGap : 0.0
+    var int   fvId   = na
+    var int   fvDir  = 0
+    var float fvTop  = na
+    var float fvBot  = na
+    var int   fvLeft = na
+    if bullF == 1
+        fvId   := time
+        fvDir  := 1
+        fvTop  := low
+        fvBot  := high[2]
+        fvLeft := time[2]
+    else if bearF == 1
+        fvId   := time
+        fvDir  := -1
+        fvTop  := low[2]
+        fvBot  := high
+        fvLeft := time[2]
+
+    // Step 4: structure breaks (BODY close only) and the order block behind each break
+    var int   hTrend  = 0
+    var int   stId    = na
+    var int   stDir   = 0
+    var int   stType  = 0
+    var float stLvl   = na
+    var int   stPivT  = na
+    var int   obId    = na
+    var int   obDir   = 0
+    var float obTop   = na
+    var float obBot   = na
+    var int   obLeft  = na
+    var int   obType  = 0
+    var float obLvl   = na
+    var int   obFlags = 0
+
+    // ---------- BULLISH: a candle BODY closes above the last unbroken swing high ----------
+    if not na(shLvl) and shSt == 0 and close > shLvl
+        int  sOff = bar_index - shB
+        int  lim  = math.min(sOff, 40)
+        // Displacement check: did the breaking leg leave a fair value gap?
+        bool disp = false
+        for j = 0 to lim
+            if bullF[j] == 1
+                disp := true
+                break
+        // BOS if the trend was already up, otherwise CHoCH (or MSS when it had displacement)
+        int bType = hTrend == 1 ? 1 : (disp ? 3 : 2)
+        stId   := time
+        stDir  := 1
+        stType := bType
+        stLvl  := shLvl
+        stPivT := shT
+        hTrend := 1
+        shSt   := 1
+        // Order block, step A: the lowest candle of the leg (searched at most 40 candles back)
+        int   legL   = 0
+        float lowest = low
+        for j = 0 to lim
+            if low[j] < lowest
+                lowest := low[j]
+                legL   := j
+        // Step B: the last DOWN-close candle at the leg low (step back at most 3 candles)
+        int obEnd = -1
+        for k = 0 to 3
+            if close[legL + k] < open[legL + k]
+                obEnd := legL + k
+                break
+        if obEnd >= 0
+            // Step C: merge with directly preceding down-close candles (max 3 candles in total)
+            int obStart = obEnd
+            for k = 1 to 2
+                if close[obEnd + k] < open[obEnd + k]
+                    obStart := obEnd + k
+                else
+                    break
+            // Step D: the move away must leave a fair value gap. Find the FIRST one.
+            int   fvC    = -1
+            float bigGap = 0.0
+            if obEnd >= 2
+                for q = 0 to obEnd - 2
+                    int jj = obEnd - 2 - q
+                    if bullF[jj] == 1
+                        if fvC < 0
+                            fvC := jj
+                        bigGap := math.max(bigGap, bullSz[jj])
+            int c1 = fvC + 2
+            // No gap = no order block. A gap that starts far after the OB = weak, skipped.
+            if fvC >= 0 and obEnd - c1 <= 2
+                // Step E: B-case = the gap starts after the OB candle, so the OB is extended to it
+                bool  bCase = c1 < obEnd
+                int   zEnd  = math.min(c1, obEnd)
+                float zTop  = high[zEnd]
+                float zBot  = low[zEnd]
+                for j = zEnd to obStart
+                    zTop := math.max(zTop, high[j])
+                    zBot := math.min(zBot, low[j])
+                // Step F: quality facts used for the score
+                bool cSweep = zBot < low[obStart + 1]
+                bool oSweep = false
+                for j = zEnd to obStart + 10
+                    if sweepLo[j] == 1
+                        oSweep := true
+                        break
+                float tol = 0.25 * hAtr
+                float rnd = math.round((zTop + zBot) / 2 / 50) * 50
+                bool  key = near(hPdh, zTop, zBot, tol) or near(hPdl, zTop, zBot, tol) or near(hAsH, zTop, zBot, tol) or near(hAsL, zTop, zBot, tol) or near(hAsLH, zTop, zBot, tol) or near(hAsLL, zTop, zBot, tol) or near(hLoLH, zTop, zBot, tol) or near(hLoLL, zTop, zBot, tol) or near(hNyLH, zTop, zBot, tol) or near(hNyLL, zTop, zBot, tol) or near(rnd, zTop, zBot, tol)
+                bool  liq = (not na(eqLo) and eqLo < zBot and eqLo >= zBot - 0.5 * hAtr) or (not na(hPdl) and hPdl < zBot and hPdl >= zBot - 0.5 * hAtr) or (not na(hAsLL) and hAsLL < zBot and hAsLL >= zBot - 0.5 * hAtr)
+                bool  strong = bigGap >= 0.5 * hAtr
+                obId    := time
+                obDir   := 1
+                obTop   := zTop
+                obBot   := zBot
+                obLeft  := time[obStart]
+                obType  := bType
+                obLvl   := shLvl
+                obFlags := (cSweep ? 1 : 0) + (oSweep ? 2 : 0) + (bCase ? 4 : 0) + (liq ? 8 : 0) + (key ? 16 : 0) + (strong ? 32 : 0)
+    else if not na(shLvl) and shSt == 0 and high > shLvl
+        // Only the wick went through: a liquidity sweep, NOT a break
+        shSw := 1
+
+    // ---------- BEARISH: a candle BODY closes below the last unbroken swing low ----------
+    if not na(slLvl) and slSt == 0 and close < slLvl
+        int  sOff = bar_index - slB
+        int  lim  = math.min(sOff, 40)
+        bool disp = false
+        for j = 0 to lim
+            if bearF[j] == 1
+                disp := true
+                break
+        int bType = hTrend == -1 ? 1 : (disp ? 3 : 2)
+        stId   := time
+        stDir  := -1
+        stType := bType
+        stLvl  := slLvl
+        stPivT := slT
+        hTrend := -1
+        slSt   := 1
+        // Step A: the highest candle of the leg
+        int   legH    = 0
+        float highest = high
+        for j = 0 to lim
+            if high[j] > highest
+                highest := high[j]
+                legH    := j
+        // Step B: the last UP-close candle at the leg high
+        int obEnd = -1
+        for k = 0 to 3
+            if close[legH + k] > open[legH + k]
+                obEnd := legH + k
+                break
+        if obEnd >= 0
+            int obStart = obEnd
+            for k = 1 to 2
+                if close[obEnd + k] > open[obEnd + k]
+                    obStart := obEnd + k
+                else
+                    break
+            int   fvC    = -1
+            float bigGap = 0.0
+            if obEnd >= 2
+                for q = 0 to obEnd - 2
+                    int jj = obEnd - 2 - q
+                    if bearF[jj] == 1
+                        if fvC < 0
+                            fvC := jj
+                        bigGap := math.max(bigGap, bearSz[jj])
+            int c1 = fvC + 2
+            if fvC >= 0 and obEnd - c1 <= 2
+                bool  bCase = c1 < obEnd
+                int   zEnd  = math.min(c1, obEnd)
+                float zTop  = high[zEnd]
+                float zBot  = low[zEnd]
+                for j = zEnd to obStart
+                    zTop := math.max(zTop, high[j])
+                    zBot := math.min(zBot, low[j])
+                bool cSweep = zTop > high[obStart + 1]
+                bool oSweep = false
+                for j = zEnd to obStart + 10
+                    if sweepHi[j] == 1
+                        oSweep := true
+                        break
+                float tol = 0.25 * hAtr
+                float rnd = math.round((zTop + zBot) / 2 / 50) * 50
+                bool  key = near(hPdh, zTop, zBot, tol) or near(hPdl, zTop, zBot, tol) or near(hAsH, zTop, zBot, tol) or near(hAsL, zTop, zBot, tol) or near(hAsLH, zTop, zBot, tol) or near(hAsLL, zTop, zBot, tol) or near(hLoLH, zTop, zBot, tol) or near(hLoLL, zTop, zBot, tol) or near(hNyLH, zTop, zBot, tol) or near(hNyLL, zTop, zBot, tol) or near(rnd, zTop, zBot, tol)
+                bool  liq = (not na(eqHi) and eqHi > zTop and eqHi <= zTop + 0.5 * hAtr) or (not na(hPdh) and hPdh > zTop and hPdh <= zTop + 0.5 * hAtr) or (not na(hAsLH) and hAsLH > zTop and hAsLH <= zTop + 0.5 * hAtr)
+                bool  strong = bigGap >= 0.5 * hAtr
+                obId    := time
+                obDir   := -1
+                obTop   := zTop
+                obBot   := zBot
+                obLeft  := time[obStart]
+                obType  := bType
+                obLvl   := slLvl
+                obFlags := (cSweep ? 1 : 0) + (oSweep ? 2 : 0) + (bCase ? 4 : 0) + (liq ? 8 : 0) + (key ? 16 : 0) + (strong ? 32 : 0)
+    else if not na(slLvl) and slSt == 0 and low < slLvl
+        slSw := 1
+
+    // Liquidity still resting above / below price (unbroken, unswept swing levels)
+    float liqHi = (shSt == 0 and shSw == 0) ? shLvl : na
+    float liqLo = (slSt == 0 and slSw == 0) ? slLvl : na
+
+    // Every value is from the PREVIOUS (closed) candle: the [1] offset
+    [time[1], close[1], hAtr[1], hTrend[1], stId[1], stDir[1], stType[1], stLvl[1], stPivT[1], fvId[1], fvDir[1], fvTop[1], fvBot[1], fvLeft[1], obId[1], obDir[1], obTop[1], obBot[1], obLeft[1], obType[1], obLvl[1], obFlags[1], lastPH[1], lastPL[1], liqHi[1], liqLo[1]]
+
+// =====================================================================================
+// TIMEFRAME MAPPING (Auto)
+//   Chart 1m / 5m / 15m -> zones 15m, POIs 1H + 4H
+//   Chart 1H -> 1H (POIs 4H + 1D) · 2H -> 2H (4H + 1D) · 3H -> 3H (1D) · 4H -> 4H (1D) · 1D -> 1D
+// =====================================================================================
+int    chartSec   = timeframe.in_seconds()
+string autoZoneTf = chartSec <= 900 ? "15" : chartSec <= 3600 ? "60" : chartSec <= 7200 ? "120" : chartSec <= 10800 ? "180" : chartSec <= 14400 ? "240" : "D"
+string zoneTf     = iTfMode == "Auto" ? autoZoneTf : iTfMan
+int    zoneSec    = timeframe.in_seconds(zoneTf)
+string poi1Tf     = zoneSec <= 900 ? "60" : zoneSec <= 7200 ? "240" : zoneSec <= 14400 ? "D" : ""
+string poi2Tf     = zoneSec <= 900 ? "240" : zoneSec <= 7200 ? "D" : ""
+bool   hasPoi1    = poi1Tf != ""
+bool   hasPoi2    = poi2Tf != ""
+string poi1Req    = hasPoi1 ? poi1Tf : zoneTf
+string poi2Req    = hasPoi2 ? poi2Tf : poi1Req
+int    poi1Sec    = timeframe.in_seconds(poi1Req)
+int    poi2Sec    = timeframe.in_seconds(poi2Req)
+string zoneLbl    = tfName(zoneTf)
+string poi1Lbl    = tfName(poi1Tf)
+string poi2Lbl    = tfName(poi2Tf)
+string chartLbl   = tfName(timeframe.period)
+string biasTfs    = hasPoi2 ? poi2Lbl + "+" + poi1Lbl : hasPoi1 ? poi1Lbl : "higher-timeframe"
+int    entryMax   = iEntryTfs == "1m only" ? 60 : 300
+bool   entriesOn  = iShowSig and chartSec <= entryMax and chartSec < zoneSec
+// How many gold trading days an untouched zone lives: the setting for 15m (and lower) zones,
+// the POI life for 1H-4H zones, and 4x that for daily zones (a daily box needs more days).
+int    zoneLife   = zoneSec <= 900 ? iZoneLife : zoneSec <= 14400 ? iPoiLife : iPoiLife * 4
+
+if zoneSec < chartSec
+    runtime.error("XAU OB Assistant: the zone timeframe (" + zoneLbl + ") is lower than your chart timeframe. Use a chart between 1m and 1D, or choose a higher manual zone timeframe in settings group 2.")
+
+// =====================================================================================
+// HIGHER-TIMEFRAME DATA (non-repainting: values inside are [1] + lookahead_on)
+// =====================================================================================
+[zT, zC, zAtr, zTrend, zStId, zStDir, zStType, zStLvl, zStPivT, zFvId, zFvDir, zFvTop, zFvBot, zFvLeft, zObId, zObDir, zObTop, zObBot, zObLeft, zObType, zObLvl, zObFlags, zPH, zPL, zLiqHi, zLiqLo] = request.security(syminfo.tickerid, zoneTf, zoneEngine(iPivLen, iFvgMult, iAsiaSess, iLonSess, iNySess), lookahead = barmerge.lookahead_on)
+[aT, aC, aAtr, aTrend, aStId, aStDir, aStType, aStLvl, aStPivT, aFvId, aFvDir, aFvTop, aFvBot, aFvLeft, aObId, aObDir, aObTop, aObBot, aObLeft, aObType, aObLvl, aObFlags, aPH, aPL, aLiqHi, aLiqLo] = request.security(syminfo.tickerid, poi1Req, zoneEngine(iPivLen, iFvgMult, iAsiaSess, iLonSess, iNySess), lookahead = barmerge.lookahead_on)
+[bT, bC, bAtr, bTrend, bStId, bStDir, bStType, bStLvl, bStPivT, bFvId, bFvDir, bFvTop, bFvBot, bFvLeft, bObId, bObDir, bObTop, bObBot, bObLeft, bObType, bObLvl, bObFlags, bPH, bPL, bLiqHi, bLiqLo] = request.security(syminfo.tickerid, poi2Req, zoneEngine(iPivLen, iFvgMult, iAsiaSess, iLonSess, iNySess), lookahead = barmerge.lookahead_on)
+
+// A new CLOSED candle of each requested timeframe has arrived on this chart bar
+bool zNewBar = not na(zT) and zT != zT[1]
+bool aNewBar = not na(aT) and aT != aT[1]
+bool bNewBar = not na(bT) and bT != bT[1]
+
+// =====================================================================================
+// CHART-LEVEL TIME, SESSIONS AND LEVELS
+// =====================================================================================
+[cPdh, cPdl, cNewDay] = dayLevels()
+[cAsH, cAsL, cAsLH, cAsLL, cInAsia] = sessionHL(iAsiaSess)
+float cAsiaHi = cInAsia ? cAsH : cAsLH
+float cAsiaLo = cInAsia ? cAsL : cAsLL
+bool  cInLon  = not na(time(timeframe.period, iLonSess, TZ_NY))
+bool  cInNy   = not na(time(timeframe.period, iNySess, TZ_NY))
+bool  cInRoll = not na(time(timeframe.period, "1700-1800", TZ_NY))
+bool  cInKZ   = cInLon or cInNy
+int   nowPh   = hour(time, TZ_PH) * 60 + minute(time, TZ_PH)
+int   nowNy   = hour(time, TZ_NY) * 60 + minute(time, TZ_NY)
+int   phDiff  = ((nowPh - nowNy) % 1440 + 1440) % 1440
+float news1   = newsMin(iNews1)
+float news2   = newsMin(iNews2)
+bool  cNews   = newsDist(news1, nowPh) <= iNewsBuf or newsDist(news2, nowPh) <= iNewsBuf
+
+// Entry-timeframe (chart) measurements, calculated on every bar
+float ePH  = ta.pivothigh(high, 2, 2)
+float ePL  = ta.pivotlow(low, 2, 2)
+float eAtr = ta.atr(14)
+
+bgcolor(iShowKZBg and cInKZ ? color.new(color.yellow, 92) : na, title = "Killzone shading")
+
+// =====================================================================================
+// MEMORY (kept from bar to bar)
+// =====================================================================================
+var array<Zone>  zones  = array.new<Zone>()
+var array<Zone>  pois   = array.new<Zone>()
+var array<Mark>  marks  = array.new<Mark>()
+var array<Trade> trades = array.new<Trade>()
+var int    dayCount  = 0
+var int    lastStId  = 0
+var int    lastFvId  = 0
+var int    lastObId  = 0
+var int    lastAObId = 0
+var int    lastBObId = 0
+var int    sigCount  = 0
+var int    winCount  = 0
+var int    lossCount = 0
+var int    tp1Count  = 0
+var string lastSigTxt = "None yet"
+
+// Entry-timeframe structure and gaps (1m / 5m)
+var float eSH    = na
+var int   eSHT   = na
+var int   eSHSt  = 0
+var float eSL    = na
+var int   eSLT   = na
+var int   eSLSt  = 0
+var int   eTrend = 0
+var array<float> eBearTop = array.new<float>()
+var array<int>   eBearT   = array.new<int>()
+var array<float> eBullBot = array.new<float>()
+var array<int>   eBullT   = array.new<int>()
+
+// Events on this bar (used by alertcondition at the bottom)
+bool evNewOB = false
+bool evTap   = false
+bool evBuy   = false
+bool evSell  = false
+
+// =====================================================================================
+// DRAWING HELPERS
+// =====================================================================================
+killZone(Zone z) =>
+    box.delete(z.bx)
+    line.delete(z.mt)
+    label.delete(z.lb)
+
+// Stop a zone at time t (its right edge is frozen) and fade its fill.
+freezeZone(Zone z, int t) =>
+    if not na(z.bx)
+        box.set_right(z.bx, t)
+        if z.kind != 2
+            box.set_bgcolor(z.bx, color.new(z.fillCol, math.max(color.t(z.fillCol), 93.0)))
+    if not na(z.mt)
+        line.set_x2(z.mt, t)
+    // A used fair value gap keeps its faded box but loses its label (less clutter)
+    if z.kind == 1 and not na(z.lb)
+        label.delete(z.lb)
+        z.lb := na
+
+// Small label at a zone's left edge. Hover it for the explanation.
+makeTag(int x, float y, string txt, color tc, bool above, string tip) =>
+    label.new(x, y, txt, xloc = xloc.bar_time, color = color.new(color.black, 100), style = above ? label.style_label_lower_left : label.style_label_upper_left, textcolor = tc, size = size.tiny, tooltip = tip)
+
+// Keep only the nearest maxN untouched zones of one kind and direction.
+enforceMax(array<Zone> arr, int kind, int dir, int maxN, float px) =>
+    int cnt = 0
+    for z in arr
+        if z.kind == kind and z.dir == dir and z.state == 0
+            cnt += 1
+    while cnt > maxN
+        int   far  = -1
+        float farD = -1.0
+        for [i, z] in arr
+            if z.kind == kind and z.dir == dir and z.state == 0
+                float d = math.abs((z.top + z.bottom) / 2 - px)
+                if d > farD
+                    farD := d
+                    far  := i
+        if far >= 0
+            Zone r = array.remove(arr, far)
+            killZone(r)
+        cnt -= 1
+    cnt
+
+// Keep at most maxN finished (tapped / expired / broken) zones of one kind: the oldest go first.
+capFinished(array<Zone> arr, int kind, int maxN) =>
+    int cnt = 0
+    for z in arr
+        if z.kind == kind and z.state != 0
+            cnt += 1
+    int extra = cnt - maxN
+    int i     = 0
+    while extra > 0 and i < array.size(arr)
+        Zone zc = array.get(arr, i)
+        if zc.kind == kind and zc.state != 0
+            killZone(zc)
+            array.remove(arr, i)
+            extra -= 1
+        else
+            i += 1
+    extra
+
+// INVALIDATED: a CLOSED candle of the zone's own timeframe has its BODY beyond the far edge.
+invalidate(array<Zone> arr, int tfSec, int barT, float barC, bool keep, int today) =>
+    int n = array.size(arr)
+    if n > 0 and not na(barC)
+        for i = n - 1 to 0
+            Zone z = array.get(arr, i)
+            if z.tfSec == tfSec and z.state != 3 and barT > z.id
+                bool broken = z.dir == 1 ? barC < z.bottom : barC > z.top
+                if broken
+                    if keep
+                        if z.state == 0
+                            freezeZone(z, time)
+                        z.state  := 3
+                        z.endDay := today
+                        if not na(z.bx)
+                            box.set_bgcolor(z.bx, color.new(color.gray, 100))
+                            box.set_border_style(z.bx, line.style_dotted)
+                        if not na(z.lb)
+                            label.set_text(z.lb, z.name + " (broken)")
+                    else
+                        killZone(z)
+                        array.remove(arr, i)
+    n
+
+// Add a higher-timeframe POI (order block) as a dashed outline.
+addPoi(array<Zone> arr, int zid, int dir, float zTop, float zBot, int zLeft, int tfSec, string tfLbl, int today, float px) =>
+    string nm  = tfLbl + (dir == 1 ? " Bull OB" : " Bear OB")
+    string tip = "Higher-timeframe POI (point of interest): a " + tfLbl + (dir == 1 ? " bullish" : " bearish") + " order block.\nZone: " + fmt(zBot) + " – " + fmt(zTop) + "\nDrawn as a dashed outline only. A " + zoneLbl + " order block inside or next to it is stronger: it earns the 'key level' point and passes the higher-timeframe check for signals."
+    Zone z = Zone.new(id = zid, dir = dir, kind = 2, top = zTop, bottom = zBot, left = zLeft, tfSec = tfSec, born = time, bornDay = today, name = nm)
+    if iShowPOI
+        z.bx := box.new(zLeft, zTop, time, zBot, xloc = xloc.bar_time, border_color = cPoiCol, border_width = 1, border_style = line.style_dashed, bgcolor = color.new(color.gray, 100))
+        z.lb := makeTag(zLeft, dir == 1 ? zTop : zBot, nm, cPoiCol, dir == 1, tip)
+    array.push(arr, z)
+    enforceMax(arr, 2, dir, iMaxPoi, px)
+
+dashRow(table t, int r, string k, string v, color vc) =>
+    table.cell(t, 0, r, k, text_color = color.gray, text_size = size.small, text_halign = text.align_left)
+    table.cell(t, 1, r, v, text_color = vc, text_size = size.small, text_halign = text.align_left)
+
+// =====================================================================================
+// STEP 1 · New gold trading day (17:00 New York)
+// =====================================================================================
+if barstate.isconfirmed and cNewDay
+    dayCount += 1
+
+// =====================================================================================
+// STEP 2 · Entry-timeframe structure and gaps (only on the 1m / 5m chart)
+// =====================================================================================
+bool eMssBull   = false
+bool eMssBear   = false
+int  eMssBullT  = na
+int  eMssBearT  = na
+bool eIfvgBull  = false
+bool eIfvgBear  = false
+int  eIfvgBullT = na
+int  eIfvgBearT = na
+if barstate.isconfirmed and entriesOn
+    // Small swings (2 candles each side), confirmed 2 candles later
+    if not na(ePH)
+        eSH   := ePH
+        eSHT  := time[2]
+        eSHSt := 0
+    if not na(ePL)
+        eSL   := ePL
+        eSLT  := time[2]
+        eSLSt := 0
+    // MSS = the first BODY close beyond the last small swing against the small trend
+    if not na(eSH) and eSHSt == 0 and close > eSH
+        if eTrend != 1
+            eMssBull  := true
+            eMssBullT := eSHT
+        eTrend := 1
+        eSHSt  := 1
+    if not na(eSL) and eSLSt == 0 and close < eSL
+        if eTrend != -1
+            eMssBear  := true
+            eMssBearT := eSLT
+        eTrend := -1
+        eSLSt  := 1
+    // Inversion FVG: a bearish gap closed through by a bullish candle BODY (and the mirror)
+    int nBear = array.size(eBearTop)
+    if nBear > 0
+        for i = nBear - 1 to 0
+            if close > array.get(eBearTop, i)
+                int gT = array.get(eBearT, i)
+                eIfvgBull  := true
+                eIfvgBullT := na(eIfvgBullT) ? gT : math.max(eIfvgBullT, gT)
+                array.remove(eBearTop, i)
+                array.remove(eBearT, i)
+    int nBull = array.size(eBullBot)
+    if nBull > 0
+        for i = nBull - 1 to 0
+            if close < array.get(eBullBot, i)
+                int gT = array.get(eBullT, i)
+                eIfvgBear  := true
+                eIfvgBearT := na(eIfvgBearT) ? gT : math.max(eIfvgBearT, gT)
+                array.remove(eBullBot, i)
+                array.remove(eBullT, i)
+    // New small gaps on this candle (kept: the last 20 of each)
+    if high < low[2] and low[2] - high >= iFvgMult * eAtr
+        array.push(eBearTop, low[2])
+        array.push(eBearT, time[2])
+        if array.size(eBearTop) > 20
+            array.shift(eBearTop)
+            array.shift(eBearT)
+    if low > high[2] and low - high[2] >= iFvgMult * eAtr
+        array.push(eBullBot, high[2])
+        array.push(eBullT, time[2])
+        if array.size(eBullBot) > 20
+            array.shift(eBullBot)
+            array.shift(eBullT)
+
+// =====================================================================================
+// STEP 3 · New higher-timeframe POIs (1H / 4H order blocks)
+// =====================================================================================
+if barstate.isconfirmed and hasPoi1 and not na(aObId) and aObId > lastAObId
+    lastAObId := aObId
+    addPoi(pois, aObId, aObDir, aObTop, aObBot, aObLeft, poi1Sec, poi1Lbl, dayCount, close)
+if barstate.isconfirmed and hasPoi2 and not na(bObId) and bObId > lastBObId
+    lastBObId := bObId
+    addPoi(pois, bObId, bObDir, bObTop, bObBot, bObLeft, poi2Sec, poi2Lbl, dayCount, close)
+
+// =====================================================================================
+// STEP 4 · New structure break (BOS / CHoCH / MSS) on the zone timeframe
+// =====================================================================================
+if barstate.isconfirmed and not na(zStId) and zStId > lastStId
+    lastStId := zStId
+    if iShowStr
+        bool   sBull  = zStDir == 1
+        string sNm    = zStType == 1 ? "BOS" : zStType == 3 ? "MSS" : "CHoCH"
+        color  sCol   = sBull ? cBullStr : cBearStr
+        string lvlTxt = fmt(zStLvl)
+        string sTip = switch
+            zStType == 1 and sBull => "BOS (bullish) · Break of Structure\nA " + zoneLbl + " candle BODY closed above the last swing high at " + lvlTxt + ", so the uptrend continues.\nA wick through a level does not count: that is only a liquidity sweep."
+            zStType == 1           => "BOS (bearish) · Break of Structure\nA " + zoneLbl + " candle BODY closed below the last swing low at " + lvlTxt + ", so the downtrend continues.\nA wick through a level does not count: that is only a liquidity sweep."
+            zStType == 3 and sBull => "MSS (bullish) · Market Structure Shift\nPrice closed above the last lower high at " + lvlTxt + " with a strong, fast move that left a fair value gap.\nThe trend may be turning UP. Stronger than a plain CHoCH."
+            zStType == 3           => "MSS (bearish) · Market Structure Shift\nPrice closed below the last higher low at " + lvlTxt + " with a strong, fast move that left a fair value gap.\nThe trend may be turning DOWN. Stronger than a plain CHoCH."
+            sBull                  => "CHoCH (bullish) · Change of Character\nThe first candle BODY close above the last lower high at " + lvlTxt + ".\nEarly warning that the downtrend may be ending (no fast move yet, so weaker than an MSS)."
+            => "CHoCH (bearish) · Change of Character\nThe first candle BODY close below the last higher low at " + lvlTxt + ".\nEarly warning that the uptrend may be ending (no fast move yet, so weaker than an MSS)."
+        // De-clutter: remove an older label that sits very close to this one
+        int nMk = array.size(marks)
+        if nMk > 0
+            for i = nMk - 1 to 0
+                Mark mk = array.get(marks, i)
+                if math.abs(mk.t - zStId) <= 3 * zoneSec * 1000 and math.abs(mk.lvl - zStLvl) <= 0.2 * zAtr
+                    line.delete(mk.ln)
+                    label.delete(mk.lb)
+                    array.remove(marks, i)
+        // Line from the swing candle to the candle whose BODY broke it
+        line  sLn = line.new(zStPivT, zStLvl, zStId, zStLvl, xloc = xloc.bar_time, color = sCol, style = line.style_dotted, width = 1)
+        label sLb = label.new(zStId, zStLvl, sNm, xloc = xloc.bar_time, color = color.new(color.black, 100), style = sBull ? label.style_label_down : label.style_label_up, textcolor = sCol, size = size.tiny, tooltip = sTip)
+        array.push(marks, Mark.new(zStId, zStLvl, sLn, sLb))
+        if array.size(marks) > iMaxStr
+            Mark old = array.shift(marks)
+            line.delete(old.ln)
+            label.delete(old.lb)
+
+// =====================================================================================
+// STEP 5 · New fair value gap on the zone timeframe (pink box)
+// =====================================================================================
+if barstate.isconfirmed and not na(zFvId) and zFvId > lastFvId
+    lastFvId := zFvId
+    if iShowFvg
+        bool   fBull = zFvDir == 1
+        float  ce    = (zFvTop + zFvBot) / 2
+        string fNm   = fBull ? "Bull FVG" : "Bear FVG"
+        string fTip  = "Fair Value Gap (pink, " + zoneLbl + "): a 3-candle price gap left by a fast " + (fBull ? "UP" : "DOWN") + " move. Price often comes back to fill part of it.\nGap: " + fmt(zFvBot) + " – " + fmt(zFvTop) + " · Middle (CE) " + fmt(ce) + "\nUsed here as proof that the move was strong, not as an entry by itself."
+        Zone f = Zone.new(id = zFvId, dir = zFvDir, kind = 1, top = zFvTop, bottom = zFvBot, left = zFvLeft, tfSec = zoneSec, born = time, bornDay = dayCount, name = fNm, fillCol = cFvgFill)
+        f.bx := box.new(zFvLeft, zFvTop, time, zFvBot, xloc = xloc.bar_time, border_color = cFvgBrd, border_width = 1, bgcolor = cFvgFill)
+        f.lb := makeTag(zFvLeft, fBull ? zFvTop : zFvBot, "FVG", cFvgBrd, fBull, fTip)
+        array.push(zones, f)
+        enforceMax(zones, 1, zFvDir, iMaxFvg, close)
+
+// =====================================================================================
+// STEP 6 · New order block on the zone timeframe: score it, draw it only if it is good
+//   +1 its candle swept the previous candle's low/high (candle sweep)
+//   +1 liquidity was swept just before the move (PDH/PDL, Asian, session or swing level)
+//   +1 the higher-timeframe trends agree (4H and 1H when you trade 15m zones)
+//   +1 it sits in discount (buy) / premium (sell) of the higher-timeframe range
+//   +1 strong push (the move away left a gap of at least half an ATR)
+//   +1 key level nearby (PDH/PDL, Asian or session high/low, a $50 round number or a 1H/4H POI)
+//   -1 B-case · -1 obvious liquidity just beyond the far edge · -1 another zone right behind it
+// =====================================================================================
+if barstate.isconfirmed and not na(zObId) and zObId > lastObId
+    lastObId := zObId
+    int  oDir  = zObDir
+    bool oBull = oDir == 1
+    int  fCs   = bitOn(zObFlags, 0)
+    int  fOs   = bitOn(zObFlags, 1)
+    int  fBc   = bitOn(zObFlags, 2)
+    int  fLq   = bitOn(zObFlags, 3)
+    int  fKey  = bitOn(zObFlags, 4)
+    int  fStr  = bitOn(zObFlags, 5)
+    // Higher-timeframe trend agreement
+    int fBias = 0
+    if hasPoi1
+        fBias := (aTrend == oDir and (not hasPoi2 or bTrend == oDir)) ? 1 : 0
+    // Premium / discount of the higher-timeframe dealing range (last swing high and low)
+    float rHi   = hasPoi1 ? aPH : zPH
+    float rLo   = hasPoi1 ? aPL : zPL
+    float eqLvl = (rHi + rLo) / 2
+    float oMid  = (zObTop + zObBot) / 2
+    int   fPd   = (not na(eqLvl) and (oBull ? oMid < eqLvl : oMid > eqLvl)) ? 1 : 0
+    // A higher-timeframe POI in or near the zone (within half a higher-timeframe ATR)
+    int   fPoi = 0
+    float pTol = 0.5 * (hasPoi1 ? aAtr : zAtr)
+    for p in pois
+        if p.dir == oDir and p.state <= 1 and zObBot <= p.top + pTol and zObTop >= p.bottom - pTol
+            fPoi := 1
+    int fKeyAll = (fKey == 1 or fPoi == 1) ? 1 : 0
+    // Another untouched same-direction zone directly behind it (price may run to that one instead)
+    int fStack = 0
+    for q in zones
+        if q.dir == oDir and q.state == 0 and q.kind <= 1
+            if oBull ? (q.top < zObBot and q.top >= zObBot - zAtr) : (q.bottom > zObTop and q.bottom <= zObTop + zAtr)
+                fStack := 1
+    int  zqs  = math.max(0, fCs + fOs + fBias + fPd + fStr + fKeyAll - fBc - fLq - fStack)
+    bool weak = zqs < iMinScore
+    if not weak or iLearn
+        string bName  = zObType == 1 ? "BOS" : zObType == 3 ? "MSS" : "CHoCH"
+        string oNm    = oBull ? "Bull OB" : "Bear OB"
+        string checks = ck(fCs) + " swept previous candle · " + ck(fOs) + " swept liquidity first · " + ck(fBias) + " " + biasTfs + " trend agrees · " + ck(fPd) + (oBull ? " in discount" : " in premium") + " · " + ck(fStr) + " strong push · " + ck(fKeyAll) + " key level"
+        string minus  = (fBc == 1 ? " B-case (−1)" : "") + (fLq == 1 ? " liquidity just beyond (−1)" : "") + (fStack == 1 ? " zone right behind (−1)" : "")
+        string oTip   = (oBull ? "Bullish" : "Bearish") + " Order Block (" + zoneLbl + ") · Zone score " + str.tostring(zqs) + "/6" + (fCs == 1 ? " + liquidity sweep" : "")
+        oTip := oTip + "\nWhat it is: the last " + (oBull ? "selling" : "buying") + " candle before " + (oBull ? "buyers pushed price UP" : "sellers pushed price DOWN") + " hard and broke structure (" + bName + " at " + fmt(zObLvl) + ")."
+        oTip := oTip + "\nZone: " + fmt(zObBot) + " – " + fmt(zObTop) + " · Middle (50%) " + fmt(oMid)
+        oTip := oTip + "\nPlan: wait for price to come back into this box during the London or New York killzone, then wait for a " + (oBull ? "BUY" : "SELL") + " arrow on the 1m/5m chart. A touch alone is NOT a " + (oBull ? "buy." : "sell.")
+        oTip := oTip + "\nCancelled if a " + zoneLbl + " candle BODY closes " + (oBull ? "below " + fmt(zObBot) : "above " + fmt(zObTop)) + "."
+        oTip := oTip + "\nChecklist: " + checks
+        if str.length(minus) > 0
+            oTip := oTip + "\nMinus points:" + minus
+        if weak
+            oTip := oTip + "\nWEAK zone (shown only because Learning mode is on). It will NOT give signals."
+        if iDebug
+            oTip := oTip + "\n[debug] id " + str.tostring(zObId) + " · flags " + str.tostring(zObFlags) + " · top " + str.tostring(zObTop) + " · bottom " + str.tostring(zObBot) + " · left " + str.format_time(zObLeft, "yyyy-MM-dd HH:mm", TZ_PH)
+        color oBrd  = oBull ? cBullBrd : cBearBrd
+        color oFill = weak ? color.new(cObFill, 95) : cObFill
+        Zone o = Zone.new(id = zObId, dir = oDir, kind = 0, top = zObTop, bottom = zObBot, left = zObLeft, tfSec = zoneSec, born = time, bornDay = dayCount, score = zqs, weak = weak ? 1 : 0, poiConf = fPoi, origin = fOs, name = oNm, checks = checks, fillCol = oFill)
+        o.bx := box.new(zObLeft, zObTop, time, zObBot, xloc = xloc.bar_time, border_color = oBrd, border_width = 1, bgcolor = oFill)
+        if iShowMT
+            o.mt := line.new(zObLeft, oMid, time, oMid, xloc = xloc.bar_time, color = color.new(color.gray, 40), style = line.style_dashed, width = 1)
+        o.lb := makeTag(zObLeft, oBull ? zObTop : zObBot, oNm + " " + str.tostring(zqs) + "/6", cTextCol, oBull, oTip)
+        array.push(zones, o)
+        enforceMax(zones, 0, oDir, iMaxZones, close)
+        if not weak
+            evNewOB := true
+            if iAlZone
+                alert("XAU OB: new " + zoneLbl + " " + oNm + " " + fmt(zObBot) + " – " + fmt(zObTop) + " (score " + str.tostring(zqs) + "/6). Wait for price to come back to it.", alert.freq_once_per_bar_close)
+        if iDebug
+            log.info("New " + oNm + " id={0} score={1} top={2} bottom={3}", zObId, zqs, zObTop, zObBot)
+
+// =====================================================================================
+// STEP 7 · Broken zones (a CLOSED candle BODY of the zone's own timeframe beyond the far edge)
+// =====================================================================================
+if barstate.isconfirmed
+    if zNewBar
+        invalidate(zones, zoneSec, zT, zC, iInvMode == "Dotted outline", dayCount)
+    if hasPoi1 and aNewBar
+        invalidate(pois, poi1Sec, aT, aC, false, dayCount)
+    if hasPoi2 and bNewBar
+        invalidate(pois, poi2Sec, bT, bC, false, dayCount)
+
+// =====================================================================================
+// STEP 8 · Zone life: ACTIVE (extends) -> TAPPED (first touch, frozen) or EXPIRED (day over)
+// =====================================================================================
+if barstate.isconfirmed
+    int zn = array.size(zones)
+    if zn > 0
+        for i = zn - 1 to 0
+            Zone z = array.get(zones, i)
+            if z.state == 0
+                bool touched = z.dir == 1 ? low <= z.top : high >= z.bottom
+                if cNewDay and z.born < time and dayCount - z.bornDay >= zoneLife
+                    // EXPIRED: untouched when the gold trading day ended
+                    z.state  := 2
+                    z.endDay := dayCount
+                    freezeZone(z, time)
+                else if touched
+                    // TAPPED (mitigated): first touch. Used once only.
+                    z.state   := 1
+                    z.endDay  := dayCount
+                    z.tapTime := time
+                    z.extreme := z.dir == 1 ? low : high
+                    freezeZone(z, time)
+                    if z.kind == 0
+                        // Inducement (IDM): a small swing formed after the zone appeared and price took it on the way in
+                        if z.dir == 1
+                            z.idm := (not na(eSLT) and eSLT >= z.born and eSL > z.top) ? 1 : 0
+                        else
+                            z.idm := (not na(eSHT) and eSHT >= z.born and eSH < z.bottom) ? 1 : 0
+                        if z.weak == 0
+                            evTap := true
+                            if iAlTap
+                                alert("XAU OB: price tapped the " + zoneLbl + " " + z.name + " " + fmt(z.bottom) + " – " + fmt(z.top) + " (score " + str.tostring(z.score) + "/6). Watch the 1m chart for confirmation.", alert.freq_once_per_bar_close)
+                else
+                    // ACTIVE: keep extending to the current candle
+                    if not na(z.bx)
+                        box.set_right(z.bx, time)
+                    if not na(z.mt)
+                        line.set_x2(z.mt, time)
+            else if z.state == 1
+                // Track the lowest low (buy) / highest high (sell) since the tap, for the stop loss
+                z.extreme := z.dir == 1 ? math.min(z.extreme, low) : math.max(z.extreme, high)
+    // Pink gaps get used quickly: keep only the 4 most recent finished ones (and 3 used POIs)
+    capFinished(zones, 1, 4)
+    capFinished(pois, 2, 3)
+    // Keep only today's and yesterday's finished boxes
+    if cNewDay
+        int zn2 = array.size(zones)
+        if zn2 > 0
+            for i = zn2 - 1 to 0
+                Zone zOld = array.get(zones, i)
+                if zOld.state != 0 and dayCount - zOld.endDay >= 2
+                    killZone(zOld)
+                    array.remove(zones, i)
+    // Higher-timeframe POIs: freeze on first touch, remove after their life ends
+    int pn = array.size(pois)
+    if pn > 0
+        for i = pn - 1 to 0
+            Zone p = array.get(pois, i)
+            if dayCount - p.bornDay >= iPoiLife
+                killZone(p)
+                array.remove(pois, i)
+            else if p.state == 0
+                bool pTouch = p.dir == 1 ? low <= p.top : high >= p.bottom
+                if pTouch
+                    p.state  := 1
+                    p.endDay := dayCount
+                    freezeZone(p, time)
+                else if not na(p.bx)
+                    box.set_right(p.bx, time)
+
+// =====================================================================================
+// STEP 9 · Follow open trades: stop loss / targets (for the results row and line clean-up)
+//   If the stop and a target are inside the same candle, the stop is counted (worst case).
+// =====================================================================================
+if barstate.isconfirmed
+    int tn = array.size(trades)
+    if tn > 0
+        for i = tn - 1 to 0
+            Trade t = array.get(trades, i)
+            bool tLong  = t.dir == 1
+            bool hitSl  = tLong ? low <= t.sl : high >= t.sl
+            bool hitTp1 = tLong ? high >= t.tp1 : low <= t.tp1
+            bool hitTp2 = tLong ? high >= t.tp2 : low <= t.tp2
+            bool hitTp3 = na(t.tp3) ? hitTp2 : (tLong ? high >= t.tp3 : low <= t.tp3)
+            if t.result == 0
+                if hitSl
+                    t.result  := -1
+                    lossCount += 1
+                else
+                    if hitTp1 and t.tp1Hit == 0
+                        t.tp1Hit := 1
+                        tp1Count += 1
+                    if hitTp2
+                        t.result := 1
+                        winCount += 1
+            bool finished = t.result == -1 or (t.result == 1 and (hitSl or hitTp3)) or dayCount - t.bornDay >= 3
+            if finished
+                for ln in t.lns
+                    line.delete(ln)
+                for tg in t.tags
+                    label.delete(tg)
+                array.remove(trades, i)
+
+// =====================================================================================
+// STEP 10 · BUY / SELL signals (1m / 5m chart only, closed candles only)
+//   Hard rules: first tap of a good zone · inside the signal window · confirmation on this
+//   candle (IFVG and/or MSS) · killzone · not the rollover hour · not near news ·
+//   with the zone trend · higher-timeframe reason · room to TP2 · grade high enough.
+// =====================================================================================
+if barstate.isconfirmed and entriesOn
+    bool firedNow = false
+    int  sn = array.size(zones)
+    if sn > 0
+        for i = 0 to sn - 1
+            Zone z = array.get(zones, i)
+            if not firedNow and z.kind == 0 and z.state == 1 and z.used == 0 and z.weak == 0 and time - z.tapTime <= iWindow * zoneSec * 1000
+                bool zLong    = z.dir == 1
+                // Confirmation events must belong to THIS zone (they formed after the zone appeared)
+                bool trigIfvg = zLong ? (eIfvgBull and eIfvgBullT >= z.born) : (eIfvgBear and eIfvgBearT >= z.born)
+                bool trigMss  = zLong ? (eMssBull and eMssBullT >= z.born) : (eMssBear and eMssBearT >= z.born)
+                if trigIfvg
+                    z.gotIfvg := 1
+                if trigMss
+                    z.gotMss := 1
+                if trigIfvg or trigMss
+                    bool confirmOk = switch iConfirm
+                        "IFVG and MSS" => z.gotIfvg == 1 and z.gotMss == 1
+                        "IFVG only"    => z.gotIfvg == 1
+                        "MSS only"     => z.gotMss == 1
+                        => z.gotIfvg == 1 or z.gotMss == 1
+                    int    dbl     = (z.gotIfvg == 1 and z.gotMss == 1) ? 1 : 0
+                    int    sScore  = z.score + z.idm + dbl
+                    string grade   = sScore >= 6 ? "A" : sScore >= 4 ? "B" : "C"
+                    bool   gradeOk = iMinGrade == "A (6+ of 8)" ? sScore >= 6 : sScore >= 4
+                    bool   timeOk  = (not iUseKZ or cInKZ) and not (iBlockRol and cInRoll) and not cNews
+                    bool   trendOk = not iUseTrend or zTrend == z.dir
+                    bool   htfOk   = not iUseHtf or z.poiConf == 1 or z.origin == 1
+                    // Trade plan
+                    float entry = close
+                    float sl    = iStopMode == "Entry swing" ? (zLong ? z.extreme - iStopBuf : z.extreme + iStopBuf) : (zLong ? z.bottom - iStopBuf : z.top + iStopBuf)
+                    float risk  = math.abs(entry - sl)
+                    if risk < iMinStop or (zLong ? sl >= entry : sl <= entry)
+                        sl   := zLong ? entry - iMinStop : entry + iMinStop
+                        risk := iMinStop
+                    float tp1    = entry + z.dir * iTp1R * risk
+                    float tp2    = entry + z.dir * iTp2R * risk
+                    float liqA   = zLong ? zLiqHi : zLiqLo
+                    float liqB   = zLong ? cPdh : cPdl
+                    float liqC   = zLong ? cAsiaHi : cAsiaLo
+                    float opp    = nextLevel(z.dir, entry, liqA, liqB, liqC)
+                    bool  roomOk = not iUseRoom or na(opp) or math.abs(opp - entry) >= iTp2R * risk
+                    float tp3    = iUseTp3 ? nextLevel(z.dir, tp2, liqA, liqB, liqC) : na
+                    bool  allOk  = confirmOk and timeOk and trendOk and htfOk and roomOk
+                    if allOk and gradeOk
+                        firedNow := true
+                        z.used   := 1
+                        // Lot size = (account x risk%) / (stop distance in $ x ounces per lot), rounded DOWN to 0.01
+                        float riskUsd = iEquity * iRiskPct / 100
+                        float lots    = math.floor(riskUsd / (risk * iContract) * 100 + 0.000001) / 100
+                        string lotTxt = str.tostring(lots, "0.00") + " lot"
+                        if lots < 0.01
+                            float realPct = 0.01 * iContract * risk / iEquity * 100
+                            lots   := 0.01
+                            lotTxt := "0.01 lot (⚠ risks " + str.tostring(realPct, "0.0") + "% of your account)" + (realPct > 2 * iRiskPct ? " ⚠ TOO RISKY for your account: skip this one" : "")
+                        string side   = zLong ? "BUY" : "SELL"
+                        string kz     = cInLon ? "London killzone" : cInNy ? "New York AM killzone" : "outside killzones"
+                        string conf   = (z.gotIfvg == 1 ? chartLbl + " inversion FVG" : "") + (dbl == 1 ? " + " : "") + (z.gotMss == 1 ? chartLbl + " MSS" : "")
+                        string why    = zoneLbl + " " + z.name + " first tap + " + conf + " + " + kz
+                        string tp3Txt = na(tp3) ? "" : " · TP3 " + fmt(tp3) + " (next liquidity)"
+                        string sTip   = side + " XAUUSD · Grade " + grade + " (" + str.tostring(sScore) + "/8)"
+                        sTip := sTip + "\nEntry " + fmt(entry) + " (close of this candle)"
+                        sTip := sTip + "\nStop " + fmt(sl) + " (risk $" + str.tostring(risk, "0.00") + " per ounce)"
+                        sTip := sTip + "\nTP1 " + fmt(tp1) + " (" + str.tostring(iTp1R) + "R) · TP2 " + fmt(tp2) + " (" + str.tostring(iTp2R) + "R)" + tp3Txt
+                        sTip := sTip + "\nLot size: " + lotTxt + " (" + str.tostring(iRiskPct) + "% of $" + str.tostring(iEquity, "#,##0") + " = $" + str.tostring(riskUsd, "0.00") + ")"
+                        sTip := sTip + "\nWhy: " + why
+                        sTip := sTip + "\nZone: " + z.checks
+                        sTip := sTip + "\nExtras: " + ck(z.idm) + " inducement swept · " + ck(dbl) + " double confirmation (IFVG + MSS)"
+                        sTip := sTip + "\nTip: when TP1 is hit, many traders move the stop to entry. Max 1–2 trades per session."
+                        sTip := sTip + "\nReminder: a study tool, not a guarantee."
+                        label.new(time, zLong ? low : high, side + " " + grade + " " + str.tostring(sScore) + "/8", xloc = xloc.bar_time, yloc = zLong ? yloc.belowbar : yloc.abovebar, color = zLong ? color.new(color.green, 0) : color.new(color.red, 0), style = zLong ? label.style_label_up : label.style_label_down, textcolor = color.white, size = size.small, tooltip = sTip)
+                        // Trade lines with price tags (visible without hovering)
+                        int x2 = time + iLineBars * chartSec * 1000
+                        array<line>  tl = array.new<line>()
+                        array<label> tg = array.new<label>()
+                        array.push(tl, line.new(time, entry, x2, entry, xloc = xloc.bar_time, color = cEntryCol, width = 1))
+                        array.push(tl, line.new(time, sl, x2, sl, xloc = xloc.bar_time, color = cSlCol, width = 1))
+                        array.push(tl, line.new(time, tp1, x2, tp1, xloc = xloc.bar_time, color = cTpCol, width = 1))
+                        array.push(tl, line.new(time, tp2, x2, tp2, xloc = xloc.bar_time, color = cTpCol, width = 1))
+                        array.push(tg, label.new(x2, entry, "Entry " + fmt(entry), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(color.gray, 20), textcolor = color.white, size = size.tiny))
+                        array.push(tg, label.new(x2, sl, "SL " + fmt(sl), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cSlCol, 20), textcolor = color.white, size = size.tiny))
+                        array.push(tg, label.new(x2, tp1, "TP1 " + fmt(tp1), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cTpCol, 20), textcolor = color.white, size = size.tiny))
+                        array.push(tg, label.new(x2, tp2, "TP2 " + fmt(tp2), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cTpCol, 20), textcolor = color.white, size = size.tiny))
+                        if not na(tp3)
+                            array.push(tl, line.new(time, tp3, x2, tp3, xloc = xloc.bar_time, color = cTpCol, style = line.style_dashed, width = 1))
+                            array.push(tg, label.new(x2, tp3, "TP3 " + fmt(tp3), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cTpCol, 40), textcolor = color.white, size = size.tiny))
+                        array.push(trades, Trade.new(dir = z.dir, entry = entry, sl = sl, tp1 = tp1, tp2 = tp2, tp3 = tp3, bornDay = dayCount, lns = tl, tags = tg))
+                        sigCount   += 1
+                        lastSigTxt := side + " " + grade + " " + str.tostring(sScore) + "/8 · E " + fmt(entry) + " · SL " + fmt(sl) + " · TP1 " + fmt(tp1) + " · TP2 " + fmt(tp2) + (na(tp3) ? "" : " · TP3 " + fmt(tp3)) + " · " + str.tostring(lots, "0.00") + " lot"
+                        if zLong
+                            evBuy := true
+                        else
+                            evSell := true
+                        if iAlSig
+                            alert("XAU OB " + side + " · Grade " + grade + " " + str.tostring(sScore) + "/8 | Entry " + fmt(entry) + " | SL " + fmt(sl) + " | TP1 " + fmt(tp1) + " | TP2 " + fmt(tp2) + (na(tp3) ? "" : " | TP3 " + fmt(tp3)) + " | Lots " + str.tostring(lots, "0.00") + " | " + why, alert.freq_once_per_bar_close)
+                        if iDebug
+                            log.info(side + " signal: score {0}, entry {1}, sl {2}", sScore, entry, sl)
+                    else if allOk and grade == "B" and iShowB and z.dotDone == 0
+                        z.dotDone := 1
+                        label.new(time, zLong ? low : high, "", xloc = xloc.bar_time, yloc = zLong ? yloc.belowbar : yloc.abovebar, color = color.new(color.gray, 30), style = label.style_circle, size = size.tiny, tooltip = "B-grade setup (" + str.tostring(sScore) + "/8): every rule passed but the grade is too low for an arrow. Study only, not a signal.")
+
+// =====================================================================================
+// STEP 11 · PDH / PDL and Asian high / low (short dotted lines on the right side)
+// =====================================================================================
+var array<line>  lvlLines = array.new<line>()
+var array<label> lvlTags  = array.new<label>()
+if barstate.islast
+    for ln in lvlLines
+        line.delete(ln)
+    for lb in lvlTags
+        label.delete(lb)
+    array.clear(lvlLines)
+    array.clear(lvlTags)
+    if iShowLvl
+        array<float>  lvVals  = array.from(cPdh, cPdl, cAsiaHi, cAsiaLo)
+        array<string> lvNames = array.from("PDH", "PDL", "Asia H", "Asia L")
+        int    lx1   = time - 15 * chartSec * 1000
+        int    lx2   = time + 8 * chartSec * 1000
+        int    lvN   = chartSec <= 3600 ? 4 : 2
+        string lvTip = "PDH / PDL = previous gold-day high / low (the gold day rolls at 17:00 New York).\nAsia H / L = Asian range high / low (09:00-13:00 Manila in winter).\nStop losses rest beyond these levels, so price often reaches for them (liquidity)."
+        for k = 0 to lvN - 1
+            float v = array.get(lvVals, k)
+            if not na(v)
+                array.push(lvlLines, line.new(lx1, v, lx2, v, xloc = xloc.bar_time, color = cLvlCol, style = line.style_dotted, width = 1))
+                array.push(lvlTags, label.new(lx2, v, array.get(lvNames, k) + " " + fmt(v), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(color.black, 100), textcolor = cLvlCol, size = size.tiny, tooltip = lvTip))
+
+// =====================================================================================
+// STEP 12 · Dashboard (top right)
+// =====================================================================================
+var table dash = table.new(position.top_right, 2, 7, bgcolor = color.new(#131722, 10), frame_color = color.new(color.gray, 60), frame_width = 1, border_color = color.new(color.gray, 80), border_width = 1)
+if barstate.islast
+    table.clear(dash, 0, 0, 1, 6)
+    if iShowDash
+        // Row 0: title
+        dashRow(dash, 0, "XAU OB", zoneLbl + " zones · " + chartLbl + " chart", color.white)
+        // Row 1: higher-timeframe trend
+        string biasTxt = hasPoi2 ? poi2Lbl + " " + trendTxt(bTrend) + " · " + poi1Lbl + " " + trendTxt(aTrend) : hasPoi1 ? poi1Lbl + " " + trendTxt(aTrend) : zoneLbl + " " + trendTxt(zTrend)
+        int    bUp     = hasPoi2 ? ((aTrend == 1 and bTrend == 1) ? 1 : (aTrend == -1 and bTrend == -1) ? -1 : 0) : hasPoi1 ? aTrend : zTrend
+        dashRow(dash, 1, "Trend", biasTxt, bUp == 1 ? color.lime : bUp == -1 ? color.red : color.gray)
+        // Row 2: killzone (times shown in Manila time, summer time handled automatically)
+        int    lonS  = sessStart(iLonSess)
+        int    lonE  = sessEnd(iLonSess)
+        int    nyS   = sessStart(iNySess)
+        int    nyE   = sessEnd(iNySess)
+        string kzTxt = cInRoll ? "ROLLOVER HOUR: no signals" : cInLon ? "LONDON ON (ends " + hhmm(lonE + phDiff) + " PHT)" : cInNy ? "NY AM ON (ends " + hhmm(nyE + phDiff) + " PHT)" : "OFF · next: " + ((nowNy >= lonE and nowNy < nyS) ? "NY AM " + hhmm(nyS + phDiff) : "London " + hhmm(lonS + phDiff)) + " PHT"
+        dashRow(dash, 2, "Killzone", kzTxt, cInKZ and not cInRoll ? color.lime : color.gray)
+        // Row 3: news
+        string nTxt = cNews ? "⚠ News block: no signals now" : (na(news1) and na(news2)) ? "No news time entered" : "Clear"
+        dashRow(dash, 3, "News", nTxt, cNews ? color.orange : color.gray)
+        // Row 4: current setup
+        string setupTxt = entriesOn ? "No good zone near price. Be patient." : "Planning map: use the 1m or 5m chart for entries."
+        color  setupCol = color.gray
+        float  bestD    = na
+        for z in zones
+            if z.kind == 0 and z.weak == 0
+                if z.state == 1 and z.used == 0 and time - z.tapTime <= iWindow * zoneSec * 1000
+                    int leftMin = int(math.ceil((z.tapTime + iWindow * zoneSec * 1000 - time) / 60000))
+                    setupTxt := z.name + " " + fmt(z.bottom) + "–" + fmt(z.top) + " · " + str.tostring(z.score) + "/6 · TAPPED: " + (entriesOn ? "wait for " + chartLbl + " confirmation (" + str.tostring(leftMin) + " min left)" : "open the 1m chart")
+                    setupCol := color.yellow
+                    bestD    := -1.0
+                else if z.state == 0 and (na(bestD) or bestD >= 0)
+                    float d = math.abs((z.top + z.bottom) / 2 - close)
+                    if na(bestD) or d < bestD
+                        bestD    := d
+                        setupTxt := z.name + " " + fmt(z.bottom) + "–" + fmt(z.top) + " · score " + str.tostring(z.score) + "/6 · waiting for price to come back"
+                        setupCol := z.dir == 1 ? color.lime : color.red
+        dashRow(dash, 4, "Setup", setupTxt, setupCol)
+        // Row 5: last signal
+        dashRow(dash, 5, "Last signal", lastSigTxt, sigCount > 0 ? color.white : color.gray)
+        // Row 6: results on the loaded history
+        if iShowStat
+            int    closed = winCount + lossCount
+            string wr     = closed > 0 ? str.tostring(100.0 * winCount / closed, "0") + "%" : "—"
+            float  avgRv  = closed > 0 ? (winCount * iTp2R - lossCount) / closed : na
+            string avgR   = closed > 0 ? (avgRv >= 0 ? "+" : "") + str.tostring(avgRv, "0.00") + "R" : "—"
+            dashRow(dash, 6, "Results", "Signals " + str.tostring(sigCount) + " · TP1 " + str.tostring(tp1Count) + " · TP2 " + str.tostring(winCount) + " · SL " + str.tostring(lossCount) + " · Win " + wr + " · Avg " + avgR, color.white)
+
+// =====================================================================================
+// STEP 13 · Alerts
+//   Easiest: create ONE alert, condition "Any alert() function call" (full trade plan text).
+//   Or pick one of these simple conditions (use "Once Per Bar Close").
+// =====================================================================================
+alertcondition(evNewOB, "New high-quality order block", "XAU OB: a new high-quality order block was drawn on {{ticker}}.")
+alertcondition(evTap, "Order block tapped", "XAU OB: price tapped a high-quality order block on {{ticker}}. Watch the 1m chart for confirmation.")
+alertcondition(evBuy, "BUY signal", "XAU OB: BUY signal on {{ticker}} at {{close}}. Open the chart for the stop loss, targets and lot size.")
+alertcondition(evSell, "SELL signal", "XAU OB: SELL signal on {{ticker}} at {{close}}. Open the chart for the stop loss, targets and lot size.")
