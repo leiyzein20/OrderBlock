@@ -8,6 +8,8 @@ Mirrors f_structure() in XAU_SMC_v2.pine step by step:
   STEP 4  external BOS (Close | Close+WickExceed) once locked
   STEP 6  range reset after rangeResetBars and rangeResetCrosses
 Bootstrap: the first internal break sets xTrend.
+The Pine v2.1 lean build uses body-close BOS and IDM_RECENT only, without the range reset; those
+options stay here (reset_bars=None = off) so the course fixtures can still be checked.
 """
 
 X_BOS, X_CHOCH, IBOS, ICHOCH, MSS, RANGE_LOCKED, SWEEP_STRUCT = 1, 2, 3, 4, 5, 6, 7
@@ -87,7 +89,7 @@ def fvg_at(bars, j, d):
 class StructureEngine:
     def __init__(self, int_len=2, bos_mode="Close", lock_rule="IDM_RECENT", disc_level=0.50,
                  require_valid_a=False, mss_fvg_atr=0.25, spread=0.20, min_swing_atr=0.0,
-                 skip_inside=False, reset_bars=150, reset_crosses=4, max_piv=50, cap=300):
+                 skip_inside=False, reset_bars=None, reset_crosses=4, max_piv=50, cap=300):
         self.n = int_len
         self.bos_mode = bos_mode
         self.lock_rule = lock_rule
@@ -246,7 +248,7 @@ class StructureEngine:
             eq = (self.prot["lvl"] + top["lvl"]) / 2
             if i > 0 and (bar.c - eq) * (self.bars[i - 1].c - eq) < 0:
                 self.crosses += 1
-            if i - self.last_x_bi >= self.reset_bars and self.crosses >= self.reset_crosses:
+            if self.reset_bars and i - self.last_x_bi >= self.reset_bars and self.crosses >= self.reset_crosses:
                 lo_p = self.prot if self.x == 1 else top
                 hi_p = top if self.x == 1 else self.prot
                 self.rng_reset = {"lo": lo_p["lvl"], "lo_t": lo_p["t"], "lo_bi": lo_p["bi"],

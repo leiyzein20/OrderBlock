@@ -7,7 +7,7 @@ Use **OANDA:XAUUSD** (or your broker's feed). Every time below is Philippine Tim
 - **Pine Logs**: Pine Editor → "…" → *Pine Logs*. With Debug mode on, the script writes one line per event inside the debug date window (`EVT;…`, `LVL;…`, `ORD;…`).
 - **Bar Replay**: the Replay button on the top toolbar.
 
-All layers are in this one build. Please run the groups **in order**: if group 0 fails, stop and send the error before testing the rest. For each failure, send the test ID, a screenshot and the candle time.
+This is build **v2.1 (lean)**. All layers are in this one build. Please run the groups **in order**: if group 0 fails, stop and send the error before testing the rest. For each failure, send the test ID, a screenshot and the candle time.
 
 ---
 
@@ -23,7 +23,7 @@ All layers are in this one build. Please run the groups **in order**: if group 0
 | **C2-T5** | 1m | Type `21:30` in News times. Look at 21:00–22:00 | Dashboard Time row shows "NEWS BLOCK now" from **21:00 to 22:00**; no orders are placed in that hour | ☐ |
 | **TH1** | Dark background | Look at labels and the dashboard | Text is readable (uses the chart's text colour); orange/blue/yellow as in README §4 | ☐ |
 | **TH2** | Light background (chart settings → background white) | Same | The yellow line is darker (`#A89A00`) and visible on white | ☐ |
-| **LG1** | 1m, Simple | Bottom-left legend | Swatches match the drawings; last row shows `XAU SMC v2.0 · Simple` | ☐ |
+| **LG1** | 1m, Simple | Bottom-left legend | Swatches match the drawings; last row shows `XAU SMC v2.1 · Simple` | ☐ |
 
 ## Group 1 · Structure, range and bias
 
@@ -32,7 +32,7 @@ All layers are in this one build. Please run the groups **in order**: if group 0
 | **V1-A4** | 15m | Pick any solid "BOS"/"CHoCH" line | It starts at the swing candle and ends at the candle whose **body** closed beyond it. No label on a wick-only break | ☐ |
 | **ST1** | 15m, Pro | Find a "CHoCH·MSS" label | One label per candle per side. Hover: the tooltip lists any other events on that candle ("Also on this candle: …") | ☐ |
 | **EB1** | 15m and 1m, Debug on, same 3-day window | Copy Pine Logs from both charts | The `EVT;…` lines (code, times, prices) are identical. On the 1m chart each event appears on the first 1m candle after its 15m candle closed | ☐ |
-| **EB2** | 15m, Debug on, group 10 "Event bus slots" = 2 | Compare the logs with slots = 6 | Same events, same times and prices; some arrive one 15m candle later. None missing, none doubled | ☐ |
+| **EB2** | 15m, Debug on, group 10 "Event bus slots" = 2 | Compare the logs with slots = 4 | Same events, same times and prices; some arrive one 15m candle later. None missing, none doubled | ☐ |
 | **C2-B1** | 1m | Watch the dashboard Bias row when 4H and 1H disagree | Shows `WAIT: 4H ▲ 1H ▼` and no trade box can appear; it turns `BUY only` one 1H candle after the 1H closes above its protected high | ☐ |
 | **R1** | 15m, Standard | Look at the range outline | Dashed while provisional; solid after price takes the inducement low; EQ = middle | ☐ |
 
@@ -74,11 +74,11 @@ Fixtures EQ1–EQ3, LV1, L-A, L-A2, L-B, L-C are in the Python tests. **Note on 
 | **SR2** | 1m, 5m, 15m | Wait for a 15m close through a blue area | It turns orange with a **dashed** border from the first chart candle after that 15m close, on all three charts. Later, a 15m candle that dips into it and closes above makes the border solid | ☐ |
 | **SR3** | 1m | A 1m wick through a blue area whose 15m candle closes back inside/below | No flip; stays blue | ☐ |
 | **SR5** | 1m | Price closes inside an area | It keeps its colour, 2 px border, tag "… inside D — wait" | ☐ |
-| **SR6** | 1m and 15m | Count orange/blue areas | 1m: Simple 1, Standard 2, Pro 2 per side. 15m Pro: 3 per side. Dashboard Levels row names the next one when capped | ☐ |
+| **SR6** | 1m and 15m | Count orange/blue areas | 1m: Simple 1, Standard 2, Pro 2 per side (the daily engine supplies at most 2 per side). Dashboard Levels row names the next one when capped | ☐ |
 | **SR7** | 1m → 5m → 15m → 1H → 4H | Data Window "Nearest support top/bottom" | Same daily area prices on every chart | ☐ |
 | **SR9** | Light theme | Look | Resistance uses darker blue `#0072B2`, support border `#B87800` | ☐ |
 
-Fixtures KL1–KL3, B2, SR4 are in the Python tests. *SR8 (show broken areas) is not built in this version.*
+Fixtures KL1–KL3, B2, SR4 are in the Python tests. *SR8 (show broken areas) and the weekly/4H areas (SR4 on the chart) are not in the lean build.*
 
 ## Group 5 · Entries and the position box (1m / 5m)
 

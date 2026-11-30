@@ -5,7 +5,9 @@ One TradingView indicator for **XAUUSD (spot gold)** built from your Course 2 ru
 - On **15m, 1H, 2H, 3H, 4H and 1D** it is a **map**: order blocks, fair value gaps, support and resistance areas, liquidity, market structure and the range middle (EQ). It never draws a trade there.
 - On **1m and 5m** it is also a **trade assistant**. When every Course 2 rule passes, it draws a green/red **1:2 position box** with your lot size and dollar risk.
 
-> **Status: not compiled yet.** No offline tool can compile Pine Script v6. Paste the file into the Pine Editor. If a red error appears, copy the **whole error line, including the line number**, and send it back. Do not fix the code by hand.
+> **Status: v2.1 "lean" build, not compiled yet.** No offline tool can compile Pine Script v6. Paste the file into the Pine Editor. If a red error appears, copy the **whole error line, including the line number**, and send it back. Do not fix the code by hand.
+>
+> v2.0 was too heavy for TradingView's compiler ("Pine compilation was timed out"). v2.1 compiles the same rules with far less work: each heavy helper is called from one place, 4 instead of 5 heavy timeframe requests, 74 instead of 119 values passed between timeframes. To get there, the weekly and 4H support/resistance scoring and some test-only structure options were removed (section 11). If you see the timeout again, do **not** retry: tell me, because TradingView blocks compiling after repeated timeouts.
 
 > **Disclaimer.** Educational tool. There is no peer-reviewed evidence that order blocks, fair value gaps or liquidity sweeps beat randomly chosen zones. Placebo tests found no difference, and on gold the London sweep of the Asian range reversed only about half the time. This indicator is a framework to forward-test on demo or with the smallest size. Not financial advice. Gold can move $10 or more in seconds around news. Always use a stop loss.
 
@@ -18,7 +20,7 @@ The older v1 indicator is still here (`xau_ob_indicator.pine`, guide in `README_
 1. Open an XAUUSD chart from the feed you trade (for example `OANDA:XAUUSD`). The script prints every time in Philippine Time (PHT) by itself, so you don't need to change the chart time zone.
 2. Open the **Pine Editor**, then **New → Indicator**. Select everything and delete it.
 3. Paste the whole file `XAU_SMC_v2.pine`, click **Save** (name it "XAU SMC v2"), then **Add to chart**.
-4. Check the legend: it should say **XAU SMC v2.0**.
+4. Check the legend: it should say **XAU SMC v2.1**.
 5. If a red error appears, copy the full line (it starts with the line number) and send it back.
 
 **To update:** open the saved script, select all, paste the new version, Save. The legend's version tells you which build is running.
@@ -50,8 +52,8 @@ Tooltips may not open when you tap on a phone. Everything important is also prin
 |---|---|---|
 | **Grey box, green edge / red edge** | Order block (buy zone / sell zone) from the 15m chart. Tag "OB A 7/8" = grade A, strength 7 of 8 | Wait for price to come back **and** for the 1m/5m signal. A touch alone is not a trade |
 | **Pink box** (tag FVG) | Fair value gap: a gap left by a fast move. Dashed + "IFVG" = it was closed through and now works the other way | Context only |
-| **Orange band** (below price) | Support area from 4H, daily or weekly data. Tag "D S 7/8" | Buy only with confirmation. Don't sell straight into it |
-| **Blue band** (above price) | Resistance area. Tag "4H R 4/8" | Take profit before it on buys. Don't buy right under it |
+| **Orange band** (below price) | Support area from daily data. Tag "D S 7/8" | Buy only with confirmation. Don't sell straight into it |
+| **Blue band** (above price) | Resistance area from daily data. Tag "D R 4/8" | Take profit before it on buys. Don't buy right under it |
 | Dotted line next to an orange/blue band | The far edge of a tall area. On 1m–15m only the near edge is filled | The full area is in the tooltip |
 | **Dashed** orange/blue border | The area flipped role (price closed through it on 15m) and has not been retested yet | Be careful |
 | **Thin yellow line + faint yellow strip** | Liquidity (stop orders likely beyond the line) and its "sweep pocket" | Wait for a wick into the strip that **closes back** |
@@ -127,11 +129,11 @@ If any gate fails, you get a grey **SKIP** tag that says why, never a box. Hover
 
 **Group 2 · Layers** (Custom preset only): counts and switches for every layer, distance filter, dashboard rows.
 
-**Group 3 · Structure & zones** (leave as is): swing length 2, body-close breaks, IDM_RECENT range lock, discount 0.50, validA not required, no minimum swing size, inside bars allowed, order-block gap ≥ 0.25 ATR, signal window 4 zone candles, major leg 2.0 ATR, stacked distance 1.5 ATR, keep finished zones off.
+**Group 3 · Structure & zones** (leave as is): swing length 2, discount level 0.50 (for the validA flag), order-block gap ≥ 0.25 ATR, signal window 4 zone candles, major leg 2.0 ATR, stacked distance 1.5 ATR, keep finished zones off. Breaks always need a body close and the range always locks on the most recent inducement (IDM_RECENT).
 
 **Group 4 · Liquidity & sweeps**: judge sweeps on the zone TF (default) or chart TF; show single swing levels (off); $50 round numbers; oversized sweep 1.0 ATR; acceptance buffer 0.5 ATR; 2 bars to close back; 5 bars to confirm; move away 0.5 ATR; sweep model only (off); tier EXTERNAL; break within 6 zone candles.
 
-**Group 5 · Support / resistance**: use weekly (on), use 4H (on, charts up to 1H), filled band 0.25 × daily ATR, merge gap 0.05 × daily ATR.
+**Group 5 · Support / resistance and weekly levels**: show prior-week high/low (on), filled band 0.25 × daily ATR, merge gap 0.05 × daily ATR.
 
 **Group 6 · Entries & risk**: stop at the LTF swing (low/high since the tap) with a $0.40 buffer, minimum stop $1.50, spread $0.20, nearest liquidity ≥ 2.0R, room ≥ 2.0R, target buffer $0.20, latest gap, 30-bar gap lookback, cancel after 12 bars, run-away cancel off, 100 oz per lot, $6 commission per lot, max 3 trades/day, stop after 2 losses, daily loss 1.5%, move to breakeven off.
 
@@ -141,7 +143,7 @@ If any gate fails, you get a grey **SKIP** tag that says why, never a box. Hover
 
 **Group 9 · Alerts**: on by default: zone tapped, order placed, filled, target hit, stop hit, cancelled, skipped. Off: bias change, major BOS/CHoCH, range locked, sweep confirmed, new order block.
 
-**Group 10 · Debug**: Debug mode (Pine Logs + Data Window values), debug window from/to, event-bus slots (6; set 2 only for test EB2), dump zone-TF bars, ASCII symbols.
+**Group 10 · Debug**: Debug mode (Pine Logs + Data Window values), debug window from/to, event-bus slots (4; set 2 only for test EB2), dump zone-TF bars, ASCII symbols.
 
 ## 9. FAQ: "Why is there no signal?"
 
@@ -170,16 +172,17 @@ Also check: the chart is 1m or 5m (higher charts never trade), and Minimum grade
 
 ## 11. Design choices that differ from the build prompt (please review)
 
-1. **All layers in one build.** The prompt asked for seven phases with tests between them. You asked for the indicator, so every layer is included (build tag `v2.0`). Run the tests in `TESTING.md` in order; if something fails, report the test ID.
-2. **The liquidity registry and SWEEP v2 run on the chart side**, fed with the closed **15m candles** from the zone engine (not inside the engine). The yellow lines are therefore identical on 1m, 5m and 15m. The only exception is the first hours of chart history, where the indicator is still "warming up".
-3. **The event bus** carries each event's own candle time in its id slot (exact break times even when events queue). Events are read exactly once per zone candle, so duplicates can't happen.
-4. **Not built:** 1H/4H POI outlines (they need "Plan B" arrays from `request.security`), the "show broken S/R" switch, and a "history bars to calculate" input (Pine requires a fixed number there, not an input).
-5. **Zone lives** follow v1: 15m zones end at the gold-day roll (17:00 New York), 1H–4H zones after 5 days, daily zones after 20.
-6. The FVG direction cue is read on the **zone timeframe** on every chart (Course 2 uses the range timeframe; on 15m charts that would be 1H).
-7. **S/R clustering** is incremental: a new swing joins an area if it is within 0.25 ATR and the area stays at most 0.60 ATR tall (instead of re-clustering and splitting at the largest gap).
-8. The draw-on-liquidity "6R" distance uses R = the larger of $1.50 and half the 15m ATR.
-9. Only one setup or order at a time (E-5), so the "opposite setup" cancel (C8) never fires.
-10. News times you type apply at the same clock time on every day of the loaded history.
+1. **v2.1 is the lean build.** Removed to make it compile: weekly and 4H support/resistance scoring (daily areas remain; prior-week high/low remain as liquidity), the test-only options "wick-then-exceed BOS", the other range-lock rules, "require validA", minimum swing size, "ignore inside bars", and the range-reset rule. Each can come back one at a time once v2.1 compiles.
+2. **All layers in one build.** The prompt asked for seven phases with tests between them. You asked for the indicator, so every layer is included (build tag `v2.0`). Run the tests in `TESTING.md` in order; if something fails, report the test ID.
+3. **The liquidity registry and SWEEP v2 run on the chart side**, fed with the closed **15m candles** from the zone engine (not inside the engine). The yellow lines are therefore identical on 1m, 5m and 15m. The only exception is the first hours of chart history, where the indicator is still "warming up".
+4. **The event bus** (4 events per zone candle, extras queued) carries each event's own candle time in its id slot (exact break times even when events queue). Events are read exactly once per zone candle, so duplicates can't happen.
+5. **Not built:** 1H/4H POI outlines (they need "Plan B" arrays from `request.security`), the "show broken S/R" switch, and a "history bars to calculate" input (Pine requires a fixed number there, not an input).
+6. **Zone lives** follow v1: 15m zones end at the gold-day roll (17:00 New York), 1H–4H zones after 5 days, daily zones after 20.
+7. The FVG direction cue is read on the **zone timeframe** on every chart (Course 2 uses the range timeframe; on 15m charts that would be 1H).
+8. **S/R clustering** is incremental: a new swing joins an area if it is within 0.25 ATR and the area stays at most 0.60 ATR tall (instead of re-clustering and splitting at the largest gap).
+9. The draw-on-liquidity "6R" distance uses R = the larger of $1.50 and half the 15m ATR.
+10. Only one setup or order at a time (E-5), so the "opposite setup" cancel (C8) never fires.
+11. News times you type apply at the same clock time on every day of the loaded history.
 
 Items that still need checking on TradingView itself are listed at the end of `TESTING.md`.
 
