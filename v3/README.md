@@ -1,0 +1,249 @@
+# XAU SMC v3 — H4 bias → H1 trend → M15 order block → M5 entry
+
+One TradingView indicator for intraday gold (XAUUSD). It shows a trade **only** when the higher timeframes agree, the
+15-minute chart is not choppy, liquidity was swept, and price comes back to a fresh 15-minute order block inside the
+London or New York killzone, away from US news. The 5-minute chart then has to confirm. When any piece is missing
+it shows nothing, and the dashboard tells you why.
+
+> **Not compiled here.** No offline tool can compile Pine Script v6. The file passed a syntax parse, a scope check, an
+> argument check and a size estimate (about 78k of TradingView's 100,256 compiled-token limit). If TradingView shows a red
+> error, copy the **whole error line with its line number** and send it back. Do not edit the code yourself.
+
+Build tag: `v3.0-r1` (shown in the indicator name and in the legend).
+
+---
+
+## 1. Install (5 minutes)
+
+1. Open your gold chart from the feed you actually watch (for example `OANDA:XAUUSD`) and set it to **5 minutes**.
+2. Open the **Pine Editor** → **New → Indicator** → select all → paste the whole of `XAU_SMC_v3.pine` → **Save** as
+   "XAU SMC v3" → **Add to chart**.
+3. Open the indicator **Settings** and type your balance into **Account equity $** (default 159.34). Do this every week:
+   Pine cannot read your MT5 balance.
+4. To update later: open the saved script, select all, paste the new version, save. Check the build tag in the legend.
+
+**Which chart to keep open**
+
+| Chart | Role | What you get |
+|---|---|---|
+| **M5** | Trade chart | Everything, plus the M5 trigger, the green/red position box, ENTRY / TP / SL alerts |
+| **M15** | Plan chart (phone) | Same levels, boxes and dashboard; a **SETUP** marker + alert when a qualifying M15 order block is touched. No position box. The M5 row says "open M5". |
+| 1m, 1H | Map | Levels, zones, sessions, dashboard. No signals. |
+| 2H, 3H, 4H, 1D | Map | Zones of the chart timeframe; no session boxes. No signals. |
+
+## 2. Alerts (one alert is enough)
+
+On the **M5 chart**: Alerts → Create → Condition = **"XAU SMC v3"** → **"Any alert() function call"** → turn on app
+push. The indicator sends **at most one message per closed candle** with every event joined by ` // `. Each event starts
+with a severity:
+
+* `[ENTRY]` — SETUP (order block touched), ENTRY (market) or PENDING (limit). These need grade ≥ *Alert from grade* (B).
+* `[MGMT]` — FILLED, CANCEL Cx, TP1 hit (moving the stop to breakeven is optional), TP2/TP3 HIT, SL HIT, CLOSED_BE,
+  CLOSED_DAYEND, open position into tier-1 news.
+* `[INFO]` — SKIP (why a valid-looking setup was blocked), DAILY_LIMIT, NEWS soon, news list expiring; optional:
+  NO-TRADE on/off, bias change, sweep confirmed.
+
+Example: `XAU v3 #12 | [ENTRY] BUY A 5/6 | MARKET 3652.00 | SL 3647.70 | TP1 3656.30 (1R ref) | TP2 3660.60 (2R exit) |
+TP3 3668.20 (PDH 3.8R ref) | 0.01 lot = $4.60 = 2.9% AMBER | 16:50 PHT`. Copy Entry, SL and TP2 into MT5 exactly.
+
+In **Log-all** mode the indicator sends **no alerts at all** (research mode).
+
+## 3. Reading the chart
+
+| You see | It means |
+|---|---|
+| Grey box with a green (or red) edge, tag `OB 6/8` | M15 order block for buys (sells). `6/8` = ZoneStrength. "tapped" = its first touch is used up. |
+| Pink box `FVG` | M15 fair value gap |
+| Orange / blue box `D support ×3` | Support (below price) / resistance (above price) from H4, D and W swing points |
+| Yellow line `PDL 3,641.30` | Liquidity: PDH/PDL, PWH/PWL, Asia H/L, LDN H/L, NY H/L (killzone extremes), EQH/EQL, M15 range H/L, H1/H4 swings. `✔` + dotted = swept today. `· DOL` = the nearest target in the bias direction. |
+| Dotted / dashed / solid outline `ASIA` / `LONDON` / `NEW YORK` | Session boxes in each city's own time zone (they move by themselves with daylight saving). Hover the tag for the PHT times. |
+| Dotted yellow outline `Asian range` | 20:00–00:00 New York; its high/low become liquidity when it ends |
+| Grey background | London or NY AM killzone (the only signal windows). Red background = news block. Darker grey = rollover. |
+| `BOS` / `CHoCH` (solid), `iBOS` / `iCHoCH` (dashed) | M15 major / minor structure breaks by candle close |
+| `HH HL LH LL` | M15 swing labels |
+| `SETUP B` (amber) | First touch of a qualifying order block. On M15 = open the M5 chart. |
+| `BUY A 5/6` | A signal that passed all nine gates, grade A, score 5 of 6. Grade C is faint and never alerts. |
+| Green / red box with tags | The trade: entry ↔ TP2 (green), entry ↔ SL (red); dashed lines = TP1 and TP3 reference. Tags on the right edge carry the numbers (phone-friendly). |
+| Grey `SKIP RR · NY L 3,657.10 at 1.3R` | A setup that looked valid but was blocked (last 3 shown) |
+| Grey dotted box `✖ LIQ · B` | Log-all only: a blocked setup and the first gate that blocked it, plus its simulated result |
+
+## 4. The dashboard (top right)
+
+| Row | Example | Meaning |
+|---|---|---|
+| H4, H1, M15 | `Bullish` · `Ranging (▲)` · `—` | Direction **from market structure** (the last major break and its protected level). CHOP ≥ 61.8 turns a trend into "Ranging (▲/▼)". `—` = warming up / not available. |
+| M5 | `Bearish (i▲)` | M5 external trend with the internal (minor) arrow. On the M15 chart: `open M5`. |
+| Bias | `BUY only` / `WAIT: H4 ▲ H1 ▼` | H4 and H1 must agree; otherwise no trades either way |
+| No-trade | `OK` / `NO-TRADE: M15 chop 66.4 ≥ 61.8` | Choppy M15, whipsaw, EQ crosses or dead M5 volatility. Hover for every component. |
+| News | `NEWS: NFP 21:30 PHT (in 45 min)` / `BLOCK: CPI 21:30 PHT` | From the news list. Shows `update news list` when no event is in the next 7 days. |
+| Session | `London KZ · ends 18:00 PHT` / `Next: NY AM KZ 20:00 PHT` | Computed from New York time every day |
+| Signal | `M15 OB 3,640.10–3,649.00 tapped · watch M5 until 17:35` | What to do now (coach). Hover for the full gate checklist of the latest setup. |
+| Entry, SL, TP1·TP2·TP3, RR, Lots·risk | `0.01 · $4.60 · 2.9% AMBER` | The live trade, or today's latest candidate. Hover *Lots · risk* for "equity needed for 1% at your median stop". |
+| Gates | `TR✔ ST✔ LQ✔ PO✔ TG✔ CH✔ RR✔ TM✔ SZ✔` | The nine gates of the latest candidate |
+| Levels / Stats | `PDH 3,668.40 · PDL 3,641.30 · DOL ▲ 3,668.40` | Pro preset: `Setups 14 · allowed 5 (+0.4R) · blocked 9 (−0.2R)` |
+
+Simple preset shows the **Compact** dashboard (11 rows: rows 10–11 are *Trade* and *RR · risk*).
+
+## 5. The rules in one screen
+
+1. **TREND** — H4 and H1 both Bullish (or both Bearish) by structure, neither choppy → `BUY only` / `SELL only`.
+2. **STRUCT** — the order block was made by an M15 break in the trade direction, and M15 is not against it.
+3. **LIQ** — an external level on the other side (PDL, PWL, Asia/London/NY low, equal lows, M15 range low, H1/H4 swing low
+   for a buy) was **swept** — a wick through and a close back — at the order block's origin or between its creation and
+   the touch, on the same gold day.
+4. **POI** — the **first** touch of a still-valid M15 order block.
+5. **TRIG** — within 4 M15 candles (12 M5 candles, capped at the killzone end) an M5 candle **closes** with a market
+   structure shift (CHoCH whose leg left a gap ≥ 0.25 ATR) or an inversion gap (IFVG).
+6. **CHOP** — no no-trade zone.
+7. **RR** — the nearest opposing liquidity is at least 2R away, and the nearest daily/weekly area at least 2R.
+8. **TIME** — inside the London (02:00–05:00 NY) or NY AM (07:00–10:00 NY) killzone, outside news blocks and the
+   16:55–18:05 NY rollover.
+9. **SIZE** — 0.01 lot risks ≤ 3% (stop + spread) and the daily limits (3 trades, 2 losses in a row, −6%) are not hit.
+
+**Score** (+1 each, equal weights): M15 aligned · key level swept (PD/PW/session) · Judas (swept in this killzone) ·
+discount (premium for sells) · low chop (≤ 38.2) · room ≥ 3R. **Grade A** = 5–6, **B** = 3–4, **C** = 0–2 (faint, no alert).
+
+**Plan:** SL beyond the M5 extreme since the touch (+$0.40, shorts + spread; minimum $1.50). TP1 = 1R (reference),
+**TP2 = 2R (the exit at 0.01 lot)**, TP3 = the next liquidity pool ≥ TP2 + 0.5R (reference). Partials only from 0.02 lot
+(HALF) / 0.03 lot (THIRDS).
+
+**At $159.34 every signal will be AMBER or SKIP.** 0.01 lot loses $1 per $1 of stop; the smallest stop ($1.50 + $0.30
+spread) is already 1.13%. The largest stop allowed at 3% is $4.48.
+
+## 6. Modes and presets
+
+* **Strict** (default) — draws A/B signals (C faint) and alerts. **Log-all** — additionally draws every blocked setup
+  as a grey ghost box with the gate that blocked it; **no alerts**. Logs and statistics are identical in both modes.
+* **Presets** change only what is drawn: **Simple** (nearest 1 OB / gap / S-R per side, 3 liquidity lines, today's
+  sessions, compact dashboard, legend), **Standard** (2 / 4 lines, 3 days, full dashboard), **Pro** (3 / 6 lines, 10 days,
+  statistics row, debug table in Debug mode, no legend), **Custom** (group 13 settings).
+
+## 7. Every input (defaults are frozen for the forward test)
+
+**1 · Quick settings** — `preset` Simple · `equity` 159.34 (your balance) · `riskPct` 1.0 (your plan; above it = AMBER) ·
+`maxRiskPctMin` 3.0 (above it = SKIP SIZE) · `spreadUSD` 0.30 (used in every fill and risk number) · `entryMode`
+CONFIRM_CLOSE (market at the trigger close; LIMIT_FVG_CE / LIMIT_IFVG_CE = limit at the gap middle; LIMIT_POI_EDGE = limit
+at the block edge) · `tpMode` HYBRID (R_ONLY, LIQUIDITY for A/B tests) · `exitPlan` AUTO (SINGLE_TP1/TP2/TP3, HALF,
+THIRDS) · `beMode` ALERT_ONLY (OFF, AUTO_AT_TP1) · `qualityMode` Strict (Log-all) · `minGradeAlert` B (A) · `newsList`
+pre-filled to 29 Jun 2027.
+
+**2 · Timeframes** — `htfFor5m` 15m (1H only to replay Course 2 Pair B).
+
+**3 · MTF & bias** — `htfChopWait` true (choppy H4/H1 = WAIT) · `emaLenTag` 50 (tooltip "weak" tag only).
+
+**4 · No-trade zone** — `chopLen` 14 · `chopHi` 61.8 · `chopLo` 38.2 · `chopTF` "15" ("60") · `chopExitHyst` 3.0 ·
+`whipLookback` 24 · `whipFlips` 3 · `eqCrossMax` 4 · `atrFast` 14 · `atrSlow` 100 · `atrDeadRatio` 0.60 ·
+`atrShockRatio` 2.50 (warning only) · `useADX` false (`adxLen` 14, `adxSmooth` 14, `adxMin` 20) · `useER` false (`erLen`
+10, `erMin` 0.25).
+
+**6 · Sessions & time** — `asiaSess` 0900-1800 (Tokyo time) · `lonSess` 0800-1700 (London) · `nySess` 0800-1700 (New
+York) · `kzAsia` 2000-0000 · `kzLondon` 0200-0500 · `kzNYAM` 0700-1000 · `kzNYAMEnd` 10:00 (09:00) · `useLondonClose`
+false, `kzLC` 1000-1200 · `rollBlock` 1655-1805 (all NY time) · `showSessBoxes` true · `sessColorMode` Neutral
+(Coloured) · `shadeKZ` true.
+
+**7 · Levels** — `pdSource` Intraday 17:00 NY (Daily feed: used only if the D candle opens 17:00/18:00 NY) ·
+`useWeeklyLevels` true · `roundStep` 50 (10, 25, 100).
+
+**8 · News** — `newsPre1`/`newsPost1` 30/30 min (NFP, CPI) · `fomcPre`/`fomcPost` 30/60 · `newsPre2`/`newsPost2` 15/15
+(PPI, PCE/GDP, retail, ISM, JOLTS) · `newsWarnMin` 60 · `newsAdhoc1`–`newsAdhoc5` (date pickers; 1970 = off; tier-1
+buffers) · `postFomcCaution` true · `shadeNews` true.
+
+**9 · Entries & stop** — `signalWindow` 4 M15 candles · `mssFvgATR` 0.25 · `ltfFvgMinATR` 0.25 · `fvgPick` LATEST
+(LARGEST, FIRST) · `ifvgLookback` 30 · `maxPendingLTF` 12 · `cancelOnRunR` 0 (off) · `slMode` LTF_SWING (SWEEP_EXTREME,
+OB_DISTAL, FVG_FAR_EDGE) · `slBuffer` 0.40 · `minStop` 1.50.
+
+**10 · Targets & R:R** — `tp1R` 1.0 · `tp2R` 2.0 · `tp3FallbackR` 3.0 · `tp3MinGapR` 0.5 · `tp3MaxR` 6.0 · `tpBuffer`
+0.20 · `minRR` 2.0 · `gateMode` STRICT_NEAREST (TP1_SNAP) · `minNetRR` 0 (off) · `roomMinR` 2.0.
+
+**11 · Management** — `trailMode` OFF (M5_SWING: trails the last third of a THIRDS plan).
+
+**12 · Risk & limits** — `ozPerLot` 100 · `commissionPerLot` 0.00 · `maxTradesPerDay` 3 · `maxConsecLosses` 2 ·
+`dailyLossPct` 6.0.
+
+**13 · Layers (Custom only)** — order blocks, gaps, S/R areas and liquidity lines per side; major / minor structure
+labels; swing labels; range outline; ghost boxes; `maxSessionsShown` (1–10 days); full dashboard; legend.
+
+**14 · Advanced (Course 2 defaults)** — `intLen` 2 · `penMax` 1.0 · `acceptBuf` 0.5 · `reclaimBarsLevel` 2 · `confirmBars`
+5 · `dispMin` 0.5 · equal highs/lows tolerance 0.10 × ATR200 (min $0.20) · S/R swing length 3 · order blocks expire after 5
+gold days.
+
+**15 · Position box & display** — `projBars` 10 · `keepClosed` 3 (Pro 10) · `boxText` Compact (Full adds R:R in the box)
+· text size Small · theme Auto · trade-box colours TradingView-like (colour-blind safe) · `asciiGlyphs` false ·
+`learningMode` true · show dashboard.
+
+**16 · Alerts** — SETUP, ENTRY/PENDING, management, SKIP, daily limit, news (on); NO-TRADE, bias change, sweep confirmed (off).
+
+**17 · Debug** — `debugMode` false (Pine Logs: `NEWS`, `NEWSERR`, `CAND`, `OUT`, `NTZ`, `BAR`) · debug from / to ·
+`dumpBars` false · `calcBars` 0 (= all; limits drawings on old history only) · `debugBypassV3Gates` false (Course 2 fixtures).
+
+## 8. Updating the news list
+
+Pine has no live economic calendar, so the list is typed in the settings (**New York time**, so daylight saving needs no
+edits). One event per line: `YYYY-MM-DD HH:MM NAME TIER [?]`, TIER = `1` (NFP, CPI), `2` (PPI, PCE/GDP, retail sales, ISM,
+JOLTS) or `F` (FOMC), `?` = unconfirmed date, `#` = comment. When the dashboard says **update news list**, ask Claude for
+the next six months of these US events in this format and paste them in. `python -m v3.reference.tools.news_check FILE`
+checks a list and prints it in Philippine time.
+
+## 9. Phone notes
+
+Tooltips may not open on the TradingView phone app. Everything you need is in the always-visible text: the dashboard,
+the right-edge tags of the position box (`BUY 0.01 @ 3,652.00 · risk $4.60 (2.9%) AMBER`, `TP2 …`, `SL …`) and the alert
+text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
+
+## 10. FAQ
+
+* **Why no signal?** Read the dashboard from top to bottom: Bias (must be BUY only / SELL only) → No-trade (must be OK)
+  → News → Session (must be in a killzone) → Signal (the coach line names the missing piece or the SKIP reason).
+  Most days end with no trade. That is the design.
+* **Why AMBER on every signal?** At $159 the 0.01-lot minimum already risks more than 1%. Stops ≤ $4.48 are allowed (3%).
+* **Why does the M15 chart not draw a trade?** The M5 trigger needs M5 candles. M15 is the planning chart; it sends SETUP.
+* **Times look one hour off.** Trust the dashboard — it computes PHT from New York / London / Tokyo time each day.
+* **Will drawings move later?** No. Every higher-timeframe candle is built from closed chart bars and analysed only
+  after it closed; every object is anchored to a real candle's open time.
+
+## 11. How this build differs from the prompt (assumptions — please read)
+
+* **Higher timeframes are built on the chart, not with `request.security`.** v2's engines inside `request.security`
+  caused the compile timeout and the token limit. v3 builds M15 / H1 / H4 / D / W candles from the chart's own closed
+  bars (an engine finishes a candle on the chart bar whose close time reaches the candle's close time). The result is
+  the same "closed candle only" rule as `expr[1]` + `lookahead_on`, identical on M5 and M15 charts, and much smaller.
+  Consequence: H4 / D / W history is limited to your chart's loaded bars (about 35 trading days on M5 with 10k bars),
+  so H4 needs ~20 closed candles before its row leaves "—", and D/W support/resistance is thin on M5.
+  `request.security` is used only for the D-feed PDH/PDL option and PWH/PWL (two values each).
+* **The M5 row on the M15 chart reads "open M5"** (the prompt's stated fallback; `request.security_lower_tf` with a
+  stateful structure engine was not used).
+* **Support/resistance** is a light version of Course 2 RB7: H4/D/W swing points (length 3) become areas (≤ 0.6 ATR
+  deep) that merge when they overlap and count touches; colour by side of price. KeyLevelScore is not computed.
+* **ZoneStrength "liquidity" point** = a sweep at the order block's origin (Course 2 uses inducement).
+* **Order blocks** expire after 5 gold days (input) or when closed through.
+* **Shadow outcomes** of candidates blocked by the R:R gate use R targets (1R/2R/3R) because their ladder is invalid.
+* **SKIP tags and SKIP alerts** are shown only for setups that passed gates 1–5 (otherwise every bias mismatch would
+  alert). Every candidate is still logged.
+* **Weekend rule** (RB11): covered by the killzone gate (no killzone is open on Friday afternoon or Sunday evening).
+* **Event bus / tuple budget** (prompt §6.4–6.5) do not apply because there are no zone-TF `request.security` calls.
+* **Not included yet:** `compare_events.py` and `placebo.py` (they need the full Python structure engine on exported
+  bars), the optional `strategy()` companion (Phase 9).
+
+## 12. Files
+
+| Path | What |
+|---|---|
+| `XAU_SMC_v3.pine` | The indicator (generated — edit `build/parts/` and re-run the assembler) |
+| `build/parts/*.pine` | Source in six parts: header & inputs, types, timeframe engine, main per-bar logic, trade engine, drawing & dashboard |
+| `build/tools/` | `assemble.py`, `scopecheck.py`, `argcheck.py`, `est.py` (size estimate), `split_parse.py` |
+| `reference/` | Python twin of the rules (time, news, no-trade zone, ladder & sizing, trade state machine, gates & score) |
+| `reference/tests/test_v3.py` | 45 tests for the numeric acceptance tests (TM1–TM12, N-, W-, D-, S-, Q-) |
+| `reference/tools/` | `shadow_stats.py` (allowed vs blocked expectancy from Pine Logs), `news_check.py` |
+| `TESTING.md` | Step-by-step tests to run in TradingView |
+
+Rebuild: `python3 build/tools/assemble.py XAU_SMC_v3.pine build/parts/{a_head,b_types,c_engine,d_main,e_trade,f_draw}.pine`.
+Tests: `python -m pytest v3/reference/tests -q` from the repository root.
+
+## 13. Disclaimer
+
+Educational tool. There is no peer-reviewed evidence that order blocks, fair value gaps, liquidity sweeps or
+multi-timeframe alignment beat randomly chosen zones on intraday gold. Placebo tests found no difference, and the London
+sweep of the Asian range reversed only about half the time. Chop filters mainly reduce the number of trades and the
+length of losing streaks. This indicator is a framework to forward-test on demo or at the smallest size. At a small
+balance, 0.01 lot can risk several percent per trade. Not financial advice. Gold can move $10 or more in seconds around
+news. Always use a stop loss.

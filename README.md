@@ -1,5 +1,7 @@
 # XAU SMC v2: user guide
 
+> **Newest version: XAU SMC v3** (H4 bias → H1 trend → M15 order block → M5 entry, sessions, news, no-trade zone, TP1/TP2/TP3 sized for 0.01 lot) is in the [`v3/`](v3/README.md) folder: `v3/XAU_SMC_v3.pine`. The v2 guide below is kept for reference.
+
 Two TradingView indicators for **XAUUSD (spot gold)** built from your Course 2 rulebook (`SMC liquidity and market structure course.md`). They were one script; TradingView stopped it with "Calculation takes too long to execute", so it is now split in two. **Add both to the same chart.**
 
 | File | Name on the chart | What it does |

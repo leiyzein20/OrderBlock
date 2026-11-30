@@ -1,0 +1,332 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+//@version=6
+// =====================================================================================================
+// XAU SMC v3 — candle-locked Smart Money Concepts indicator for intraday XAUUSD
+// H4 bias → H1 trend → M15 structure + order block → M5 entry.
+// M5 chart = trade chart (signals, position box). M15 chart = plan chart (SETUP alerts). Others = map.
+// Educational tool. Not financial advice. Read README.md (v3 folder) before trading with it.
+//
+// How the timeframes are read (non-repainting): every higher-timeframe candle (M15, H1, H4, D, W) is
+// built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
+// Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
+// =====================================================================================================
+indicator("XAU SMC v3.0-r1", "XAU v3", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+
+// ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
+const string BUILD = "v3.0-r1"
+const string NY    = "America/New_York"
+const string PHT   = "Asia/Manila"
+const string TKY   = "Asia/Tokyo"
+const string LDN   = "Europe/London"
+const int    HOUR  = 3600000
+const int    DAY   = 86400000
+const int    CAP   = 320       // candles kept per timeframe engine
+const float  FVGMIN = 0.25     // zone FVG minimum size (x ATR), Course 2 RB10
+
+enum Preset
+    simpleP  = "Simple"
+    standard = "Standard"
+    pro      = "Pro"
+    custom   = "Custom"
+enum EntryMode
+    confirmClose = "CONFIRM_CLOSE"
+    limitFvgCe   = "LIMIT_FVG_CE"
+    limitIfvgCe  = "LIMIT_IFVG_CE"
+    limitPoiEdge = "LIMIT_POI_EDGE"
+enum TpMode
+    hybrid    = "HYBRID"
+    rOnly     = "R_ONLY"
+    liquidity = "LIQUIDITY"
+enum ExitPlan
+    auto    = "AUTO"
+    single1 = "SINGLE_TP1"
+    single2 = "SINGLE_TP2"
+    single3 = "SINGLE_TP3"
+    half    = "HALF"
+    thirds  = "THIRDS"
+enum BeMode
+    off       = "OFF"
+    alertOnly = "ALERT_ONLY"
+    autoTp1   = "AUTO_AT_TP1"
+enum QMode
+    strict = "Strict"
+    logAll = "Log-all"
+enum GradeMin
+    gA = "A"
+    gB = "B"
+enum ZoneTf
+    m15 = "15m"
+    h1  = "1H"
+enum KzEnd
+    ten  = "10:00"
+    nine = "09:00"
+enum SessCol
+    neutral  = "Neutral"
+    coloured = "Coloured"
+enum PdSrc
+    intraday = "Intraday 17:00 NY"
+    daily    = "Daily feed"
+enum FvgPick
+    latest  = "LATEST"
+    largest = "LARGEST"
+    earliest = "FIRST"
+enum SlMode
+    ltfSwing     = "LTF_SWING"
+    sweepExtreme = "SWEEP_EXTREME"
+    obDistal     = "OB_DISTAL"
+    fvgFar       = "FVG_FAR_EDGE"
+enum GateMode
+    strictNearest = "STRICT_NEAREST"
+    tp1Snap       = "TP1_SNAP"
+enum TrailMode
+    off     = "OFF"
+    m5Swing = "M5_SWING"
+enum BoxText
+    compact = "Compact"
+    full    = "Full"
+enum TxtSize
+    tiny   = "Tiny"
+    small  = "Small"
+    normal = "Normal"
+enum ThemeSel
+    auto  = "Auto"
+    dark  = "Dark"
+    light = "Light"
+enum TradeCol
+    tv = "TradingView-like"
+    cb = "Colour-blind safe"
+
+// ── 2. Inputs (names and defaults are frozen — see README "Inputs") ──────────────────────────────────
+const string G1  = "1 · Quick settings"
+const string G2  = "2 · Timeframes"
+const string G3  = "3 · MTF & bias"
+const string G4  = "4 · No-trade zone"
+const string G6  = "6 · Sessions & time (session strings: HHMM-HHMM)"
+const string G7  = "7 · Levels"
+const string G8  = "8 · News"
+const string G9  = "9 · Entries & stop"
+const string G10 = "10 · Targets & R:R"
+const string G11 = "11 · Management"
+const string G12 = "12 · Risk & limits"
+const string G13 = "13 · Layers (Custom preset only)"
+const string G14 = "14 · Structure, liquidity and S/R (advanced)"
+const string G15 = "15 · Position box & display"
+const string G16 = "16 · Alerts"
+const string G17 = "17 · Debug"
+
+const string N0 = "# XAU SMC v3 news list — New York time — YYYY-MM-DD HH:MM NAME TIER(1|2|F) [?=unconfirmed]\n2026-12-01 10:00 ISM+JOLTS 2\n2026-12-03 10:00 ISM_SVC 2 ?\n2026-12-04 08:30 NFP 1\n2026-12-09 14:00 FOMC F\n2026-12-10 08:30 CPI 1\n2026-12-15 08:30 PPI 2\n2026-12-23 08:30 PCE+GDP 2\n"
+const string N1 = "2027-01-04 10:00 ISM_MFG 2 ?\n2027-01-05 10:00 JOLTS 2\n2027-01-06 10:00 ISM_SVC 2 ?\n2027-01-08 08:30 NFP 1\n2027-01-13 08:30 CPI 1\n2027-01-14 08:30 PPI 2\n2027-01-15 08:30 RETAIL 2\n2027-01-27 14:00 FOMC F ?\n2027-01-28 08:30 PCE+GDP 2\n"
+const string N2 = "2027-02-01 10:00 ISM_MFG 2 ?\n2027-02-02 10:00 JOLTS 2\n2027-02-03 10:00 ISM_SVC 2 ?\n2027-02-05 08:30 NFP 1\n2027-02-11 08:30 CPI 1\n2027-02-12 08:30 PPI 2\n2027-02-17 08:30 RETAIL 2\n2027-02-25 08:30 PCE+GDP 2\n"
+const string N3 = "2027-03-01 10:00 ISM_MFG 2 ?\n2027-03-03 10:00 ISM_SVC 2 ?\n2027-03-05 08:30 NFP 1\n2027-03-09 10:00 JOLTS 2\n2027-03-10 08:30 CPI 1\n2027-03-12 08:30 PPI 2\n2027-03-16 08:30 RETAIL 2\n2027-03-17 14:00 FOMC F ?\n2027-03-30 10:00 JOLTS 2\n2027-03-31 08:30 PCE+GDP 2\n"
+const string N4 = "2027-04-01 10:00 ISM_MFG 2 ?\n2027-04-02 08:30 NFP 1\n2027-04-05 10:00 ISM_SVC 2 ?\n2027-04-13 08:30 CPI 1\n2027-04-14 08:30 PPI 2\n2027-04-16 08:30 RETAIL 2\n2027-04-28 14:00 FOMC F ?\n2027-04-29 08:30 PCE+GDP 2\n"
+const string N5 = "2027-05-03 10:00 ISM_MFG 2 ?\n2027-05-04 10:00 JOLTS 2\n2027-05-05 10:00 ISM_SVC 2 ?\n2027-05-07 08:30 NFP 1\n2027-05-12 08:30 CPI 1\n2027-05-13 08:30 PPI 2\n2027-05-14 08:30 RETAIL 2\n2027-05-27 08:30 PCE+GDP 2\n"
+const string N6 = "2027-06-01 10:00 ISM_MFG 2 ?\n2027-06-02 10:00 JOLTS 2\n2027-06-03 10:00 ISM_SVC 2 ?\n2027-06-04 08:30 NFP 1\n2027-06-09 14:00 FOMC F ?\n2027-06-10 08:30 CPI 1\n2027-06-11 08:30 PPI 2\n2027-06-16 08:30 RETAIL 2\n2027-06-25 08:30 PCE+GDP 2\n2027-06-29 10:00 JOLTS 2"
+const string NEWS_DEF = N0 + N1 + N2 + N3 + N4 + N5 + N6
+
+// 1 · Quick settings
+Preset    preset        = input.enum(Preset.simpleP, "Display preset", group = G1, tooltip = "Simple shows the nearest 1-3 objects of each kind and a compact dashboard. Standard and Pro show more. Custom lets you pick each layer in group 13. Presets change ONLY the drawings — never the signals, the logs or the statistics.")
+float     equity        = input.float(159.34, "Account equity $", minval = 1.0, step = 0.01, group = G1, tooltip = "Type your MT5 balance here every week. Pine cannot read your broker balance. All risk % figures use this number.")
+float     riskPct       = input.float(1.0, "Planned risk per trade %", minval = 0.25, maxval = 2.0, step = 0.05, group = G1, tooltip = "Your plan. A signal whose 0.01-lot risk is above this is drawn as AMBER. Lots are always rounded DOWN, never up.")
+float     maxRiskPctMin = input.float(3.0, "Skip if 0.01 lot risks more than %", minval = 1.0, maxval = 5.0, step = 0.1, group = G1, tooltip = "Hard cap. If even the smallest lot (0.01) would risk more than this % of the account (stop + spread), the setup is skipped as SKIP SIZE.")
+float     spreadUSD     = input.float(0.30, "Spread $", minval = 0.10, maxval = 0.80, step = 0.01, group = G1, tooltip = "Your broker's usual XAUUSD spread in dollars. Used in every fill, short stop and risk number (the chart shows bid prices).")
+EntryMode entryMode     = input.enum(EntryMode.confirmClose, "Entry mode", group = G1, tooltip = "CONFIRM_CLOSE: market entry at the close of the M5 candle that prints the structure shift (MSS) or inversion gap (IFVG). LIMIT_FVG_CE / LIMIT_IFVG_CE: a limit at the middle of that gap (may never fill). LIMIT_POI_EDGE: a limit at the order block edge, stop beyond its far edge.")
+TpMode    tpMode        = input.enum(TpMode.hybrid, "Targets", group = G1, tooltip = "HYBRID: TP1 = 1R (reference), TP2 = 2R (the exit), TP3 = the next liquidity pool beyond TP2 (reference). R_ONLY: 1R / 2R / 3R. LIQUIDITY: targets at liquidity levels (for A/B tests).")
+ExitPlan  exitPlan      = input.enum(ExitPlan.auto, "Exit plan", group = G1, tooltip = "AUTO: one exit at TP2 below 0.02 lot; HALF (TP1 + TP2) at 0.02 lot; THIRDS (TP1, TP2, TP3) at 0.03 lot or more. You cannot split 0.01 lot.")
+BeMode    beMode        = input.enum(BeMode.alertOnly, "Breakeven", group = G1, tooltip = "ALERT_ONLY: when TP1 is hit you get an alert that moving the stop to entry is optional; nothing moves. AUTO_AT_TP1: the simulated stop moves to entry from the next candle. OFF: no alert.")
+QMode     qualityMode   = input.enum(QMode.strict, "Mode: Strict (trade) / Log-all (research)", group = G1, tooltip = "Strict: draws A/B signals (C faint) and alerts. Log-all: also draws every BLOCKED setup as a grey ghost box with the gate that blocked it, and sends NO alerts. The logs and statistics are identical in both modes.")
+GradeMin  minGradeAlert = input.enum(GradeMin.gB, "Alert from grade", group = G1, tooltip = "Only setups with this grade or better send SETUP / ENTRY alerts. Grade C setups are drawn faintly and never alert.")
+string    newsList      = input.text_area(NEWS_DEF, "News list (New York time)", group = G1, tooltip = "One event per line: YYYY-MM-DD HH:MM NAME TIER [?]. TIER = 1 (NFP, CPI), 2 (PPI, PCE, retail, ISM, JOLTS) or F (FOMC). Add ? for an unconfirmed date. Lines starting with # are ignored. Times are New York time, so daylight saving needs no edits. Pre-filled to 29 Jun 2027.")
+
+// 2 · Timeframes
+ZoneTf htfFor5m = input.enum(ZoneTf.m15, "Zone timeframe on the 5m chart", group = G2, tooltip = "15m (default). 1H only to replay the Course 2 Pair B fixtures.")
+
+// 3 · MTF & bias
+bool htfChopWait = input.bool(true, "Wait when H4/H1 are choppy", group = G3, tooltip = "When ON, an H4 or H1 that is trending by structure but has CHOP >= the choppy level counts as 'Ranging' and the bias becomes WAIT.")
+int  emaLenTag   = input.int(50, "EMA length for the 'weak' tag", minval = 5, maxval = 400, group = G3, tooltip = "Tooltip only: 'weak' means the close is on the wrong side of this EMA. It never changes a row, the bias or a gate.")
+
+// 4 · No-trade zone
+int    chopLen       = input.int(14, "CHOP length", minval = 10, maxval = 28, group = G4, tooltip = "Choppiness Index length (TradingView default 14).")
+float  chopHi        = input.float(61.8, "Choppy at or above", minval = 55.0, maxval = 70.0, step = 0.1, group = G4, inline = "ch")
+float  chopLo        = input.float(38.2, "Trending at or below", minval = 30.0, maxval = 45.0, step = 0.1, group = G4, inline = "ch", tooltip = "61.8 / 38.2 are convention (Fibonacci), not statistics.")
+string chopTF        = input.string("15", "CHOP timeframe", options = ["15", "60"], group = G4, tooltip = "The no-trade zone reads CHOP from closed M15 candles (or H1).")
+float  chopExitHyst  = input.float(3.0, "Chop turns off this far below the choppy level", minval = 0.0, maxval = 5.0, step = 0.1, group = G4, tooltip = "Hysteresis: ON at 61.8, OFF below 58.8 with the default 3.0, so the light does not flicker.")
+int    whipLookback  = input.int(24, "Whipsaw lookback (M15 candles)", minval = 12, maxval = 48, group = G4, inline = "wh")
+int    whipFlips     = input.int(3, "flips", minval = 2, maxval = 5, group = G4, inline = "wh")
+int    eqCrossMax    = input.int(4, "EQ crosses", minval = 3, maxval = 6, group = G4, inline = "wh", tooltip = "No-trade when the M15 internal trend flipped this many times, or M15 closes crossed the range middle (EQ) this many times, in the lookback.")
+int    atrFast       = input.int(14, "M5 ATR fast", minval = 2, maxval = 50, group = G4, inline = "atr")
+int    atrSlow       = input.int(100, "slow", minval = 20, maxval = 300, group = G4, inline = "atr")
+float  atrDeadRatio  = input.float(0.60, "Dead volatility below (fast/slow)", minval = 0.5, maxval = 0.8, step = 0.01, group = G4, inline = "atr2")
+float  atrShockRatio = input.float(2.50, "News-like bar above", minval = 2.0, maxval = 4.0, step = 0.05, group = G4, inline = "atr2", tooltip = "Dead volatility blocks signals (M5 chart only). A news-like bar only shows a warning.")
+bool   useADX        = input.bool(false, "Also block when M15 ADX is low", group = G4, inline = "adx")
+int    adxLen        = input.int(14, "len", minval = 2, maxval = 50, group = G4, inline = "adx")
+int    adxSmooth     = input.int(14, "smooth", minval = 2, maxval = 50, group = G4, inline = "adx")
+float  adxMin        = input.float(20.0, "min", minval = 5.0, maxval = 40.0, group = G4, inline = "adx", tooltip = "Off by default: a large test found ADX filters 'do not add value'.")
+bool   useER         = input.bool(false, "Also block when M15 efficiency ratio is low", group = G4, inline = "er")
+int    erLen         = input.int(10, "len", minval = 2, maxval = 50, group = G4, inline = "er")
+float  erMin         = input.float(0.25, "min", minval = 0.05, maxval = 0.9, step = 0.01, group = G4, inline = "er", tooltip = "Off by default. A flat window counts as ER = 0.")
+
+// 6 · Sessions & time
+string asiaSess       = input.session("0900-1800", "Asia (Tokyo) session, Tokyo time", group = G6)
+string lonSess        = input.session("0800-1700", "London session, London time", group = G6)
+string nySess         = input.session("0800-1700", "New York session, New York time", group = G6)
+string kzAsia         = input.session("2000-0000", "Asian range, NY time", group = G6, tooltip = "Builds the Asian high/low liquidity levels. Armed when it ends.")
+string kzLondon       = input.session("0200-0500", "London killzone, NY time", group = G6, tooltip = "Signal window 1 (15:00-18:00 PHT in winter, 14:00-17:00 in summer).")
+string kzNYAM         = input.session("0700-1000", "NY AM killzone, NY time", group = G6, tooltip = "Signal window 2 (20:00-23:00 PHT in winter, 19:00-22:00 in summer).")
+KzEnd  kzNYAMEnd      = input.enum(KzEnd.ten, "NY AM killzone ends at (NY)", group = G6)
+bool   useLondonClose = input.bool(false, "Also trade the London Close window", group = G6, inline = "lc")
+string kzLC           = input.session("1000-1200", "", group = G6, inline = "lc")
+string rollBlock      = input.session("1655-1805", "Rollover block, NY time", group = G6, tooltip = "Gold-day roll and COMEX break: no setups, no signals; open simulated trades close at 16:55 NY.")
+bool   showSessBoxes  = input.bool(true, "Show session boxes", group = G6, inline = "sb")
+SessCol sessColorMode = input.enum(SessCol.neutral, "", group = G6, inline = "sb")
+bool   shadeKZ        = input.bool(true, "Shade killzones", group = G6)
+
+// 7 · Levels
+PdSrc pdSource        = input.enum(PdSrc.intraday, "PDH/PDL source", group = G7, tooltip = "Intraday 17:00 NY (default) builds the previous gold day from your chart's own candles. Daily feed uses the D candle only if it opens at 17:00 or 18:00 New York; otherwise the indicator warns and uses intraday values.")
+bool  useWeeklyLevels = input.bool(true, "Previous week high / low (PWH / PWL)", group = G7)
+int   roundStep       = input.int(50, "Round number step $", options = [10, 25, 50, 100], group = G7, tooltip = "Round numbers count as liquidity (T2) for the room check and TP3.")
+
+// 8 · News
+int  newsPre1        = input.int(30, "Tier 1 block before (min)", minval = 0, maxval = 90, group = G8, inline = "n1")
+int  newsPost1       = input.int(30, "after", minval = 0, maxval = 90, group = G8, inline = "n1")
+int  fomcPre         = input.int(30, "FOMC block before (min)", minval = 0, maxval = 120, group = G8, inline = "nf")
+int  fomcPost        = input.int(60, "after", minval = 0, maxval = 120, group = G8, inline = "nf")
+int  newsPre2        = input.int(15, "Tier 2 block before (min)", minval = 0, maxval = 60, group = G8, inline = "n2")
+int  newsPost2       = input.int(15, "after", minval = 0, maxval = 60, group = G8, inline = "n2")
+int  newsWarnMin     = input.int(60, "Warn this many minutes before", minval = 15, maxval = 180, group = G8)
+int  newsAdhoc1      = input.time(0, "Ad-hoc news 1 (tier 1 buffers; leave at 1970 = off)", group = G8)
+int  newsAdhoc2      = input.time(0, "Ad-hoc news 2", group = G8)
+int  newsAdhoc3      = input.time(0, "Ad-hoc news 3", group = G8)
+int  newsAdhoc4      = input.time(0, "Ad-hoc news 4", group = G8)
+int  newsAdhoc5      = input.time(0, "Ad-hoc news 5", group = G8)
+bool postFomcCaution = input.bool(true, "Show 'post-FOMC' tag until the next London killzone ends", group = G8)
+bool shadeNews       = input.bool(true, "Shade news blocks", group = G8)
+
+// 9 · Entries & stop
+int       signalWindow  = input.int(4, "Signal window (M15 candles after the first tap)", minval = 2, maxval = 8, group = G9, tooltip = "4 M15 candles = 12 M5 candles, capped at the end of the killzone.")
+float     mssFvgATR     = input.float(0.25, "MSS gap at least (x M5 ATR)", minval = 0.1, maxval = 0.5, step = 0.05, group = G9)
+float     ltfFvgMinATR  = input.float(0.25, "M5 gap for IFVG / limits at least (x ATR)", minval = 0.1, maxval = 0.5, step = 0.05, group = G9)
+FvgPick   fvgPick       = input.enum(FvgPick.latest, "Which gap for LIMIT_FVG_CE", group = G9)
+int       ifvgLookback  = input.int(30, "IFVG gap lookback (M5 bars)", minval = 10, maxval = 60, group = G9)
+int       maxPendingLTF = input.int(12, "Cancel an unfilled limit after (M5 bars)", minval = 6, maxval = 30, group = G9)
+float     cancelOnRunR  = input.float(0.0, "Cancel a limit if price runs this many R away (0 = off)", minval = 0.0, maxval = 3.0, step = 0.5, group = G9)
+SlMode    slMode        = input.enum(SlMode.ltfSwing, "Stop at", group = G9, tooltip = "LTF_SWING: beyond the lowest M5 low (long) / highest high (short) since the tap. Others: beyond the sweep wick, the order block far edge, or the gap far edge.")
+float     slBuffer      = input.float(0.40, "Stop buffer $", minval = 0.20, maxval = 1.00, step = 0.05, group = G9, inline = "sl")
+float     minStop       = input.float(1.50, "Minimum stop $", minval = 1.00, maxval = 3.00, step = 0.1, group = G9, inline = "sl")
+
+// 10 · Targets & R:R
+float    tp1R         = input.float(1.0, "TP1 (R)", minval = 0.5, maxval = 2.0, step = 0.1, group = G10, inline = "tp")
+float    tp2R         = input.float(2.0, "TP2 (R)", minval = 1.5, maxval = 4.0, step = 0.1, group = G10, inline = "tp")
+float    tp3FallbackR = input.float(3.0, "TP3 fallback (R)", minval = 2.0, maxval = 8.0, step = 0.5, group = G10, inline = "tp3")
+float    tp3MinGapR   = input.float(0.5, "min gap beyond TP2 (R)", minval = 0.0, maxval = 2.0, step = 0.1, group = G10, inline = "tp3")
+float    tp3MaxR      = input.float(6.0, "TP3 cap (R)", minval = 3.0, maxval = 10.0, step = 0.5, group = G10)
+float    tpBuffer     = input.float(0.20, "Exit this far in front of a level $", minval = 0.0, maxval = 0.50, step = 0.05, group = G10)
+float    minRR        = input.float(2.0, "Nearest opposing liquidity at least (R)", minval = 1.5, maxval = 3.0, step = 0.1, group = G10)
+GateMode gateMode     = input.enum(GateMode.strictNearest, "RR gate", group = G10, tooltip = "STRICT_NEAREST: a T1/T2 level closer than the minimum R skips the setup. TP1_SNAP: such a level becomes TP1 if the NEXT level is at least the minimum R away.")
+float    minNetRR     = input.float(0.0, "Minimum net R:R at TP2 after spread (0 = off)", minval = 0.0, maxval = 2.0, step = 0.1, group = G10)
+float    roomMinR     = input.float(2.0, "Room to the next daily/weekly area (R)", minval = 1.0, maxval = 4.0, step = 0.1, group = G10)
+
+// 11 · Management
+TrailMode trailMode = input.enum(TrailMode.off, "Trailing stop", group = G11, tooltip = "M5_SWING trails only the last third of a THIRDS plan (0.03 lot or more).")
+
+// 12 · Risk & limits
+float ozPerLot         = input.float(100.0, "Ounces per 1.00 lot", minval = 1.0, maxval = 1000.0, group = G12, inline = "oz")
+float commissionPerLot = input.float(0.00, "Commission per lot $", minval = 0.0, maxval = 50.0, step = 0.5, group = G12, inline = "oz")
+int   maxTradesPerDay  = input.int(3, "Max trades per gold day", minval = 1, maxval = 10, group = G12)
+int   maxConsecLosses  = input.int(2, "Stop after consecutive losses", minval = 1, maxval = 5, group = G12)
+float dailyLossPct     = input.float(6.0, "Daily loss limit %", minval = 1.0, maxval = 20.0, step = 0.5, group = G12)
+
+// 13 · Layers (Custom only)
+bool isCustom = preset == Preset.custom
+int  cOB      = input.int(2, "Order blocks per side", minval = 0, maxval = 4, group = G13, active = isCustom)
+int  cFVG     = input.int(2, "Fair value gaps per side", minval = 0, maxval = 4, group = G13, active = isCustom)
+int  cSR      = input.int(2, "Support / resistance areas per side", minval = 0, maxval = 4, group = G13, active = isCustom)
+int  cLiq     = input.int(4, "Liquidity levels per side", minval = 0, maxval = 8, group = G13, active = isCustom)
+int  cXS      = input.int(4, "Major structure labels (BOS / CHoCH)", minval = 0, maxval = 8, group = G13, active = isCustom)
+int  cIS      = input.int(2, "Minor structure labels (iBOS / iCHoCH)", minval = 0, maxval = 8, group = G13, active = isCustom)
+int  cSwg     = input.int(6, "Swing labels (HH / HL / LH / LL)", minval = 0, maxval = 12, group = G13, active = isCustom)
+int  cRange   = input.int(1, "Range: 0 = EQ line, 1 = + outline", minval = 0, maxval = 1, group = G13, active = isCustom)
+int  cGhost   = input.int(5, "Ghost boxes (Log-all)", minval = 0, maxval = 10, group = G13, active = isCustom)
+int  maxSessionsShown = input.int(3, "Session days shown", minval = 1, maxval = 10, group = G13, active = isCustom)
+bool cDashFull = input.bool(true, "Full dashboard (16 rows)", group = G13, active = isCustom)
+bool cLegend   = input.bool(true, "Colour legend", group = G13, active = isCustom)
+
+// 14 · Advanced (Course 2 defaults)
+int   intLen           = input.int(2, "Swing length (candles each side)", minval = 1, maxval = 5, group = G14)
+float penMax           = input.float(1.0, "Oversized sweep beyond (x ATR)", minval = 0.5, maxval = 1.5, step = 0.1, group = G14)
+float acceptBuf        = input.float(0.5, "Acceptance buffer (x ATR)", minval = 0.25, maxval = 1.0, step = 0.05, group = G14)
+int   reclaimBarsLevel = input.int(2, "Bars to close back inside a level", minval = 1, maxval = 3, group = G14)
+int   confirmBars      = input.int(5, "Bars to confirm a sweep", minval = 3, maxval = 10, group = G14)
+float dispMin          = input.float(0.5, "Move away to confirm a sweep (x ATR)", minval = 0.3, maxval = 1.0, step = 0.05, group = G14)
+float eqTolATR         = input.float(0.10, "Equal highs/lows tolerance (x ATR200, min $0.20)", minval = 0.02, maxval = 0.5, step = 0.01, group = G14)
+int   srPivLen         = input.int(3, "S/R swing length on H4 / D / W", minval = 2, maxval = 6, group = G14)
+int   obMaxDays        = input.int(5, "Order blocks expire after (gold days)", minval = 1, maxval = 20, group = G14)
+
+// 15 · Position box & display
+int      projBars     = input.int(10, "Box length to the right (bars)", minval = 3, maxval = 100, group = G15)
+int      keepClosed   = input.int(3, "Closed trade boxes to keep", minval = 0, maxval = 10, group = G15)
+BoxText  boxText      = input.enum(BoxText.compact, "Box text", group = G15)
+TxtSize  textSize     = input.enum(TxtSize.small, "Text size", group = G15)
+ThemeSel theme        = input.enum(ThemeSel.auto, "Theme", group = G15)
+TradeCol tradeColours = input.enum(TradeCol.tv, "Trade-box colours", group = G15)
+bool     asciiGlyphs  = input.bool(false, "Plain ASCII symbols (if ✔ ▲ show as boxes)", group = G15)
+bool     learningMode = input.bool(true, "Learning mode (coach text in the dashboard)", group = G15)
+bool     showDash     = input.bool(true, "Show dashboard", group = G15)
+
+// 16 · Alerts (create ONE alert on the M5 chart: "Any alert() function call")
+bool alSetup  = input.bool(true, "SETUP (order block tapped)", group = G16, inline = "a1")
+bool alEntry  = input.bool(true, "ENTRY / PENDING", group = G16, inline = "a1")
+bool alMgmt   = input.bool(true, "Fills, cancels, TP, SL, BE, day end", group = G16, inline = "a2")
+bool alSkip   = input.bool(true, "SKIP", group = G16, inline = "a2")
+bool alLimit  = input.bool(true, "Daily limit", group = G16, inline = "a3")
+bool alNews   = input.bool(true, "News soon / open into news / list expiring", group = G16, inline = "a3")
+bool alNtz    = input.bool(false, "No-trade on/off", group = G16, inline = "a4")
+bool alBias   = input.bool(false, "Bias change", group = G16, inline = "a4")
+bool alSweep  = input.bool(false, "External sweep confirmed", group = G16, inline = "a4")
+
+// 17 · Debug
+bool debugMode          = input.bool(false, "Debug mode (Pine Logs + Data Window)", group = G17)
+int  debugFrom          = input.time(timestamp("2026-01-01T00:00:00"), "Debug from", group = G17)
+int  debugTo            = input.time(timestamp("2030-01-01T00:00:00"), "Debug to", group = G17)
+bool dumpBars           = input.bool(false, "Dump zone-TF candles to Pine Logs", group = G17)
+int  calcBars           = input.int(0, "Draw history only for the last N bars (0 = all)", minval = 0, maxval = 50000, step = 500, group = G17, tooltip = "Engines, candidates and statistics always run on all bars. This only limits drawings on old history, to speed up loading.")
+bool debugBypassV3Gates = input.bool(false, "Bypass LIQ and CHOP gates (Course 2 fixtures only)", group = G17)
+
+// ── Preset resolution (display only — never logic) ───────────────────────────────────────────────────
+int pI = preset == Preset.simpleP ? 0 : preset == Preset.standard ? 1 : preset == Preset.pro ? 2 : 3
+f_p(int s, int st, int p, int c) => pI == 0 ? s : pI == 1 ? st : pI == 2 ? p : c
+int  nOB     = f_p(1, 2, 3, cOB)
+int  nFVG    = f_p(1, 2, 3, cFVG)
+int  nSR     = f_p(1, 2, 3, cSR)
+int  nLiq    = f_p(3, 4, 6, cLiq)
+int  nXS     = f_p(2, 4, 6, cXS)
+int  nIS     = f_p(0, 2, 4, cIS)
+int  nSwg    = f_p(4, 6, 8, cSwg)
+int  nRng    = f_p(0, 1, 1, cRange)
+int  nDays   = f_p(1, 3, 10, maxSessionsShown)
+int  nGhost  = f_p(3, 5, 10, cGhost)
+int  nKeep   = pI == 2 ? math.max(keepClosed, 10) : keepClosed
+bool fullDash = pI == 1 or pI == 2 or (pI == 3 and cDashFull)
+bool showLeg  = pI <= 1 or (pI == 3 and cLegend)
+bool showDbgT = pI == 2 and debugMode
+bool logAll   = qualityMode == QMode.logAll
+
+// ── Palette (Prompt v2 §11 + v3 §13) ─────────────────────────────────────────────────────────────────
+float bgLum = color.r(chart.bg_color) * 0.299 + color.g(chart.bg_color) * 0.587 + color.b(chart.bg_color) * 0.114
+bool  dark  = theme == ThemeSel.dark or (theme == ThemeSel.auto and bgLum < 128)
+color C_FG   = chart.fg_color
+color C_UP   = tradeColours == TradeCol.cb ? #009E73 : #089981
+color C_DN   = tradeColours == TradeCol.cb ? #D55E00 : #F23645
+color C_BULL = #089981
+color C_BEAR = #F23645
+color C_GRY  = #999999
+color C_FVG  = #FF69B4
+color C_SUP  = #E69F00
+color C_RES  = dark ? #56B4E9 : #0072B2
+color C_LIQ  = dark ? #F0E442 : #A89A00
+color C_AMB  = #FFB300
+color C_NONE = color.new(#000000, 100)
+string TS    = textSize == TxtSize.tiny ? size.tiny : textSize == TxtSize.normal ? size.normal : size.small
+string G_OK  = asciiGlyphs ? "+" : "✔"
+string G_NO  = asciiGlyphs ? "x" : "✖"
+string G_UP  = asciiGlyphs ? "^" : "▲"
+string G_DN  = asciiGlyphs ? "v" : "▼"

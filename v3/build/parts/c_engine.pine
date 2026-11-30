@@ -1,0 +1,365 @@
+
+// ── 4. Methods: the timeframe engine ────────────────────────────────────────────────────────────────
+f_tf(string tf, int slot, int sec) => Tf.new(tf, slot, sec, aT = array.new<int>(), aO = array.new<float>(), aH = array.new<float>(), aL = array.new<float>(), aC = array.new<float>(), aTR = array.new<float>(), hiP = array.new<Piv>(), loP = array.new<Piv>(), legs = array.new<float>(), pmBi = array.new<int>(), pmD = array.new<int>(), pmThr = array.new<float>(), srz = array.new<SRz>())
+f_tfName(string tf) => tf == "5" ? "M5" : tf == "15" ? "M15" : tf == "60" ? "H1" : tf == "240" ? "H4" : tf == "1D" ? "D" : tf == "1W" ? "W" : tf
+
+// candle accessors by absolute candle index i (valid for base <= i < n). The arrays are a ring buffer of
+// CAP candles, so storing a new candle costs the same on every bar (no array.shift of 320 elements).
+method gT(Tf e, int i) => e.aT.get(i % CAP)
+method gO(Tf e, int i) => e.aO.get(i % CAP)
+method gH(Tf e, int i) => e.aH.get(i % CAP)
+method gL(Tf e, int i) => e.aL.get(i % CAP)
+method gC(Tf e, int i) => e.aC.get(i % CAP)
+// d = +1: high, d = -1: low
+method gx(Tf e, int i, int d) => d == 1 ? e.aH.get(i % CAP) : e.aL.get(i % CAP)
+
+// size of a d-direction fair value gap whose third candle is i (0 if none)
+method fvgAt(Tf e, int i, int d) =>
+    float g = 0.0
+    if i - 2 >= e.base
+        g := d == 1 ? e.gL(i) - e.gH(i - 2) : e.gL(i - 2) - e.gH(i)
+    math.max(g, 0.0)
+
+// earliest highest high (d = +1) or lowest low (d = -1) over candles a..b
+method extreme(Tf e, int d, int a, int b) =>
+    int s = math.min(math.max(a, e.base), b)
+    int bk = s
+    float bv = e.gx(s, d)
+    if b > s
+        for k = s + 1 to b
+            float v = e.gx(k, d)
+            if d * (v - bv) > 0
+                bv := v
+                bk := k
+    Piv.new(bv, e.gT(bk), bk)
+
+// swing point confirmed on candle i: candidate i-n; left side strictly lower, right side lower or equal
+method isPiv(Tf e, int i, int n, int d) =>
+    bool ok = i - 2 * n >= e.base
+    if ok
+        float c = e.gx(i - n, d)
+        for k = 0 to 2 * n
+            if k != n
+                float v = e.gx(i - k, d)
+                if (k < n and d * (c - v) < 0) or (k > n and d * (c - v) <= 0)
+                    ok := false
+    ok
+
+// MSS test: did the break leg (legStart..b) leave a d-direction gap >= mssFvgATR x ATR? Remembers the gap.
+method mssNow(Tf e, int d, int legStart, int b) =>
+    float thr = mssFvgATR * nz(e.atrV)
+    bool found = false
+    float best = 0.0
+    int lo = math.max(legStart + 2, b - 40, e.base + 2)
+    if b >= lo
+        for j = lo to b
+            float g = e.fvgAt(j, d)
+            if g > 0 and g >= thr
+                if not found or fvgPick == FvgPick.latest or (fvgPick == FvgPick.largest and g > best)
+                    best := g
+                    e.mTop := d == 1 ? e.gL(j) : e.gL(j - 2)
+                    e.mBot := d == 1 ? e.gH(j - 2) : e.gH(j)
+                found := true
+    found
+
+// Course 2 RB2 two-layer structure on the candle just stored (index i). Sets the e* event fields.
+method structure(Tf e, int i) =>
+    e.eI := 0
+    e.eX := 0
+    e.eMss := 0
+    e.eLock := false
+    e.iFlip := false
+    e.nPH := na
+    e.nPL := na
+    float c = e.cc
+    float atr = nz(e.atrV)
+    // deferred MSS: the gap of a break can complete on the next candle
+    int np = e.pmBi.size()
+    if np > 0
+        for k = 0 to np - 1
+            int dd = e.pmD.get(k)
+            float g = e.fvgAt(i, dd)
+            if e.pmBi.get(k) == i - 1 and g > 0 and g >= e.pmThr.get(k)
+                e.eMss := dd
+                e.mTop := dd == 1 ? e.gL(i) : e.gL(i - 2)
+                e.mBot := dd == 1 ? e.gH(i - 2) : e.gH(i)
+        e.pmBi.clear()
+        e.pmD.clear()
+        e.pmThr.clear()
+    // STEP 0: swing points (internal layer)
+    for k = 0 to 1
+        int d = k == 0 ? 1 : -1
+        if e.isPiv(i, intLen, d)
+            Piv p = Piv.new(e.gx(i - intLen, d), e.gT(i - intLen), i - intLen)
+            array<Piv> arr = d == 1 ? e.hiP : e.loP
+            array<Piv> opp = d == 1 ? e.loP : e.hiP
+            arr.push(p)
+            if arr.size() > 50
+                arr.shift()
+            if opp.size() > 0
+                e.legs.push(math.abs(p.lvl - opp.last().lvl))
+                if e.legs.size() > 5
+                    e.legs.shift()
+            if d == 1
+                e.nPH := p
+            else
+                e.nPL := p
+    // internal breaks (iBOS / iCHoCH) by body close through the latest unbroken swing
+    Piv upB = na
+    Piv dnB = na
+    for k = 0 to 1
+        int d = k == 0 ? 1 : -1
+        array<Piv> arr = d == 1 ? e.hiP : e.loP
+        Piv rf = na
+        int sz = arr.size()
+        if sz > 0
+            for j = sz - 1 to 0
+                Piv p = arr.get(j)
+                if not p.broken
+                    rf := p
+                    break
+        if not na(rf) and d * (c - rf.lvl) > 0
+            int code = e.iT == d ? 3 : 4
+            e.iFlip := e.iT == -d
+            e.iT := d
+            for p in arr
+                if not p.broken and d * (c - p.lvl) > 0
+                    p.broken := true
+            e.eI := code * d
+            e.eIlvl := rf.lvl
+            e.eIt0 := rf.t
+            e.eIbi := rf.bi
+            if code == 4
+                Piv leg = e.extreme(-d, rf.bi, i)
+                if e.mssNow(d, leg.bi, i)
+                    e.eMss := d
+                else
+                    e.pmBi.push(i)
+                    e.pmD.push(d)
+                    e.pmThr.push(mssFvgATR * atr)
+            if d == 1
+                upB := rf
+            else
+                dnB := rf
+    // external layer (xTrend, protected level, IDM_RECENT range lock, BOS / CHoCH by close)
+    int xd = e.x
+    if xd != 0 and not na(e.prot) and not na(e.cand)
+        float ext = e.gx(i, xd)
+        float ctr = e.gx(i, -xd)
+        array<Piv> counter = xd == 1 ? e.loP : e.hiP
+        if not e.locked and xd * (ext - e.cand.lvl) > 0
+            e.cand := Piv.new(ext, e.curT, i)
+        if not e.locked
+            e.idm := na
+            int sz = counter.size()
+            if sz > 0
+                for j = sz - 1 to 0
+                    Piv p = counter.get(j)
+                    if p.t > e.prot.t and p.t < e.cand.t
+                        e.idm := p
+                        break
+        if xd * (c - e.prot.lvl) < 0
+            // major CHoCH: close through the protected level
+            Piv nprot = e.extreme(xd, e.prot.bi, i)
+            e.eX := -2 * xd
+            e.eXlvl := e.prot.lvl
+            e.eXt0 := e.prot.t
+            e.eXbi := e.prot.bi
+            if e.mssNow(-xd, nprot.bi, i)
+                e.eMss := -xd
+            else
+                e.pmBi.push(i)
+                e.pmD.push(-xd)
+                e.pmThr.push(mssFvgATR * atr)
+            e.x := -xd
+            e.prot := nprot
+            e.cand := Piv.new(ctr, e.curT, i)
+            e.locked := false
+            e.idm := na
+            e.validA := false
+            e.lastXbi := i
+            e.crosses := 0
+        else
+            if not e.locked and not na(e.idm) and xd * (e.idm.lvl - ctr) > 0
+                e.locked := true
+                e.maj := e.cand
+                e.eLock := true
+            if e.locked and not na(e.maj) and xd * (c - e.maj.lvl) > 0
+                // external BOS: close beyond the locked range extreme
+                Piv nprot = e.extreme(-xd, e.maj.bi, i)
+                e.validA := xd * (nprot.lvl - (e.prot.lvl + 0.5 * (e.maj.lvl - e.prot.lvl))) <= 0
+                e.eX := xd
+                e.eXlvl := e.maj.lvl
+                e.eXt0 := e.maj.t
+                e.eXbi := e.maj.bi
+                e.prot := nprot
+                e.cand := Piv.new(ext, e.curT, i)
+                e.locked := false
+                e.idm := na
+                e.lastXbi := i
+                e.crosses := 0
+    else if e.rr and not na(e.rHi) and not na(e.rLo)
+        // range reset: the next close outside the range is a BOS
+        int nd = c > e.rHi.lvl ? 1 : c < e.rLo.lvl ? -1 : 0
+        if nd != 0
+            Piv lv = nd == 1 ? e.rHi : e.rLo
+            e.eX := nd
+            e.eXlvl := lv.lvl
+            e.eXt0 := lv.t
+            e.eXbi := lv.bi
+            e.x := nd
+            e.prot := e.extreme(-nd, lv.bi, i)
+            e.cand := Piv.new(e.gx(i, nd), e.curT, i)
+            e.rr := false
+            e.locked := false
+            e.idm := na
+            e.lastXbi := i
+            e.crosses := 0
+    else if not e.rr
+        // bootstrap: the first internal break sets the external trend
+        Piv b0 = not na(upB) ? upB : dnB
+        if not na(b0)
+            int nd = not na(upB) ? 1 : -1
+            e.x := nd
+            e.boot := true
+            e.prot := e.extreme(-nd, b0.bi, i)
+            e.cand := Piv.new(e.gx(i, nd), e.curT, i)
+            e.locked := false
+            e.idm := na
+            e.lastXbi := i
+            e.crosses := 0
+    // STEP 6: range reset after 150 candles without an external event and 4 EQ crosses
+    if e.x != 0 and not na(e.prot) and not na(e.cand)
+        Piv top = e.locked ? e.maj : e.cand
+        float eq = (e.prot.lvl + top.lvl) / 2
+        if i - 1 >= e.base and (c - eq) * (e.gC(i - 1) - eq) < 0
+            e.crosses += 1
+        if i - e.lastXbi >= 150 and e.crosses >= 4
+            e.rLo := e.x == 1 ? e.prot : top
+            e.rHi := e.x == 1 ? top : e.prot
+            e.x := 0
+            e.locked := false
+            e.rr := true
+            e.rgLo := e.rLo.lvl
+            e.rgHi := e.rHi.lvl
+            e.rgT := math.min(e.rLo.t, e.rHi.t)
+    if e.eLock and e.x != 0
+        e.rgLo := e.x == 1 ? e.prot.lvl : e.maj.lvl
+        e.rgHi := e.x == 1 ? e.maj.lvl : e.prot.lvl
+        e.rgT := math.min(e.prot.t, e.maj.t)
+
+// support / resistance areas from H4 / D / W swing points (a light version of Course 2 RB7)
+method srStep(Tf e, int i) =>
+    float atr = nz(e.atrV)
+    for k = 0 to 1
+        int d = k == 0 ? 1 : -1
+        if atr > 0 and e.isPiv(i, srPivLen, d)
+            int pi = i - srPivLen
+            float px = e.gx(pi, d)
+            float body = d == 1 ? math.max(e.gO(pi), e.gC(pi)) : math.min(e.gO(pi), e.gC(pi))
+            float depth = math.max(math.min(math.abs(px - body), 0.6 * atr), 0.1 * atr)
+            float top = d == 1 ? px : px + depth
+            float bot = d == 1 ? px - depth : px
+            bool merged = false
+            for z in e.srz
+                if not merged and bot <= z.top + 0.25 * atr and top >= z.bot - 0.25 * atr
+                    float nt = math.max(z.top, top)
+                    float nb = math.min(z.bot, bot)
+                    if nt - nb <= atr
+                        z.top := nt
+                        z.bot := nb
+                        z.touches += 1
+                        merged := true
+            if not merged
+                e.srz.push(SRz.new(top, bot, e.gT(pi), 1, f_tfName(e.tf)))
+                if e.srz.size() > 8
+                    SRz old = e.srz.shift()
+                    if not na(old.bx)
+                        old.bx.delete()
+                        old.lb.delete()
+
+// store the finished candle, update the indicators, run structure and S/R
+method process(Tf e) =>
+    float pc = e.n > 0 ? e.gC(e.n - 1) : na
+    float ph = e.n > 0 ? e.gH(e.n - 1) : na
+    float pl = e.n > 0 ? e.gL(e.n - 1) : na
+    float trg = na(pc) ? e.ch - e.cl : math.max(e.ch - e.cl, math.abs(e.ch - pc), math.abs(e.cl - pc))
+    int i = e.n
+    if e.aT.size() < CAP
+        e.aT.push(e.curT)
+        e.aO.push(e.co)
+        e.aH.push(e.ch)
+        e.aL.push(e.cl)
+        e.aC.push(e.cc)
+        e.aTR.push(trg)
+    else
+        int r = i % CAP
+        e.aT.set(r, e.curT)
+        e.aO.set(r, e.co)
+        e.aH.set(r, e.ch)
+        e.aL.set(r, e.cl)
+        e.aC.set(r, e.cc)
+        e.aTR.set(r, trg)
+    e.n += 1
+    e.base := math.max(0, e.n - CAP)
+    // Wilder ATR(14) and ATR(200); simple mean while warming up
+    e.atrV := e.n <= 14 ? (nz(e.atrV) * (e.n - 1) + trg) / e.n : (e.atrV * 13 + trg) / 14
+    e.atr200 := e.n <= 200 ? (nz(e.atr200) * (e.n - 1) + trg) / e.n : (e.atr200 * 199 + trg) / 200
+    float a = 2.0 / (emaLenTag + 1)
+    e.emaV := na(e.emaV) ? e.cc : a * e.cc + (1 - a) * e.emaV
+    e.emaSide := e.cc > e.emaV ? 1 : e.cc < e.emaV ? -1 : 0
+    // CHOP = 100 x log10(sum TR / (HH - LL)) / log10(n); flat window = 100
+    if e.n >= chopLen
+        float sTR = 0.0
+        float hh = e.ch
+        float ll = e.cl
+        for k = 0 to chopLen - 1
+            sTR += e.aTR.get((i - k) % CAP)
+            hh := math.max(hh, e.gH(i - k))
+            ll := math.min(ll, e.gL(i - k))
+        e.chop := hh - ll > 0 ? 100 * math.log10(sTR / (hh - ll)) / math.log10(chopLen) : 100.0
+    // Kaufman efficiency ratio; a flat window counts as 0 (not TA-Lib's 1)
+    if e.n > erLen
+        float den = 0.0
+        for k = 0 to erLen - 1
+            den += math.abs(e.gC(i - k) - e.gC(i - k - 1))
+        e.er := den > 0 ? math.abs(e.cc - e.gC(i - erLen)) / den : 0.0
+    // Wilder ADX
+    if not na(ph)
+        float up = e.ch - ph
+        float dn = pl - e.cl
+        float pdm = up > dn and up > 0 ? up : 0.0
+        float mdm = dn > up and dn > 0 ? dn : 0.0
+        e.pdm := na(e.pdm) ? pdm : e.pdm + (pdm - e.pdm) / adxLen
+        e.mdm := na(e.mdm) ? mdm : e.mdm + (mdm - e.mdm) / adxLen
+        e.trS := na(e.trS) ? trg : e.trS + (trg - e.trS) / adxLen
+        float dsum = e.pdm + e.mdm
+        float dx = e.trS > 0 and dsum > 0 ? 100 * math.abs(e.pdm - e.mdm) / dsum : 0.0
+        e.adx := na(e.adx) ? dx : e.adx + (dx - e.adx) / adxSmooth
+    e.structure(i)
+    if e.doSR
+        e.srStep(i)
+
+// feed one CONFIRMED chart bar. A candle is finished on the chart bar whose close time reaches the
+// candle's close time (or, after a data gap, when the next candle starts). Loop = single call site.
+method feed(Tf e, int tOp, int tc) =>
+    e.closedNow := false
+    bool newC = not na(tOp) and (na(e.curT) or tOp != e.curT)
+    for k = 0 to 1
+        bool fin = k == 0 ? newC and e.isOpen : e.isOpen and not na(tc) and time_close >= tc
+        if fin
+            e.isOpen := false
+            e.process()
+            e.closedNow := true
+        if k == 0 and not na(tOp)
+            if newC
+                e.curT := tOp
+                e.co := open
+                e.ch := high
+                e.cl := low
+                e.cc := close
+                e.isOpen := true
+            else if e.isOpen
+                e.ch := math.max(e.ch, high)
+                e.cl := math.min(e.cl, low)
+                e.cc := close
