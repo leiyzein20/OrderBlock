@@ -2,7 +2,8 @@
 
 Run the tests in order. Each line says **which chart**, **where to look** and **what to expect**. Reply "pass", or say
 what you saw (a screenshot helps). All times are Philippine time (PHT) unless they say NY. Profile **P-V3** = default
-inputs (equity 159.34, spread 0.30, …). Python twins of every numeric test run with
+inputs (equity 159.34, spread 0.30, …). Map items are drawn by **XAU SMC v3 · Map**; signals, the position box, the trade panel, news and alerts come from
+**XAU SMC v3 · Signals**. Python twins of every numeric test run with
 `python -m pytest v3/reference/tests -q` (45 tests, all passing).
 
 Bar Replay tip: right-click the chart → Bar Replay → pick the date → step candle by candle with the ▶| button.
@@ -11,10 +12,10 @@ Bar Replay tip: right-click the chart → Bar Replay → pick the date → step 
 
 | ID | Chart | Steps | Expected | Pass |
 |---|---|---|---|---|
-| T0-1 | M5, OANDA:XAUUSD | Paste `XAU_SMC_v3.pine`, Save, Add to chart | No red error. Name "XAU SMC v3.0-r4" in the legend. The Pine Editor should show no yellow warnings. If an error appears, send the **whole line with its number**. | ☐ |
+| T0-1 | M5, OANDA:XAUUSD | Paste `XAU_SMC_v3_Map.pine` into a new indicator, Save, Add to chart; then the same with `XAU_SMC_v3_Signals.pine` | No red error in either. Names "XAU SMC v3.0-r5 · Map" and "XAU SMC v3.0-r5 · Signals" in the legend. No yellow warnings. If an error appears, send the **whole line with its number** and say which script. | ☐ |
 | T0-2 | M5 | Reload the chart (F5). Watch the loading time | Loads without "Calculation takes too long". If it does appear: set *Draw history only for the last N bars* (group 17) to 5000 and tell me | ☐ |
 | T0-3 | M15, 1H, 4H, 1D | Switch timeframes | No error on any timeframe. 4H/1D: no session boxes, no shading | ☐ |
-| T0-4 | M5 | Dashboard top right, panel top left, bar at the bottom | Simple preset: 11 dashboard rows; panel header `XAU SMC v3.0-r4 · Simple · Strict`, six ✔ feature rows, today's session times in PHT; bottom bar with 11 columns (Symbol … RR) | ☐ |
+| T0-4 | M5 | Panels | Map: market dashboard top right (H4, H1, M15, M5, Bias, No-trade, Session, Watch, Levels), feature panel top left (header `XAU SMC v3.0-r5 · Map · Simple`, today's session times in PHT), legend bottom left. Signals: trade panel bottom right (Simple: News, Signal, Trade, RR · risk), summary bar at the bottom (11 columns Symbol … RR). Nothing overlaps on a desktop-width chart. | ☐ |
 | T0-5 | M5 | Order blocks, range | Grey boxes tagged `Demand Zone · OB n/8` / `Supply Zone · OB n/8`; faint red `Premium Zone` above the EQ line and green `Discount Zone` below; `Liquidity Sweep · …` labels at sweep wicks; cyan `Market Shift` labels | ☐ |
 
 ## 1. Sessions and killzones (S-)

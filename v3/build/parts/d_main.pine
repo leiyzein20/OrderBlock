@@ -440,14 +440,18 @@ f_zoneA() =>
             if SW.size() > 40
                 SW.shift()
             S.sweepInfo := l.name + " " + f_pa(l.price) + " swept"
+            //@@MAP
             if inCalc and nLsw > 0
                 LSW.push(label.new(zt, l.side == 1 ? zh : zl, "Liquidity Sweep · " + l.name, xloc.bar_time, yloc.price, C_NONE, l.side == 1 ? label.style_label_down : label.style_label_up, color.new(C_LIQ, 0), size.tiny, tooltip = l.name + " " + f_px(l.price) + " was swept by this " + zNm + " candle: a wick through the level and a close back inside (" + f_pht(zt) + " PHT, " + f_kzName(f_kz(zt)) + "). A sweep is a precondition for a setup, not a signal."))
                 if LSW.size() > nLsw
                     LSW.shift().delete()
+            //@@END
         else if ev == 5 and not na(l.swp)
             l.swp.failed := true
+        //@@SIG
         else if ev == 3 and alSweep
             S.AL := f_join(S.AL, "XAU v3 | [INFO] SWEEP_CONFIRMED | " + l.name + " " + f_pa(l.price) + " | " + f_pht(time) + " PHT")
+        //@@END
     int m = LV.size()
     if m > 0
         for k = m - 1 to 0
@@ -540,10 +544,12 @@ f_zoneC() =>
                 SWQ.push(tx)
                 if SWQ.size() > 2
                     SWQ.shift()
+                //@@MAP
                 if nSwg > 0 and inCalc
                     SWL.push(label.new(p.t, p.lvl, tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 30), size.tiny))
                     if SWL.size() > nSwg
                         SWL.shift().delete()
+                //@@END
             bool done = false
             for l in LV
                 if not done and l.grp == 6 and l.side == sd and l.st == 0 and l.swN == 0 and math.abs(p.lvl - l.price) <= tol + 1e-9
@@ -577,10 +583,13 @@ f_zoneC() =>
     if eZ.eMss != 0
         S.lastMssDir := eZ.eMss
         S.lastMssT := zt
+        //@@MAP
         if inCalc and nMsh > 0
             MSL.push(label.new(zt, eZ.eMss == 1 ? zl : zh, "Market Shift", xloc.bar_time, yloc.price, color.new(#00BCD4, 82), eZ.eMss == 1 ? label.style_label_up : label.style_label_down, #00BCD4, size.tiny, tooltip = zNm + " market structure shift " + (eZ.eMss == 1 ? "UP" : "DOWN") + ": a change of character whose break leg left a fair value gap of at least " + str.tostring(mssFvgATR) + " x ATR (" + f_pht(zt) + " PHT)."))
             if MSL.size() > nMsh
                 MSL.shift().delete()
+        //@@END
+    //@@MAP
     // structure lines (external solid, internal dashed)
     if inCalc
         for k = 0 to 1
@@ -601,6 +610,7 @@ f_zoneC() =>
                 if al.size() > nKeepS
                     al.shift().delete()
                     ab.shift().delete()
+    //@@END
     true
 
 // 5) H1 / H4 swing points become T1 liquidity (latest swing high and low of each)
@@ -616,6 +626,7 @@ f_htfPiv() =>
                     f_mkLvl(f_tfName(e.tf) + (sd == 1 ? " H" : " L"), sd, 1, false, false, 8 + k, p.lvl, p.t)
     true
 
+//@@SIG
 // 6) M5 entry triggers: market structure shift and inversion gaps (M5 chart only)
 f_m5Trig() =>
     if isM5 and not na(e5) and e5.closedNow
@@ -641,6 +652,7 @@ f_m5Trig() =>
             if g > 0 and g >= ltfFvgMinATR * nz(e5.atrV)
                 MF.push(Fvg.new(d, d == 1 ? e5.gL(mi) : e5.gL(mi - 2), d == 1 ? e5.gH(mi - 2) : e5.gH(mi), e5.gT(mi - 2), mi))
     true
+//@@END
 
 if conf
     f_feedAll()
@@ -651,7 +663,9 @@ if conf
         f_zoneB()
         f_zoneC()
     f_htfPiv()
+    //@@SIG
     f_m5Trig()
+    //@@END
 
 // ── No-trade zone (Section 10.4) ────────────────────────────────────────────────────────────────────
 float chopSel  = chopTF == "60" and not na(eH1) ? eH1.chop : eZ.chop
@@ -667,12 +681,14 @@ bool adxLow   = useADX and not na(eZ.adx) and eZ.adx < adxMin
 bool erLow    = useER and not na(eZ.er) and eZ.er < erMin
 bool ntz      = S.chopOn or whip15 >= whipFlips or eqx15 >= eqCrossMax or deadVol or adxLow or erLow
 string ntzWhy = S.chopOn ? f_tfName(chopTF) + " chop " + f_r1(chopSel) + " ≥ " + str.tostring(chopHi) : whip15 >= whipFlips ? zNm + " whipsaw " + str.tostring(whip15) : eqx15 >= eqCrossMax ? zNm + " EQ crosses " + str.tostring(eqx15) : deadVol ? "dead volatility " + str.tostring(atrRatio, "0.00") : adxLow ? "ADX<" + str.tostring(adxMin) : erLow ? "ER low" : ""
+//@@SIG
 if conf and not warm and ntz != S.ntzPrev
     if alNtz
         S.AL := f_join(S.AL, "XAU v3 | [INFO] NO-TRADE " + (ntz ? "on | " + ntzWhy : "off") + " | " + f_pht(time) + " PHT")
     if dbg
         log.info("NTZ;v3;" + f_nyIso(time) + ";" + str.tostring(ntz) + ";" + ntzWhy + ";" + f_r1(nz(chopSel)) + ";" + str.tostring(whip15) + ";" + str.tostring(eqx15) + ";" + str.tostring(atrRatio, "0.00"))
     S.ntzPrev := ntz
+//@@END
 
 // ── MTF rows and bias (Section 10.3) ────────────────────────────────────────────────────────────────
 // row state: 0 Neutral, 1 Bullish, -1 Bearish, 2 Ranging (structure), 3 / -3 Ranging by CHOP (▲ / ▼)
@@ -690,11 +706,14 @@ bool h1Dn = rH1 == -1 or (rH1 == -3 and not htfChopWait)
 int  bias = h4Up and h1Up ? 1 : h4Dn and h1Dn ? -1 : 0
 f_arrow(int r) => r == 1 or r == 3 ? G_UP : r == -1 or r == -3 ? G_DN : "—"
 string biasTxt = bias == 1 ? "BUY only" : bias == -1 ? "SELL only" : rH4 == 0 or rH1 == 0 ? "WAIT: warming up" : rH4 == 2 or math.abs(rH4) == 3 ? "WAIT: H4 ranging" : rH1 == 2 or math.abs(rH1) == 3 ? "WAIT: H1 ranging" : "WAIT: H4 " + f_arrow(rH4) + " H1 " + f_arrow(rH1)
+//@@SIG
 if conf and bias != S.biasPrev
     if alBias
         S.AL := f_join(S.AL, "XAU v3 | [INFO] BIAS_CHANGE | " + biasTxt + " | " + f_pht(time) + " PHT")
     S.biasPrev := bias
+//@@END
 
+//@@SIG
 // ── News (Section 10.6): parsed once, then a moving pointer ─────────────────────────────────────────
 var array<int>    NWT  = array.new<int>()
 var array<int>    NWF  = array.new<int>()
@@ -797,13 +816,18 @@ if conf
 string newsTxt = newsBlock ? "BLOCK: " + f_nTxt(nIdx) : newsSoon ? "NEWS: " + f_nTxt(nNext) + " (in " + str.tostring(math.round((NWT.get(nNext) - time) / 60000)) + " min)" : newsStale ? "update news list (valid to " + validTo + ")" : "none ≤ " + str.tostring(newsWarnMin) + " min · list to " + validTo
 newsTxt := newsTxt + (S.nBad > 0 ? " · " + str.tostring(S.nBad) + " bad news lines" : "") + (postFomcCaution and S.postF ? " · post-FOMC" : "")
 color newsCol = newsBlock ? C_BEAR : newsSoon ? C_AMB : newsStale ? C_AMB : C_GRY
+//@@END
 
-// background shading: news block (red) > rollover (grey) > killzone (grey)
-color bgc = na
-if ltfC
-    bgc := newsBlock and shadeNews ? color.new(#F23645, dark ? 92 : 90) : inRoll ? color.new(C_GRY, dark ? 93 : 91) : shadeKZ and kzNow > 0 ? color.new(C_GRY, dark ? 95 : 93) : na
-bgcolor(bgc, title = "Killzone / news / rollover shading")
+//@@MAP
+// background shading: rollover (darker grey) and killzones (grey)
+bgcolor(ltfC and inRoll ? color.new(C_GRY, dark ? 93 : 91) : ltfC and shadeKZ and kzNow > 0 ? color.new(C_GRY, dark ? 95 : 93) : na, title = "Killzone / rollover shading")
+//@@END
+//@@SIG
+// background shading: news blocks (red)
+bgcolor(ltfC and newsBlock and shadeNews ? color.new(#F23645, dark ? 92 : 90) : na, title = "News block shading")
+//@@END
 
+//@@MAP
 // ── Session boxes (Asia / London / New York + Asian range), each in its own city's time zone ────────
 f_sessTip(int k, int t0, float hi, float lo) =>
     string tz = k == 0 ? TKY : k == 1 ? LDN : NY
@@ -900,3 +924,4 @@ f_sessions() =>
     true
 if conf and ltfC and (showSessBoxes or showSessLines) and inCalc
     f_sessions()
+//@@END

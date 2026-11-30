@@ -1,6 +1,6 @@
 
 // ── 4. Methods: the timeframe engine ────────────────────────────────────────────────────────────────
-f_tf(string tf, int slot, int sec) => Tf.new(tf, slot, sec, aT = array.new<int>(), aO = array.new<float>(), aH = array.new<float>(), aL = array.new<float>(), aC = array.new<float>(), aTR = array.new<float>(), hiP = array.new<Piv>(), loP = array.new<Piv>(), legs = array.new<float>(), pmBi = array.new<int>(), pmD = array.new<int>(), pmThr = array.new<float>(), srz = array.new<SRz>())
+f_tf(string tf, int slot, int sec) => Tf.new(tf, slot, sec)    // its arrays are created on the first feed()
 f_tfName(string tf) => tf == "5" ? "M5" : tf == "15" ? "M15" : tf == "60" ? "H1" : tf == "240" ? "H4" : tf == "1D" ? "D" : tf == "1W" ? "W" : tf
 
 // candle accessors by absolute candle index i (valid for base <= i < n). The arrays are a ring buffer of
@@ -346,6 +346,20 @@ method process(Tf e) =>
 // feed one CONFIRMED chart bar. A candle is finished on the chart bar whose close time reaches the
 // candle's close time (or, after a data gap, when the next candle starts). Loop = single call site.
 method feed(Tf e, int tOp, int tc) =>
+    if na(e.aT)
+        e.aT := array.new<int>()
+        e.aO := array.new<float>()
+        e.aH := array.new<float>()
+        e.aL := array.new<float>()
+        e.aC := array.new<float>()
+        e.aTR := array.new<float>()
+        e.hiP := array.new<Piv>()
+        e.loP := array.new<Piv>()
+        e.legs := array.new<float>()
+        e.pmBi := array.new<int>()
+        e.pmD := array.new<int>()
+        e.pmThr := array.new<float>()
+        e.srz := array.new<SRz>()
     e.closedNow := false
     bool newC = not na(tOp) and (na(e.curT) or tOp != e.curT)
     for k = 0 to 1

@@ -25,7 +25,7 @@ def ph(*a):
 
 
 def default_news_text():
-    src = (ROOT / "XAU_SMC_v3.pine").read_text()
+    src = (ROOT / "XAU_SMC_v3_Signals.pine").read_text()
     parts = re.findall(r'^const string N\d = "(.*)"$', src, re.M)
     return "".join(parts).encode().decode("unicode_escape").encode("latin-1").decode("utf-8")
 

@@ -1,54 +1,58 @@
 # XAU SMC v3 — H4 bias → H1 trend → M15 order block → M5 entry
 
-One TradingView indicator for intraday gold (XAUUSD). It shows a trade **only** when the higher timeframes agree, the
-15-minute chart is not choppy, liquidity was swept, and price comes back to a fresh 15-minute order block inside the
-London or New York killzone, away from US news. The 5-minute chart then has to confirm. When any piece is missing
-it shows nothing, and the dashboard tells you why.
+Two TradingView indicators for intraday gold (XAUUSD) that work as one tool. They show a trade **only** when the higher
+timeframes agree, the 15-minute chart is not choppy, liquidity was swept, and price comes back to a fresh 15-minute
+order block inside the London or New York killzone, away from US news. The 5-minute chart then has to confirm. When
+any piece is missing nothing is signalled, and the panels tell you why.
 
-> **Not compiled here.** No offline tool can compile Pine Script v6. The file passed a syntax parse, a scope check, an
-> argument check, a return-type check, a redeclaration check and a size estimate (about 82k of TradingView's 100,256
-> compiled-token limit). If TradingView shows a red
-> error, copy the **whole error line with its line number** and send it back. Do not edit the code yourself.
+| File | Name on the chart | What it does |
+|---|---|---|
+| `XAU_SMC_v3_Map.pine` | **XAU SMC v3 · Map** | The picture: session boxes and session lines, killzone / rollover shading, demand / supply zones (order blocks), fair value gaps, support / resistance, liquidity lines and sweeps, BOS / CHoCH, HH/HL/LH/LL, market shift, premium / discount, the **market dashboard** (top right), the feature panel (top left) and the colour legend (bottom left). |
+| `XAU_SMC_v3_Signals.pine` | **XAU SMC v3 · Signals** | The trading brain: the nine gates, score and grade, SETUP / BUY / SELL markers, the green / red position box with TP1 / TP2 / TP3, news blocks (red shading), the **trade panel** (bottom right), the Smart Money summary bar (bottom) and **all alerts**. |
 
-Build tag: `v3.0-r4` (shown in the indicator name and in the top-left panel).
+**Why two scripts:** TradingView limits one script to 100,256 compiled tokens. The single v3 file reached 105,791. Split
+by job, each script is far below the limit (estimated ~64k and ~81k), so nothing had to be removed and future fixes
+have room. Both scripts run the same engine code (same zones, same levels, same structure), so they always agree.
 
-**r4:** fixed CE10198 "Object has no field candN" and warning CW10013 (a local array named `S` hid the state object `S`).
+> **Not compiled here.** No offline tool can compile Pine Script v6. Both files passed a syntax parse and checks for
+> undeclared names, argument counts, return types, redeclarations / shadowing, member names, global reassignment inside
+> functions, main-body size and compiled size. If TradingView shows a red error, copy the **whole error line with its
+> line number** and send it back, saying which of the two scripts it came from. Do not edit the code yourself.
 
-**r3 changes:** fixed TradingView error CE10295 ("the main body of the script is too long"): every large block now runs
-inside a function and the values that change from bar to bar live in one state object, so the main body is about a third
-of r2's size (smaller than v2's, which TradingView accepted). Added **session lines**: for Asia, London and New York the
-high and low (solid), open (dotted) and close (dashed, added when the session ends) are drawn from the session's first
-candle and keep extending to the right until that session opens again (settings group 6).
+Build tag: `v3.0-r5` (shown in both indicator names, the Map's top-left panel and the alerts' logs).
 
-**r2 changes:** fixed TradingView error CE10235 (a function ended with an `if` block whose branches returned different
-types), fixed the CW10026 inline-title warnings and the `time()`-inside-a-ternary warnings, and added the visual pieces of
-your reference picture: *Demand / Supply Zone* names on the order blocks, *Premium / Discount Zone* bands, *Liquidity
-Sweep* and *Market Shift* labels, a top-left feature panel with today's session times in PHT, and a bottom *Smart Money*
-summary bar.
+**r5:** split into Map + Signals (fixes CE10117 "too many tokens: 105,791"); engine arrays are created on first use.
+**r4:** fixed CE10198 / CW10013 (a local array named `S` hid the state object `S`). **r3:** fixed CE10295 (main body
+too long) and added session open / high / low / close lines. **r2:** fixed CE10235 and the input warnings; added the
+reference picture's visual pieces.
 
 ---
 
 ## 1. Install (5 minutes)
 
 1. Open your gold chart from the feed you actually watch (for example `OANDA:XAUUSD`) and set it to **5 minutes**.
-2. Open the **Pine Editor** → **New → Indicator** → select all → paste the whole of `XAU_SMC_v3.pine` → **Save** as
-   "XAU SMC v3" → **Add to chart**.
-3. Open the indicator **Settings** and type your balance into **Account equity $** (default 159.34). Do this every week:
+2. Pine Editor → **New → Indicator** → select all → paste the whole of `XAU_SMC_v3_Map.pine` → **Save** as
+   "XAU SMC v3 Map" → **Add to chart**.
+3. Pine Editor → **New → Indicator** → select all → paste the whole of `XAU_SMC_v3_Signals.pine` → **Save** as
+   "XAU SMC v3 Signals" → **Add to chart**.
+4. Open the **Signals** settings and type your balance into **Account equity $** (default 159.34). Do this every week:
    Pine cannot read your MT5 balance.
-4. To update later: open the saved script, select all, paste the new version, save. Check the build tag in the legend.
+5. **Keep shared settings identical in both scripts** (sessions, levels, no-trade zone, structure / advanced, spread). The
+   defaults are identical, so if you never change them there is nothing to do.
+6. To update later: open each saved script, select all, paste the new version, save. Check the build tag.
 
 **Which chart to keep open**
 
 | Chart | Role | What you get |
 |---|---|---|
-| **M5** | Trade chart | Everything, plus the M5 trigger, the green/red position box, ENTRY / TP / SL alerts |
-| **M15** | Plan chart (phone) | Same levels, boxes and dashboard; a **SETUP** marker + alert when a qualifying M15 order block is touched. No position box. The M5 row says "open M5". |
+| **M5** | Trade chart | Everything: the map, the M5 trigger, the green/red position box, ENTRY / TP / SL alerts |
+| **M15** | Plan chart (phone) | The map and dashboard; a **SETUP** marker + alert when a qualifying M15 order block is touched. No position box. The M5 row says "open M5". |
 | 1m, 1H | Map | Levels, zones, sessions, dashboard. No signals. |
 | 2H, 3H, 4H, 1D | Map | Zones of the chart timeframe; no session boxes. No signals. |
 
 ## 2. Alerts (one alert is enough)
 
-On the **M5 chart**: Alerts → Create → Condition = **"XAU SMC v3"** → **"Any alert() function call"** → turn on app
+On the **M5 chart**: Alerts → Create → Condition = **"XAU SMC v3 · Signals"** → **"Any alert() function call"** → turn on app
 push. The indicator sends **at most one message per closed candle** with every event joined by ` // `. Each event starts
 with a severity:
 
@@ -88,16 +92,16 @@ In **Log-all** mode the indicator sends **no alerts at all** (research mode).
 
 ## 4. The panels
 
-* **Top left — feature panel:** build, preset and mode; which features are on (liquidity sweeps, market structure,
-  smart money zones, session boxes, auto TP/SL, alerts); today's Asia / London / New York session times and the two
-  killzones, **computed in PHT** (the reference picture's session times were one hour off in winter).
-* **Bottom — Smart Money summary bar:** Symbol · Trend (H4+H1 bias) · Structure (last two M15 swings, e.g. `LH → LL`) ·
-  Liquidity (`✔ Swept PDL` today, or `Waiting`) · Market Shift (`Confirmed ▼` today) · Signal (`SELL B`, `SETUP SELL`,
-  `SKIP RR`, `WAIT`) · Entry · TP1 · TP2 · SL · RR. Hover *Signal* for the full checklist.
-* **Bottom left — colour legend** (Simple and Standard presets).
-* **Top right — dashboard** (below).
-
-### The dashboard (top right)
+* **Top right — market dashboard (Map):** H4 · H1 · M15 · M5 (direction from market structure) · Bias · No-trade ·
+  Session · Watch (what the market still needs) · Levels (PDH / PDL / DOL).
+* **Bottom right — trade panel (Signals):** News · Signal (what to do now) · Entry · SL · TP1·TP2·TP3 · RR · Lots·risk ·
+  Gates · Stats. Simple preset: News · Signal · Trade · RR·risk.
+* **Bottom — Smart Money summary bar (Signals):** Symbol · Trend (H4+H1 bias) · Structure (last two M15 swings, e.g.
+  `LH → LL`) · Liquidity (`✔ Swept PDL` today, or `Waiting`) · Market Shift (`Confirmed ▼` today) · Signal (`SELL B`,
+  `SETUP SELL`, `SKIP RR`, `WAIT`) · Entry · TP1 · TP2 · SL · RR. Hover *Signal* for the full checklist.
+* **Top left — feature panel (Map):** what is on, and today's Asia / London / New York session times and the two
+  killzones **computed in PHT** (the reference picture's session times were one hour off in winter).
+* **Bottom left — colour legend (Map,** Simple and Standard presets).
 
 | Row | Example | Meaning |
 |---|---|---|
@@ -105,14 +109,13 @@ In **Log-all** mode the indicator sends **no alerts at all** (research mode).
 | M5 | `Bearish (i▲)` | M5 external trend with the internal (minor) arrow. On the M15 chart: `open M5`. |
 | Bias | `BUY only` / `WAIT: H4 ▲ H1 ▼` | H4 and H1 must agree; otherwise no trades either way |
 | No-trade | `OK` / `NO-TRADE: M15 chop 66.4 ≥ 61.8` | Choppy M15, whipsaw, EQ crosses or dead M5 volatility. Hover for every component. |
-| News | `NEWS: NFP 21:30 PHT (in 45 min)` / `BLOCK: CPI 21:30 PHT` | From the news list. Shows `update news list` when no event is in the next 7 days. |
 | Session | `London KZ · ends 18:00 PHT` / `Next: NY AM KZ 20:00 PHT` | Computed from New York time every day |
-| Signal | `M15 OB 3,640.10–3,649.00 tapped · watch M5 until 17:35` | What to do now (coach). Hover for the full gate checklist of the latest setup. |
+| Watch | `Sweep + M15 break · next OB 3,640.10–3,649.00` | What the market still needs before a setup |
+| News (trade panel) | `NEWS: NFP 21:30 PHT (in 45 min)` / `BLOCK: CPI 21:30 PHT` | From the news list. `update news list` when no event is in the next 7 days. |
+| Signal (trade panel) | `M15 OB 3,640.10–3,649.00 tapped · watch M5 until 17:35` | What to do now. Hover for the full gate checklist of the latest setup. |
 | Entry, SL, TP1·TP2·TP3, RR, Lots·risk | `0.01 · $4.60 · 2.9% AMBER` | The live trade, or today's latest candidate. Hover *Lots · risk* for "equity needed for 1% at your median stop". |
 | Gates | `TR✔ ST✔ LQ✔ PO✔ TG✔ CH✔ RR✔ TM✔ SZ✔` | The nine gates of the latest candidate |
-| Levels / Stats | `PDH 3,668.40 · PDL 3,641.30 · DOL ▲ 3,668.40` | Pro preset: `Setups 14 · allowed 5 (+0.4R) · blocked 9 (−0.2R)` |
-
-Simple preset shows the **Compact** dashboard (11 rows: rows 10–11 are *Trade* and *RR · risk*).
+| Stats | `Setups 14 · allowed 5 (+0.4R) · blocked 9 (−0.2R)` | Expectancy per setup, allowed vs blocked (hover for each gate) |
 
 ## 5. The rules in one screen
 
@@ -250,8 +253,8 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 * **SKIP tags and SKIP alerts** are shown only for setups that passed gates 1–5 (otherwise every bias mismatch would
   alert). Every candidate is still logged.
 * **Weekend rule** (RB11): covered by the killzone gate (no killzone is open on Friday afternoon or Sunday evening).
-* **Four tables** instead of the prompt's three: the reference picture's top-left panel and bottom bar were added (both
-  can be switched off in group 15).
+* **Two scripts and five tables** instead of one script and three tables (token limit; the reference picture's top-left
+  panel and bottom bar were added; each can be switched off in group 15).
 * **Simple preset shows the premium / discount bands** (the prompt's Simple preset showed the EQ line only).
 * **Event bus / tuple budget** (prompt §6.4–6.5) do not apply because there are no zone-TF `request.security` calls.
 * **Not included yet:** `compare_events.py` and `placebo.py` (they need the full Python structure engine on exported
@@ -261,7 +264,7 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 
 | Path | What |
 |---|---|
-| `XAU_SMC_v3.pine` | The indicator (generated — edit `build/parts/` and re-run the assembler) |
+| `XAU_SMC_v3_Map.pine`, `XAU_SMC_v3_Signals.pine` | The two indicators (generated — edit `build/parts/` and re-run the assembler) |
 | `build/parts/*.pine` | Source in six parts: header & inputs, types, timeframe engine, main per-bar logic, trade engine, drawing & dashboard |
 | `build/tools/` | `pinelex.py` (string- and comment-safe cleaner used by all checks), `membercheck.py`, `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `shadowcheck.py` (redeclarations), `mainbody.py` (CE10295: size of the main body), `fnglobals.py` (global reassignment inside functions), `est.py` (size estimate), `split_parse.py` |
 | `reference/` | Python twin of the rules (time, news, no-trade zone, ladder & sizing, trade state machine, gates & score) |
@@ -269,7 +272,9 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 | `reference/tools/` | `shadow_stats.py` (allowed vs blocked expectancy from Pine Logs), `news_check.py` |
 | `TESTING.md` | Step-by-step tests to run in TradingView |
 
-Rebuild: `python3 build/tools/assemble.py XAU_SMC_v3.pine build/parts/{a_head,b_types,c_engine,d_main,e_trade,f_draw}.pine`.
+Rebuild: `python3 build/tools/assemble.py MAP XAU_SMC_v3_Map.pine build/parts/{a_head,b_types,c_engine,d_main,e_trade,f_draw}.pine`
+and the same with `SIG XAU_SMC_v3_Signals.pine`. Lines between `//@@MAP` and `//@@END` go only into the Map script,
+`//@@SIG` … `//@@END` only into Signals; everything else into both.
 Tests: `python -m pytest v3/reference/tests -q` from the repository root.
 
 ## 13. Disclaimer

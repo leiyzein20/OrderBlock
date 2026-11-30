@@ -159,6 +159,7 @@ type Fvg
     int   tEnd
     box   bx
 
+//@@MAP
 type SessBox
     int   kind
     int   t0
@@ -177,7 +178,9 @@ type SessBox
     label lbH
     label lbL
     label lbC
+//@@END
 
+//@@SIG
 // The signal window opened by the first tap of an order block.
 type Win
     int   dir
@@ -278,6 +281,7 @@ type Cand
     string note
     string mode
     string tip
+//@@END
 
 // All values that change from bar to bar live in ONE state object, so the logic can sit inside functions
 // (Pine functions cannot reassign global variables, but they can change the fields of an object).
@@ -341,25 +345,33 @@ var array<Lvl>  LV   = array.new<Lvl>()      // liquidity registry
 var array<Swp>  SW   = array.new<Swp>()      // sweep log (latest 40)
 var array<OB>   OBS  = array.new<OB>()       // zone order blocks
 var array<Fvg>  ZF   = array.new<Fvg>()      // zone fair value gaps
+//@@SIG
 var array<Fvg>  MF   = array.new<Fvg>()      // M5 fair value gaps (IFVG / limit CE)
+//@@END
 var array<Piv>  ZPH  = array.new<Piv>()      // zone pivot highs for equal-highs clusters
 var array<Piv>  ZPL  = array.new<Piv>()
 var array<int>  WHIP = array.new<int>()      // 1 = internal trend flipped on that zone candle
 var array<int>  EQX  = array.new<int>()      // 1 = zone close crossed the range EQ
+//@@SIG
 var array<Pos>  POS  = array.new<Pos>()      // open/pending simulated positions (live + shadow)
 var array<Pos>  DONE = array.new<Pos>()      // closed LIVE positions kept for drawing
 var array<Cand> CANDS = array.new<Cand>()    // last 20 candidates (dashboard + equity hint)
 var array<Win>  WIN  = array.new<Win>(2)     // signal windows: index 0 = long, 1 = short
+//@@END
+//@@MAP
 var array<SessBox> SBX = array.new<SessBox>()
 var array<line>  STL = array.new<line>()     // structure lines (major)
 var array<label> STB = array.new<label>()
 var array<line>  ITL = array.new<line>()     // structure lines (minor)
 var array<label> ITB = array.new<label>()
 var array<label> SWL = array.new<label>()    // swing labels HH/HL/LH/LL
+//@@END
+//@@SIG
 var array<label> MRK = array.new<label>()    // signal / SETUP markers
 var array<label> SKT = array.new<label>()    // SKIP tags
 var array<box>   GHB = array.new<box>()      // ghost boxes (Log-all)
 var array<label> GHL = array.new<label>()
+//@@END
 
 // ── Small helpers ───────────────────────────────────────────────────────────────────────────────────
 f_hm(string s, int off) => int(str.tonumber(str.substring(s, off, off + 2))) * 60 + int(str.tonumber(str.substring(s, off + 2, off + 4)))

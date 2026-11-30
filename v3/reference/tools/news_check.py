@@ -12,7 +12,7 @@ from v3.reference.timeutil import PHT
 
 
 def builtin_list():
-    src = (pathlib.Path(__file__).resolve().parents[2] / "XAU_SMC_v3.pine").read_text()
+    src = (pathlib.Path(__file__).resolve().parents[2] / "XAU_SMC_v3_Signals.pine").read_text()
     parts = re.findall(r'^const string N\d = "(.*)"$', src, re.M)
     return "".join(parts).encode().decode("unicode_escape").encode("latin-1").decode("utf-8")
 

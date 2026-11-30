@@ -1,3 +1,4 @@
+//@@SIG
 
 // ── 8. Chart-side trade logic: gates, score, TP ladder, sizing, state machine, statistics ───────────
 f_sg(float x, string fmt) => (x >= 0 ? "+" : "-") + str.tostring(math.abs(x), fmt)
@@ -516,3 +517,4 @@ f_manage() =>
     true
 if conf and isM5
     f_manage()
+//@@END

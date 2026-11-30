@@ -1,4 +1,5 @@
 
+//@@MAP
 // ── 9. Rendering: zone layers are redrawn on the last confirmed bar and on each new realtime bar ────
 bool refresh = barstate.islastconfirmedhistory or (barstate.isrealtime and barstate.isconfirmed)
 // mark the n nearest eligible items of each group (group = layer x 2 + side)
@@ -156,15 +157,9 @@ f_refresh() =>
     true
 if refresh
     f_refresh()
+//@@END
 
-// ── 10. Dashboard (top right) and legend (bottom left) ──────────────────────────────────────────────
-f_stTxt(int r) => r == 1 ? "Bullish" : r == -1 ? "Bearish" : r == 2 ? "Ranging" : r == 3 ? "Ranging (" + G_UP + ")" : r == -3 ? "Ranging (" + G_DN + ")" : "—"
-f_stCol(int r) => r == 1 ? C_BULL : r == -1 ? C_BEAR : r == 0 ? C_GRY : C_AMB
-f_mtfTip(Tf e, string nm, int r) =>
-    string s = nm + ": not available on this chart timeframe (needs a higher timeframe than the chart)."
-    if not na(e)
-        s := nm + " STRUCTURE: " + f_stTxt(r) + (r == 0 ? " — not enough closed " + nm + " candles yet (warming up)." : e.x == 0 ? " — the range reset (no major break for 150 candles and 4 crosses of the middle)." : " — the last major break was " + (e.x == 1 ? "UP" : "DOWN") + (na(e.prot) ? "." : " and the protected " + (e.x == 1 ? "low " : "high ") + f_px(e.prot.lvl) + " has not been closed through.")) + "\nBias needs H4 AND H1 to agree. Now: " + biasTxt + "\nCHOP(" + str.tostring(chopLen) + ") " + nm + " = " + f_r1(nz(e.chop)) + (nz(e.chop) >= chopHi ? " (choppy)" : " (below " + str.tostring(chopHi) + " = not choppy)") + (e.x != 0 and e.emaSide == -e.x ? "\nNote: close is " + (e.x == 1 ? "below" : "above") + " EMA" + str.tostring(emaLenTag) + " (weak, info only)." : "")
-    s
+// ── 10. Dashboards and panels ──────────────────────────────────────────────────────────────────────
 var array<string> DK = array.new<string>()
 var array<string> DV = array.new<string>()
 var array<color>  DC = array.new<color>()
@@ -174,24 +169,37 @@ f_dr(string k, string v, color c, string tip) =>
     DV.push(v)
     DC.push(c)
     DTT.push(tip)
-var table DT = table.new(position.top_right, 2, 16, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+// write the collected rows into table t
+f_render(table t) =>
+    t.clear(0, 0, 1, 15)
+    for [j, key] in DK
+        color c = DC.get(j)
+        t.cell(0, j, key, text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+        t.cell(1, j, DV.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = na(c) ? color.new(chart.bg_color, 10) : color.new(c, 70), tooltip = DTT.get(j))
+    DK.clear()
+    DV.clear()
+    DC.clear()
+    DTT.clear()
+    true
+//@@MAP
+f_stTxt(int r) => r == 1 ? "Bullish" : r == -1 ? "Bearish" : r == 2 ? "Ranging" : r == 3 ? "Ranging (" + G_UP + ")" : r == -3 ? "Ranging (" + G_DN + ")" : "—"
+f_stCol(int r) => r == 1 ? C_BULL : r == -1 ? C_BEAR : r == 0 ? C_GRY : C_AMB
+f_mtfTip(Tf e, string nm, int r) =>
+    string s = nm + ": not available on this chart timeframe (needs a higher timeframe than the chart)."
+    if not na(e)
+        s := nm + " STRUCTURE: " + f_stTxt(r) + (r == 0 ? " — not enough closed " + nm + " candles yet (warming up)." : e.x == 0 ? " — the range reset (no major break for 150 candles and 4 crosses of the middle)." : " — the last major break was " + (e.x == 1 ? "UP" : "DOWN") + (na(e.prot) ? "." : " and the protected " + (e.x == 1 ? "low " : "high ") + f_px(e.prot.lvl) + " has not been closed through.")) + "\nBias needs H4 AND H1 to agree. Now: " + biasTxt + "\nCHOP(" + str.tostring(chopLen) + ") " + nm + " = " + f_r1(nz(e.chop)) + (nz(e.chop) >= chopHi ? " (choppy)" : " (below " + str.tostring(chopHi) + " = not choppy)") + (e.x != 0 and e.emaSide == -e.x ? "\nNote: close is " + (e.x == 1 ? "below" : "above") + " EMA" + str.tostring(emaLenTag) + " (weak, info only)." : "")
+    s
+var table DT = table.new(position.top_right, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
 var table LT = table.new(position.bottom_left, 1, 11, frame_color = color.new(C_GRY, 70), frame_width = 1)
 var table FT = table.new(position.top_left, 2, 9, frame_color = color.new(C_GRY, 70), frame_width = 1)
-var table ST = table.new(position.bottom_center, 11, 2, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
 // today's window of session k (0 Asia, 1 London, 2 New York, 4 London KZ, 5 NY AM KZ) in PHT
 f_winTxt(int k) =>
     string tz = k == 0 ? TKY : k == 1 ? LDN : NY
     int ts = f_at(time, tz, WS.get(k))
     int te = f_at(time, tz, WE.get(k))
     f_pht(ts) + "–" + f_pht(te <= ts ? te + DAY : te)
-var table GT = table.new(position.bottom_right, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1)
-// dashboard rows (top right)
-f_dashRows(Pos live, Cand cs, Win aw) =>
-    DK.clear()
-    DV.clear()
-    DC.clear()
-    DTT.clear()
-    // rows 1-4: MTF directions from market structure
+// market dashboard (Map, top right): direction, bias, no-trade zone, session, levels and what to wait for
+f_mapRows() =>
     f_dr("H4", f_stTxt(rH4), f_stCol(rH4), f_mtfTip(eH4, "H4", rH4))
     f_dr("H1", f_stTxt(rH1), f_stCol(rH1), f_mtfTip(eH1, "H1", rH1))
     f_dr(zNm, f_stTxt(rZ) + (na(eZ.chop) ? "" : " · CHOP " + str.tostring(eZ.chop, "0")), f_stCol(rZ), f_mtfTip(eZ, zNm, rZ) + "\n" + zNm + " can be Ranging by structure (allowed, scores 0 on ALIGN15) — choppy by CHOP is the no-trade zone.")
@@ -199,13 +207,55 @@ f_dashRows(Pos live, Cand cs, Win aw) =>
     f_dr("Bias", biasTxt, bias == 1 ? C_BULL : bias == -1 ? C_BEAR : C_GRY, "BUY only = H4 and H1 both Bullish by structure. SELL only = both Bearish. Anything else = WAIT (no trades in either direction)." + (htfChopWait ? " A choppy H4 / H1 (CHOP ≥ " + str.tostring(chopHi) + ") also means WAIT." : ""))
     string ntzTip = "NO-TRADE blocks new signals when the " + zNm + " chart is choppy or the M5 chart is unusually quiet. It is evaluated on closed candles, so it cannot flicker inside a candle.\nNow: CHOP " + f_r1(nz(chopSel)) + " (on at " + str.tostring(chopHi) + ", off below " + str.tostring(chopHi - chopExitHyst) + ")" + (S.chopOn ? " ON" : "") + " · whipsaw flips " + str.tostring(whip15) + "/" + str.tostring(whipFlips) + " · EQ crosses " + str.tostring(eqx15) + "/" + str.tostring(eqCrossMax) + (isM5 ? " · M5 ATR ratio " + str.tostring(atrRatio, "0.00") + (deadVol ? " (dead)" : "") : " · dead-vol check runs on M5") + (useADX ? " · ADX " + f_r1(nz(eZ.adx)) : "") + (useER ? " · ER " + str.tostring(nz(eZ.er), "0.00") : "") + "\nThis protects you from whipsaws; it is not a forecast."
     f_dr("No-trade", warm ? "warming up" : ntz ? "NO-TRADE: " + ntzWhy : "OK" + (shockVol ? " ⚡ news-like bar" : ""), warm ? C_GRY : ntz ? C_AMB : C_BULL, ntzTip)
-    string nTip = newsBlock ? "NEWS BLOCK: " + NWN.get(nIdx) + " (tier " + (NWTi.get(nIdx) == 3 ? "FOMC" : str.tostring(NWTi.get(nIdx))) + ") at " + f_pht(NWT.get(nIdx)) + " PHT (" + str.format_time(NWT.get(nIdx), "HH:mm", NY) + " New York)" + (NWQ.get(nIdx) ? " (unconfirmed)" : "") + ". No new trades " + f_pht(NWF.get(nIdx)) + "–" + f_pht(NWTo.get(nIdx)) + " PHT.\nSpreads often jump several dollars at the release; a $4 stop can be hit by spread alone.\nIf you are in a trade, the stop is NOT moved for you." : newsSoon ? "Next: " + NWN.get(nNext) + " at " + f_pht(NWT.get(nNext)) + " PHT" + (NWQ.get(nNext) ? " (unconfirmed)" : "") + ". Block " + f_pht(NWF.get(nNext)) + "–" + f_pht(NWTo.get(nNext)) + " PHT." : "Pine has no live economic calendar. This list is typed in the settings (New York time)."
-    f_dr("News", newsTxt, newsCol, nTip + "\nList valid to " + validTo + (S.nBad > 0 ? ". " + str.tostring(S.nBad) + " lines could not be read — check their format: YYYY-MM-DD HH:MM NAME TIER [?]." : "."))
     int lkS = f_kzStart(4)
     int nkS = f_kzStart(5)
     string sessTxt = inRoll ? "Rollover — no trades" : kzNow > 0 ? f_kzName(kzNow) + " · ends " + f_pht(f_kzEnd(kzNow == 1 ? 4 : kzNow == 2 ? 5 : 6)) + " PHT" : "Next: " + (lkS < nkS ? "London KZ " + f_pht(lkS) : "NY AM KZ " + f_pht(nkS)) + " PHT"
     f_dr("Session", sessTxt, kzNow > 0 ? C_BULL : inRoll ? C_AMB : C_GRY, "Signals only in the London killzone (" + f_pht(f_at(time, NY, WS.get(4))) + "–" + f_pht(f_at(time, NY, WE.get(4))) + " PHT today) and the NY AM killzone (" + f_pht(f_at(time, NY, WS.get(5))) + "–" + f_pht(f_at(time, NY, WE.get(5))) + " PHT today). Times are computed from New York time, so they move by one hour with daylight saving.\nSession boxes: Asia " + (inAsiaS ? "open" : "closed") + ", London " + (inLonS ? "open" : "closed") + ", New York " + (inNyS ? "open" : "closed") + ".")
-    // row 9: what to do now (coach)
+    OB nob = na
+    float nd = 1e12
+    for o in OBS
+        if o.st == 0 and o.dir == bias and math.abs(close - (o.top + o.bot) / 2) < nd
+            nd := math.abs(close - (o.top + o.bot) / 2)
+            nob := o
+    f_dr("Watch", bias == 0 ? "Wait: H4 and H1 must agree" : warm or ntz ? "Wait: no-trade zone" : "Sweep + " + zNm + " break" + (na(nob) ? "" : " · next OB " + f_px(nob.bot) + "–" + f_px(nob.top)), bias == 0 or warm or ntz ? C_GRY : C_AMB, "What the market still needs before a setup can appear. The entry, the gate checklist and the alerts are in the XAU SMC v3 · Signals script.")
+    string lvTx = "PDH " + (na(S.pdhV) ? "—" : f_px(S.pdhV)) + " · PDL " + (na(S.pdlV) ? "—" : f_px(S.pdlV)) + (S.dolI >= 0 ? " · DOL " + (bias == 1 ? G_UP : G_DN) + " " + f_px(LV.get(S.dolI).price) : "") + (pdSource == PdSrc.daily and not dFeedOK ? " · D bar ≠ gold day → intraday PDH/PDL" : "") + (useWeeklyLevels and S.wMissing ? " · W missing" : "")
+    f_dr("Levels", lvTx, color(na), "D bar opens " + dOpenNY + " NY (gold day = 17:00-17:00 NY). DOL = the nearest untaken liquidity level in the bias direction (a reference, not a prediction).")
+    if showDash
+        f_render(DT)
+    true
+// feature panel (top left) and colour legend (bottom left)
+f_mapPanels() =>
+    if showPanel
+        string hdr = "XAU SMC " + BUILD + " · " + (pI == 0 ? "Simple" : pI == 1 ? "Standard" : pI == 2 ? "Pro" : "Custom") + " · Map"
+        FT.cell(0, 0, "♛", text_color = C_AMB, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
+        array<bool>   fOn = array.from(true, true, true, showSessBoxes and ltfC, showSessLines and ltfC, false)
+        array<string> fNm = array.from("Liquidity sweep detection : ON", "Market structure (" + zNm + ") : ON", "Smart money zones : ON", "Session boxes : " + (showSessBoxes and ltfC ? "ON" : "OFF"), "Session lines : " + (showSessLines and ltfC ? "ON" : "OFF"), "Signals, TP / SL, alerts : add XAU SMC v3 · Signals")
+        for [j, fon] in fOn
+            FT.cell(0, j + 1, fon ? G_OK : G_NO, text_color = fon ? C_BULL : C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+            FT.cell(1, j + 1, fNm.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+        if ltfC
+            FT.cell(0, 7, "PHT", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+            FT.cell(1, 7, "Asia " + f_winTxt(0) + " · London " + f_winTxt(1) + " · New York " + f_winTxt(2), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Session boxes, computed today from Tokyo, London and New York time (they move by themselves when the UK / US change clocks).")
+            FT.cell(0, 8, "KZ", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+            FT.cell(1, 8, "London KZ " + f_winTxt(4) + " · NY AM KZ " + f_winTxt(5) + " (signal windows)", text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Killzones are defined in New York time: London 02:00-05:00 and NY AM 07:00-10:00. Signals are allowed only inside them.")
+    if showLeg
+        array<string> lg = array.from("▮ grey = demand / supply zone (" + zNm + " OB)", "▮ pink = fair value gap", "▮ orange / blue = support / resistance", "— yellow = liquidity · ✔ = swept", "▮ red / green band = premium / discount", "▭ dotted / dashed / solid = Asia / LDN / NY", "░ grey = killzone · red = news block", "▮ green / red box = TP2 / SL of a trade", "▭ grey dotted = blocked setup (Log-all)", "amber = AMBER risk or NO-TRADE")
+        for [j, s] in lg
+            LT.cell(0, j, s, text_color = C_FG, text_halign = text.align_left, text_size = size.tiny, bgcolor = color.new(chart.bg_color, 15), tooltip = j == 0 ? "Educational tool. There is no peer-reviewed evidence that order blocks, fair value gaps, liquidity sweeps or multi-timeframe alignment beat randomly chosen zones on intraday gold. Placebo tests found no difference, and the London sweep of the Asian range reversed only about half the time. Chop filters mainly reduce the number of trades and the length of losing streaks. This indicator is a framework to forward-test on demo or at the smallest size. At a small balance, 0.01 lot can risk several percent per trade. Not financial advice. Gold can move $10 or more in seconds around news. Always use a stop loss." : "")
+    true
+if barstate.islast
+    f_mapRows()
+    f_mapPanels()
+//@@END
+//@@SIG
+var table TT = table.new(position.bottom_right, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+var table ST = table.new(position.bottom_center, 11, 2, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+var table GT = table.new(position.middle_left, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1)
+// trade panel (Signals, bottom right): news, signal and the trade plan
+f_sigRows(Pos live, Cand cs, Win aw) =>
+    string nTip = newsBlock ? "NEWS BLOCK: " + NWN.get(nIdx) + " (tier " + (NWTi.get(nIdx) == 3 ? "FOMC" : str.tostring(NWTi.get(nIdx))) + ") at " + f_pht(NWT.get(nIdx)) + " PHT (" + str.format_time(NWT.get(nIdx), "HH:mm", NY) + " New York)" + (NWQ.get(nIdx) ? " (unconfirmed)" : "") + ". No new trades " + f_pht(NWF.get(nIdx)) + "–" + f_pht(NWTo.get(nIdx)) + " PHT.\nSpreads often jump several dollars at the release; a $4 stop can be hit by spread alone.\nIf you are in a trade, the stop is NOT moved for you." : newsSoon ? "Next: " + NWN.get(nNext) + " at " + f_pht(NWT.get(nNext)) + " PHT" + (NWQ.get(nNext) ? " (unconfirmed)" : "") + ". Block " + f_pht(NWF.get(nNext)) + "–" + f_pht(NWTo.get(nNext)) + " PHT." : "Pine has no live economic calendar. This list is typed in the settings (New York time)."
+    f_dr("News", newsTxt, newsCol, nTip + "\nList valid to " + validTo + (S.nBad > 0 ? ". " + str.tostring(S.nBad) + " lines could not be read — check their format: YYYY-MM-DD HH:MM NAME TIER [?]." : "."))
     OB nob = na
     float nd = 1e12
     for o in OBS
@@ -214,7 +264,6 @@ f_dashRows(Pos live, Cand cs, Win aw) =>
             nob := o
     string sig = limHit ? "STOP for today: " + limTxt : not na(live) and not na(cs) ? (live.st == 0 ? "PENDING " : "") + f_dirTxt(live.dir) + " " + cs.grade + " " + str.tostring(cs.score) + "/6 · " + cs.sessTag + " · " + f_pht(cs.t) + (live.st == 2 ? " · TP1 " + G_OK : "") : not na(aw) ? zNm + " OB " + f_px(aw.ob.bot) + "–" + f_px(aw.ob.top) + " tapped · " + (isM5 ? "watch M5 until " + f_pht(aw.endT) : "Open M5 for the trigger (until " + f_pht(aw.endT) + ")") : not na(cs) and not cs.allowed and cs.ff != "BIAS" ? "SKIP " + cs.ff + ": " + cs.why : not na(cs) and cs.allowed ? "Last: " + f_dirTxt(cs.dir) + " " + cs.grade + " " + str.tostring(cs.score) + "/6 · " + f_pht(cs.t) : bias == 0 ? (learningMode ? "Wait: H4 and H1 must agree" : "Wait") : warm or ntz ? "Wait: no-trade zone" : learningMode ? "Wait: sweep + " + zNm + " break" + (na(nob) ? "" : " · next OB " + f_px(nob.bot) + "–" + f_px(nob.top)) : "Wait"
     f_dr("Signal", sig, limHit ? C_BEAR : not na(live) ? (live.dir == 1 ? C_BULL : C_BEAR) : not na(aw) ? C_AMB : color(na), na(cs) ? "A signal needs all nine gates: trend (H4+H1), " + zNm + " structure, a liquidity sweep, the FIRST touch of a fresh " + zNm + " order block, an M5 trigger, no chop, room ≥ " + str.tostring(minRR) + "R, killzone without news, and a 0.01-lot risk ≤ " + str.tostring(maxRiskPctMin) + "%.\nGrade A = score 5-6, B = 3-4, C = 0-2 (faint, no alert)." : cs.tip)
-    // rows 10-14 (Full) or 10-11 (Compact): the current or latest trade plan
     bool hasC = not na(cs) and not na(cs.tp2)
     string eTx = hasC ? f_px(cs.entry) + (cs.mode == "LIMIT" ? " LIMIT" + (not na(live) and live.st == 0 ? " · exp " + f_pht(live.expT) : "") : " market") : "—"
     string slTx = hasC ? f_px(cs.sl) + " (R $" + f_pa(cs.R) + ")" : "—"
@@ -249,38 +298,16 @@ f_dashRows(Pos live, Cand cs, Win aw) =>
         for j = 0 to 8
             if GBn.get(j) > 0
                 gStat += "\n  blocked by " + gc.get(j) + ": " + str.tostring(GBn.get(j)) + " (" + f_sg(GBr.get(j) / GBn.get(j), "0.00") + "R)"
-        f_dr(pI == 2 ? "Stats" : "Levels", pI == 2 ? stTx : lvTx, color(na), "D bar opens " + dOpenNY + " NY (gold day = 17:00-17:00 NY)." + (pI == 2 ? "\n" + lvTx : "\n" + stTx) + "\nExpectancy per setup in R net of spread, from the simulation of every candidate (allowed and blocked). Fills " + str.tostring(S.sFill) + " · missed winners " + str.tostring(S.sMiss) + " · windows with no trigger " + str.tostring(S.trigSkips) + (S.sFill > 0 ? " · avg MFE " + str.tostring(S.sMfe / S.sFill, "0.0") + "R / MAE " + str.tostring(S.sMae / S.sFill, "0.0") + "R" : "") + gStat)
+        f_dr("Stats", stTx, color(na), "D bar opens " + dOpenNY + " NY (gold day = 17:00-17:00 NY)." + "\n" + lvTx + "\nExpectancy per setup in R net of spread, from the simulation of every candidate (allowed and blocked). Fills " + str.tostring(S.sFill) + " · missed winners " + str.tostring(S.sMiss) + " · windows with no trigger " + str.tostring(S.trigSkips) + (S.sFill > 0 ? " · avg MFE " + str.tostring(S.sMfe / S.sFill, "0.0") + "R / MAE " + str.tostring(S.sMae / S.sFill, "0.0") + "R" : "") + gStat)
     else
         f_dr("Trade", hasC ? "E " + f_px(cs.entry) + " · SL " + f_px(cs.sl) + " · TP2 " + f_px(cs.tp2) : "—", color(na), "Entry, stop and TP2 (the exit at 0.01 lot). TP1 / TP3 are on the chart as reference lines.")
         f_dr("RR · risk", hasC ? "1:" + str.tostring(cs.dir * (cs.tp2 - cs.entry) / cs.R, "0.0") + " · " + str.tostring(cs.lots, "0.00") + " = $" + f_pa(cs.lots * ozPerLot * (cs.R + spreadUSD)) + " = " + str.tostring(cs.riskPct, "0.0") + "% " + cs.riskSt : rkTx, rkC, eqTip)
     if showDash
-        DT.clear(0, 0, 1, 15)
-        for [j, key] in DK
-            color c = DC.get(j)
-            DT.cell(0, j, key, text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-            DT.cell(1, j, DV.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = na(c) ? color.new(chart.bg_color, 10) : color.new(c, 70), tooltip = DTT.get(j))
+        f_render(TT)
     true
-
-// feature panel (top left), summary bar (bottom), legend (bottom left), debug table (bottom right)
-f_panels(Pos live, Cand cs, Win aw) =>
+// summary bar (bottom) and debug table
+f_sigPanels(Pos live, Cand cs, Win aw) =>
     bool hasC = not na(cs) and not na(cs.tp2)
-    // feature panel (top left): what is switched on, and today's session times in PHT
-    if showPanel
-        string hdr = "XAU SMC " + BUILD + " · " + (pI == 0 ? "Simple" : pI == 1 ? "Standard" : pI == 2 ? "Pro" : "Custom") + " · " + (logAll ? "Log-all" : "Strict")
-        FT.cell(0, 0, "♛", text_color = C_AMB, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
-        bool sigOn = isM5 or isM15
-        array<bool>   fOn = array.from(true, true, true, showSessBoxes and ltfC, sigOn, not logAll)
-        array<string> fNm = array.from("Liquidity sweep detection : ON", "Market structure (" + zNm + ") : ON", "Smart money zones : ON", "Session boxes : " + (showSessBoxes and ltfC ? "ON" : "OFF"), "Auto TP / SL : " + (isM5 ? "ON (trade chart)" : isM15 ? "plan only — open M5" : "map only"), "Alerts : " + (logAll ? "OFF (Log-all)" : "ON"))
-        for [j, fon] in fOn
-            FT.cell(0, j + 1, fon ? G_OK : G_NO, text_color = fon ? C_BULL : C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-            FT.cell(1, j + 1, fNm.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-        if ltfC
-            FT.cell(0, 7, "PHT", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-            FT.cell(1, 7, "Asia " + f_winTxt(0) + " · London " + f_winTxt(1) + " · New York " + f_winTxt(2), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Session boxes, computed today from Tokyo, London and New York time (they move by themselves when the UK / US change clocks).")
-            FT.cell(0, 8, "KZ", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-            FT.cell(1, 8, "London KZ " + f_winTxt(4) + " · NY AM KZ " + f_winTxt(5) + " (signal windows)", text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Killzones are defined in New York time: London 02:00-05:00 and NY AM 07:00-10:00. Signals are allowed only inside them.")
-    // Smart Money summary bar (bottom): the same facts as the dashboard, in one line
     if showSummary
         Swp ls = na
         for sw in SW
@@ -295,12 +322,6 @@ f_panels(Pos live, Cand cs, Win aw) =>
         for [j, h] in hd
             ST.cell(j, 0, h, text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
             ST.cell(j, 1, vl.get(j), text_color = vc.get(j), text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = j == 5 and not na(cs) ? cs.tip : "")
-    // legend
-    if showLeg
-        array<string> lg = array.from("▮ grey = demand / supply zone (" + zNm + " OB)", "▮ pink = fair value gap", "▮ orange / blue = support / resistance", "— yellow = liquidity · ✔ = swept", "▮ red / green band = premium / discount", "▭ dotted / dashed / solid = Asia / LDN / NY", "░ grey = killzone · red = news block", "▮ green / red box = TP2 / SL of a trade", "▭ grey dotted = blocked setup (Log-all)", "amber = AMBER risk or NO-TRADE")
-        for [j, s] in lg
-            LT.cell(0, j, s, text_color = C_FG, text_halign = text.align_left, text_size = size.tiny, bgcolor = color.new(chart.bg_color, 15), tooltip = j == 0 ? "Educational tool. There is no peer-reviewed evidence that order blocks, fair value gaps, liquidity sweeps or multi-timeframe alignment beat randomly chosen zones on intraday gold. Placebo tests found no difference, and the London sweep of the Asian range reversed only about half the time. Chop filters mainly reduce the number of trades and the length of losing streaks. This indicator is a framework to forward-test on demo or at the smallest size. At a small balance, 0.01 lot can risk several percent per trade. Not financial advice. Gold can move $10 or more in seconds around news. Always use a stop loss." : "")
-    // debug table (Pro + Debug mode)
     if showDbgT
         array<string> dk = array.from("engines", "levels / sweeps", "order blocks / gaps", "positions", "news", "stats", "NTZ", "zone", "H1", "H4", "candidates", "build")
         string eng = ""
@@ -311,7 +332,6 @@ f_panels(Pos live, Cand cs, Win aw) =>
             GT.cell(0, j, s, text_color = C_FG, text_size = size.tiny)
             GT.cell(1, j, dv.get(j), text_color = C_FG, text_size = size.tiny)
     true
-
 // the live position, the candidate to show (live trade or today's latest) and the active signal window
 if barstate.islast
     Pos live = na
@@ -330,25 +350,28 @@ if barstate.islast
     for w in WIN
         if not na(w) and not w.done and time < w.endT
             aw := w
-    f_dashRows(live, cs, aw)
-    f_panels(live, cs, aw)
+    f_sigRows(live, cs, aw)
+    f_sigPanels(live, cs, aw)
 
 // ── 11. Alerts (one combined message per closed bar; none in Log-all) and Data Window values ────────
 if conf and str.length(S.AL) > 0 and not logAll
     alert(S.AL, alert.freq_once_per_bar_close)
 
-Cand dwc = CANDS.size() > 0 ? CANDS.last() : na
+//@@END
 plot(rH4, "x4 (H4 row)", display = display.data_window)
 plot(rH1, "x1 (H1 row)", display = display.data_window)
 plot(x15, "x15 (zone xTrend)", display = display.data_window)
 plot(r5, "x5 (M5 row)", display = display.data_window)
 plot(chopSel, "chop15", display = display.data_window)
 plot(ntz ? 1 : 0, "ntz", display = display.data_window)
-plot(nNext >= 0 ? NWF.get(nNext) : na, "next news blockFrom", display = display.data_window)
 plot(S.pdhV, "PDH", display = display.data_window)
 plot(S.pdlV, "PDL", display = display.data_window)
+//@@SIG
+Cand dwc = CANDS.size() > 0 ? CANDS.last() : na
+plot(nNext >= 0 ? NWF.get(nNext) : na, "next news blockFrom", display = display.data_window)
 plot(na(dwc) ? na : dwc.entry, "cand entry", display = display.data_window)
 plot(na(dwc) ? na : dwc.sl, "cand SL", display = display.data_window)
 plot(na(dwc) ? na : dwc.tp1, "cand TP1", display = display.data_window)
 plot(na(dwc) ? na : dwc.tp2, "cand TP2", display = display.data_window)
 plot(na(dwc) ? na : dwc.tp3, "cand TP3", display = display.data_window)
+//@@END
