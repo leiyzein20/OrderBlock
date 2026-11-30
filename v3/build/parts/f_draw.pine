@@ -26,7 +26,8 @@ f_lvTip(Lvl l) =>
 
 var line  eqLn = na
 var label eqLb = na
-var box   rgBx = na
+var box   pzBx = na
+var box   dzBx = na
 int dolI = -1
 if refresh or barstate.islast
     float bd = 1e12
@@ -58,7 +59,7 @@ if refresh
     int k = 0
     // grey order blocks with a green / red edge
     for o in OBS
-        string tx = "OB " + str.tostring(o.zs) + "/8" + (o.st == 1 ? " · tapped" : "")
+        string tx = (o.dir == 1 ? "Demand Zone" : "Supply Zone") + " · OB " + str.tostring(o.zs) + "/8" + (o.st == 1 ? " · tapped" : "")
         if SH.get(k)
             if na(o.bx)
                 o.bx := box.new(o.t, o.top, tN, o.bot, color.new(o.dir == 1 ? C_BULL : C_BEAR, 20), 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_GRY, o.st == 1 ? 88 : 80), tx, size.tiny, color.new(C_FG, 30), text.align_right, text.align_top)
@@ -109,9 +110,10 @@ if refresh
             int x2 = sw and not na(l.swT) ? l.swT + zMs : tN
             color lc = color.new(C_LIQ, sw ? 60 : 0)
             string tx = l.name + " " + f_px(l.price) + (sw ? " " + G_OK : "") + (j == dolI ? " · DOL" : "")
+            string ltip = f_lvTip(l)
             if na(l.ln)
                 l.ln := line.new(l.t, l.price, x2, l.price, xloc.bar_time, extend.none, lc, sw ? line.style_dotted : line.style_solid, 1)
-                l.lb := label.new(x2, l.price, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, lc, size.tiny, tooltip = f_lvTip(l))
+                l.lb := label.new(x2, l.price, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, lc, size.tiny, tooltip = ltip)
             else
                 l.ln.set_xy1(l.t, l.price)
                 l.ln.set_xy2(x2, l.price)
@@ -120,13 +122,13 @@ if refresh
                 l.lb.set_xy(x2, l.price)
                 l.lb.set_text(tx)
                 l.lb.set_textcolor(lc)
-                l.lb.set_tooltip(f_lvTip(l))
+                l.lb.set_tooltip(ltip)
         else
             f_delLvl(l)
             l.ln := na
             l.lb := na
         k += 1
-    // range middle (EQ) and range outline
+    // range middle (EQ) with the premium (upper) and discount (lower) halves of the locked range
     float eqv = (eZ.rgLo + eZ.rgHi) / 2
     if not na(eqv)
         if na(eqLn)
@@ -137,10 +139,13 @@ if refresh
         eqLb.set_xy(tN, eqv)
         eqLb.set_text(zNm + " EQ " + f_px(eqv))
         if nRng >= 1
-            if na(rgBx)
-                rgBx := box.new(eZ.rgT, eZ.rgHi, tN, eZ.rgLo, color.new(C_GRY, 60), 1, line.style_dotted, extend.none, xloc.bar_time, C_NONE)
-            rgBx.set_lefttop(eZ.rgT, eZ.rgHi)
-            rgBx.set_rightbottom(tN, eZ.rgLo)
+            if na(pzBx)
+                pzBx := box.new(eZ.rgT, eZ.rgHi, tN, eqv, C_NONE, 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_BEAR, dark ? 92 : 90), "Premium Zone", size.tiny, color.new(C_BEAR, 30), text.align_center, text.align_top)
+                dzBx := box.new(eZ.rgT, eqv, tN, eZ.rgLo, C_NONE, 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_BULL, dark ? 92 : 90), "Discount Zone", size.tiny, color.new(C_BULL, 30), text.align_center, text.align_bottom)
+            pzBx.set_lefttop(eZ.rgT, eZ.rgHi)
+            pzBx.set_rightbottom(tN, eqv)
+            dzBx.set_lefttop(eZ.rgT, eqv)
+            dzBx.set_rightbottom(tN, eZ.rgLo)
     // live session tooltips
     for [j, cb] in SCUR
         if not na(cb) and not cb.done
@@ -165,8 +170,16 @@ f_dr(string k, string v, color c, string tip) =>
     DTT.push(tip)
 var table DT = table.new(position.top_right, 2, 16, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
 var table LT = table.new(position.bottom_left, 1, 11, frame_color = color.new(C_GRY, 70), frame_width = 1)
+var table FT = table.new(position.top_left, 2, 9, frame_color = color.new(C_GRY, 70), frame_width = 1)
+var table ST = table.new(position.bottom_center, 11, 2, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+// today's window of session k (0 Asia, 1 London, 2 New York, 4 London KZ, 5 NY AM KZ) in PHT
+f_winTxt(int k) =>
+    string tz = k == 0 ? TKY : k == 1 ? LDN : NY
+    int ts = f_at(time, tz, WS.get(k))
+    int te = f_at(time, tz, WE.get(k))
+    f_pht(ts) + "–" + f_pht(te <= ts ? te + DAY : te)
 var table GT = table.new(position.bottom_right, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1)
-if barstate.islast and showDash
+if barstate.islast
     DK.clear()
     DV.clear()
     DC.clear()
@@ -249,14 +262,46 @@ if barstate.islast and showDash
     else
         f_dr("Trade", hasC ? "E " + f_px(cs.entry) + " · SL " + f_px(cs.sl) + " · TP2 " + f_px(cs.tp2) : "—", color(na), "Entry, stop and TP2 (the exit at 0.01 lot). TP1 / TP3 are on the chart as reference lines.")
         f_dr("RR · risk", hasC ? "1:" + str.tostring(cs.dir * (cs.tp2 - cs.entry) / cs.R, "0.0") + " · " + str.tostring(cs.lots, "0.00") + " = $" + f_pa(cs.lots * ozPerLot * (cs.R + spreadUSD)) + " = " + str.tostring(cs.riskPct, "0.0") + "% " + cs.riskSt : rkTx, rkC, eqTip)
-    DT.clear(0, 0, 1, 15)
-    for [j, key] in DK
-        color c = DC.get(j)
-        DT.cell(0, j, key, text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-        DT.cell(1, j, DV.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = na(c) ? color.new(chart.bg_color, 10) : color.new(c, 70), tooltip = DTT.get(j))
+    if showDash
+        DT.clear(0, 0, 1, 15)
+        for [j, key] in DK
+            color c = DC.get(j)
+            DT.cell(0, j, key, text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+            DT.cell(1, j, DV.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = na(c) ? color.new(chart.bg_color, 10) : color.new(c, 70), tooltip = DTT.get(j))
+    // feature panel (top left): what is switched on, and today's session times in PHT
+    if showPanel
+        string hdr = "XAU SMC " + BUILD + " · " + (pI == 0 ? "Simple" : pI == 1 ? "Standard" : pI == 2 ? "Pro" : "Custom") + " · " + (logAll ? "Log-all" : "Strict")
+        FT.cell(0, 0, "♛", text_color = C_AMB, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
+        bool sigOn = isM5 or isM15
+        array<bool>   fOn = array.from(true, true, true, showSessBoxes and ltfC, sigOn, not logAll)
+        array<string> fNm = array.from("Liquidity sweep detection : ON", "Market structure (" + zNm + ") : ON", "Smart money zones : ON", "Session boxes : " + (showSessBoxes and ltfC ? "ON" : "OFF"), "Auto TP / SL : " + (isM5 ? "ON (trade chart)" : isM15 ? "plan only — open M5" : "map only"), "Alerts : " + (logAll ? "OFF (Log-all)" : "ON"))
+        for [j, fon] in fOn
+            FT.cell(0, j + 1, fon ? G_OK : G_NO, text_color = fon ? C_BULL : C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+            FT.cell(1, j + 1, fNm.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+        if ltfC
+            FT.cell(0, 7, "PHT", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+            FT.cell(1, 7, "Asia " + f_winTxt(0) + " · London " + f_winTxt(1) + " · New York " + f_winTxt(2), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Session boxes, computed today from Tokyo, London and New York time (they move by themselves when the UK / US change clocks).")
+            FT.cell(0, 8, "KZ", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+            FT.cell(1, 8, "London KZ " + f_winTxt(4) + " · NY AM KZ " + f_winTxt(5) + " (signal windows)", text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Killzones are defined in New York time: London 02:00-05:00 and NY AM 07:00-10:00. Signals are allowed only inside them.")
+    // Smart Money summary bar (bottom): the same facts as the dashboard, in one line
+    if showSummary
+        Swp ls = na
+        for sw in SW
+            if sw.gd == gdK
+                ls := sw
+        bool msToday = lastMssDir != 0 and f_gd(lastMssT) == gdK
+        string sgTx = not na(live) and not na(cs) ? f_dirTxt(live.dir) + " " + cs.grade : not na(aw) ? "SETUP " + f_dirTxt(aw.dir) : not na(cs) ? (cs.allowed ? f_dirTxt(cs.dir) + " " + cs.grade : "SKIP " + cs.ff) : bias == 0 ? "WAIT" : "—"
+        color sgC = not na(live) ? (live.dir == 1 ? C_BULL : C_BEAR) : not na(aw) ? C_AMB : not na(cs) and cs.allowed ? (cs.dir == 1 ? C_BULL : C_BEAR) : C_GRY
+        array<string> hd = array.from("Symbol", "Trend", "Structure", "Liquidity", "Market Shift", "Signal", "Entry", "TP1", "TP2", "SL", "RR")
+        array<string> vl = array.from(syminfo.ticker, bias == 1 ? G_UP + " Bullish" : bias == -1 ? G_DN + " Bearish" : "WAIT", SWQ.size() == 2 ? SWQ.get(0) + " → " + SWQ.get(1) : "—", na(ls) ? "Waiting" : G_OK + " Swept " + ls.name, msToday ? "Confirmed " + (lastMssDir == 1 ? G_UP : G_DN) : "—", sgTx, hasC ? f_px(cs.entry) : "—", hasC ? f_px(cs.tp1) : "—", hasC ? f_px(cs.tp2) : "—", hasC ? f_px(cs.sl) : "—", hasC ? "1 : " + str.tostring(cs.dir * (cs.tp2 - cs.entry) / cs.R, "0.0") : "—")
+        array<color> vc = array.from(C_FG, bias == 1 ? C_BULL : bias == -1 ? C_BEAR : C_GRY, C_FG, na(ls) ? C_GRY : C_BULL, msToday ? (lastMssDir == 1 ? C_BULL : C_BEAR) : C_GRY, sgC, C_FG, C_BULL, C_BULL, C_BEAR, C_FG)
+        for [j, h] in hd
+            ST.cell(j, 0, h, text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+            ST.cell(j, 1, vl.get(j), text_color = vc.get(j), text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = j == 5 and not na(cs) ? cs.tip : "")
     // legend
     if showLeg
-        array<string> lg = array.from("▮ grey box, green / red edge = " + zNm + " order block (OB n/8 = strength)", "▮ pink = fair value gap", "▮ orange / blue = support / resistance (H4, D, W)", "— yellow = liquidity (PDH/PDL, PWH/PWL, Asia, LDN / NY KZ, EQH/EQL)", "▭ dotted / dashed / solid = Asia / London / New York session", "░ grey shade = killzone · red shade = news block", "▮ green / red = trade TP2 / SL · dashed = TP1 / TP3 reference", "▭ grey dotted = blocked setup (Log-all mode)", "amber cell = AMBER risk or NO-TRADE", "XAU SMC " + BUILD + " · " + (pI == 0 ? "Simple" : pI == 1 ? "Standard" : pI == 2 ? "Pro" : "Custom") + " · " + (logAll ? "Log-all" : "Strict"))
+        array<string> lg = array.from("▮ grey = demand / supply zone (" + zNm + " OB)", "▮ pink = fair value gap", "▮ orange / blue = support / resistance", "— yellow = liquidity · ✔ = swept", "▮ red / green band = premium / discount", "▭ dotted / dashed / solid = Asia / LDN / NY", "░ grey = killzone · red = news block", "▮ green / red box = TP2 / SL of a trade", "▭ grey dotted = blocked setup (Log-all)", "amber = AMBER risk or NO-TRADE")
         for [j, s] in lg
             LT.cell(0, j, s, text_color = C_FG, text_halign = text.align_left, text_size = size.tiny, bgcolor = color.new(chart.bg_color, 15), tooltip = j == 0 ? "Educational tool. There is no peer-reviewed evidence that order blocks, fair value gaps, liquidity sweeps or multi-timeframe alignment beat randomly chosen zones on intraday gold. Placebo tests found no difference, and the London sweep of the Asian range reversed only about half the time. Chop filters mainly reduce the number of trades and the length of losing streaks. This indicator is a framework to forward-test on demo or at the smallest size. At a small balance, 0.01 lot can risk several percent per trade. Not financial advice. Gold can move $10 or more in seconds around news. Always use a stop loss." : "")
     // debug table (Pro + Debug mode)

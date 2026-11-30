@@ -6,10 +6,17 @@ London or New York killzone, away from US news. The 5-minute chart then has to c
 it shows nothing, and the dashboard tells you why.
 
 > **Not compiled here.** No offline tool can compile Pine Script v6. The file passed a syntax parse, a scope check, an
-> argument check and a size estimate (about 78k of TradingView's 100,256 compiled-token limit). If TradingView shows a red
+> argument check, a return-type check, a redeclaration check and a size estimate (about 82k of TradingView's 100,256
+> compiled-token limit). If TradingView shows a red
 > error, copy the **whole error line with its line number** and send it back. Do not edit the code yourself.
 
-Build tag: `v3.0-r1` (shown in the indicator name and in the legend).
+Build tag: `v3.0-r2` (shown in the indicator name and in the top-left panel).
+
+**r2 changes:** fixed TradingView error CE10235 (a function ended with an `if` block whose branches returned different
+types), fixed the CW10026 inline-title warnings and the `time()`-inside-a-ternary warnings, and added the visual pieces of
+your reference picture: *Demand / Supply Zone* names on the order blocks, *Premium / Discount Zone* bands, *Liquidity
+Sweep* and *Market Shift* labels, a top-left feature panel with today's session times in PHT, and a bottom *Smart Money*
+summary bar.
 
 ---
 
@@ -52,7 +59,10 @@ In **Log-all** mode the indicator sends **no alerts at all** (research mode).
 
 | You see | It means |
 |---|---|
-| Grey box with a green (or red) edge, tag `OB 6/8` | M15 order block for buys (sells). `6/8` = ZoneStrength. "tapped" = its first touch is used up. |
+| Grey box with a green (or red) edge, tag `Demand Zone · OB 6/8` (`Supply Zone`) | M15 order block for buys (sells). `6/8` = ZoneStrength. "tapped" = its first touch is used up. |
+| Faint red band `Premium Zone` / green band `Discount Zone` | Upper / lower half of the locked M15 range (EQ line in the middle). Buys score DISCOUNT, sells score premium. |
+| `Liquidity Sweep · PDL` | A level was swept on this M15 candle (wick through, close back inside) |
+| `Market Shift` (cyan) | An M15 change of character whose break left a gap ≥ 0.25 ATR |
 | Pink box `FVG` | M15 fair value gap |
 | Orange / blue box `D support ×3` | Support (below price) / resistance (above price) from H4, D and W swing points |
 | Yellow line `PDL 3,641.30` | Liquidity: PDH/PDL, PWH/PWL, Asia H/L, LDN H/L, NY H/L (killzone extremes), EQH/EQL, M15 range H/L, H1/H4 swings. `✔` + dotted = swept today. `· DOL` = the nearest target in the bias direction. |
@@ -67,7 +77,18 @@ In **Log-all** mode the indicator sends **no alerts at all** (research mode).
 | Grey `SKIP RR · NY L 3,657.10 at 1.3R` | A setup that looked valid but was blocked (last 3 shown) |
 | Grey dotted box `✖ LIQ · B` | Log-all only: a blocked setup and the first gate that blocked it, plus its simulated result |
 
-## 4. The dashboard (top right)
+## 4. The panels
+
+* **Top left — feature panel:** build, preset and mode; which features are on (liquidity sweeps, market structure,
+  smart money zones, session boxes, auto TP/SL, alerts); today's Asia / London / New York session times and the two
+  killzones, **computed in PHT** (the reference picture's session times were one hour off in winter).
+* **Bottom — Smart Money summary bar:** Symbol · Trend (H4+H1 bias) · Structure (last two M15 swings, e.g. `LH → LL`) ·
+  Liquidity (`✔ Swept PDL` today, or `Waiting`) · Market Shift (`Confirmed ▼` today) · Signal (`SELL B`, `SETUP SELL`,
+  `SKIP RR`, `WAIT`) · Entry · TP1 · TP2 · SL · RR. Hover *Signal* for the full checklist.
+* **Bottom left — colour legend** (Simple and Standard presets).
+* **Top right — dashboard** (below).
+
+### The dashboard (top right)
 
 | Row | Example | Meaning |
 |---|---|---|
@@ -169,7 +190,7 @@ gold days.
 
 **15 · Position box & display** — `projBars` 10 · `keepClosed` 3 (Pro 10) · `boxText` Compact (Full adds R:R in the box)
 · text size Small · theme Auto · trade-box colours TradingView-like (colour-blind safe) · `asciiGlyphs` false ·
-`learningMode` true · show dashboard.
+`learningMode` true · show dashboard · show feature panel (top left) · show summary bar (bottom).
 
 **16 · Alerts** — SETUP, ENTRY/PENDING, management, SKIP, daily limit, news (on); NO-TRADE, bias change, sweep confirmed (off).
 
@@ -220,6 +241,9 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 * **SKIP tags and SKIP alerts** are shown only for setups that passed gates 1–5 (otherwise every bias mismatch would
   alert). Every candidate is still logged.
 * **Weekend rule** (RB11): covered by the killzone gate (no killzone is open on Friday afternoon or Sunday evening).
+* **Four tables** instead of the prompt's three: the reference picture's top-left panel and bottom bar were added (both
+  can be switched off in group 15).
+* **Simple preset shows the premium / discount bands** (the prompt's Simple preset showed the EQ line only).
 * **Event bus / tuple budget** (prompt §6.4–6.5) do not apply because there are no zone-TF `request.security` calls.
 * **Not included yet:** `compare_events.py` and `placebo.py` (they need the full Python structure engine on exported
   bars), the optional `strategy()` companion (Phase 9).
@@ -230,7 +254,7 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 |---|---|
 | `XAU_SMC_v3.pine` | The indicator (generated — edit `build/parts/` and re-run the assembler) |
 | `build/parts/*.pine` | Source in six parts: header & inputs, types, timeframe engine, main per-bar logic, trade engine, drawing & dashboard |
-| `build/tools/` | `assemble.py`, `scopecheck.py`, `argcheck.py`, `est.py` (size estimate), `split_parse.py` |
+| `build/tools/` | `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `shadowcheck.py` (redeclarations), `est.py` (size estimate), `split_parse.py` |
 | `reference/` | Python twin of the rules (time, news, no-trade zone, ladder & sizing, trade state machine, gates & score) |
 | `reference/tests/test_v3.py` | 45 tests for the numeric acceptance tests (TM1–TM12, N-, W-, D-, S-, Q-) |
 | `reference/tools/` | `shadow_stats.py` (allowed vs blocked expectancy from Pine Logs), `news_check.py` |

@@ -220,6 +220,7 @@ method step(Pos p, string cc, bool dayEnd, float trail) =>
         p.resR := p.bankR - spreadUSD / p.R
         p.resUSD := p.bankUSD - p.lots * ozPerLot * spreadUSD - p.lots * commissionPerLot
         p.ev := f_join(p.ev, pre + (xc == 13 ? "SL HIT " : xc == 14 ? "CLOSED_BE " : xc == 15 ? "CLOSED_DAYEND " : "TP" + str.tostring(xc - 9) + " HIT ") + f_pa(xp) + " | " + f_sg(p.grossR, "0.0") + "R " + f_usd(p.resUSD) + (p.same ? " (same bar)" : ""))
+    p.st    // explicit return value (keeps every branch type-compatible, CE10235)
 
 f_delPos(Pos p) =>
     box.delete(p.bxTP)

@@ -247,6 +247,7 @@ method structure(Tf e, int i) =>
         e.rgLo := e.x == 1 ? e.prot.lvl : e.maj.lvl
         e.rgHi := e.x == 1 ? e.maj.lvl : e.prot.lvl
         e.rgT := math.min(e.prot.t, e.maj.t)
+    e.x    // explicit return value (keeps every branch type-compatible, CE10235)
 
 // support / resistance areas from H4 / D / W swing points (a light version of Course 2 RB7)
 method srStep(Tf e, int i) =>
@@ -277,6 +278,7 @@ method srStep(Tf e, int i) =>
                     if not na(old.bx)
                         old.bx.delete()
                         old.lb.delete()
+    e.srz.size()    // explicit return value (keeps every branch type-compatible, CE10235)
 
 // store the finished candle, update the indicators, run structure and S/R
 method process(Tf e) =>
@@ -339,6 +341,7 @@ method process(Tf e) =>
     e.structure(i)
     if e.doSR
         e.srStep(i)
+    e.n    // explicit return value (keeps every branch type-compatible, CE10235)
 
 // feed one CONFIRMED chart bar. A candle is finished on the chart bar whose close time reaches the
 // candle's close time (or, after a data gap, when the next candle starts). Loop = single call site.
@@ -363,3 +366,4 @@ method feed(Tf e, int tOp, int tc) =>
                 e.ch := math.max(e.ch, high)
                 e.cl := math.min(e.cl, low)
                 e.cc := close
+    e.closedNow    // explicit return value (keeps every branch type-compatible, CE10235)

@@ -38,19 +38,27 @@ if barstate.isfirst
         if e.doSR
             SRE.push(e)
 
-// open / close time of the candle (per timeframe) that contains the current chart bar
-int to0 = isM5 ? time : chartSec < 300 ? time("5") : na
-int tc0 = isM5 ? time_close : chartSec < 300 ? time_close("5") : na
-int to1 = zSec == chartSec ? time : time(zTF)
-int tc1 = zSec == chartSec ? time_close : time_close(zTF)
-int to2 = chartSec <= 3600 ? time("60") : na
-int tc2 = chartSec <= 3600 ? time_close("60") : na
-int to3 = chartSec <= 14400 ? time("240") : na
-int tc3 = chartSec <= 14400 ? time_close("240") : na
-int to4 = chartSec <= 86400 ? time("1D") : na
-int tc4 = chartSec <= 86400 ? time_close("1D") : na
-int to5 = time("1W")
-int tc5 = time_close("1W")
+// open / close time of the candle (per timeframe) that contains the current chart bar. The requested
+// timeframe is never lower than the chart's (unused slots fall back to the chart timeframe), and every
+// time() call runs on every bar.
+string tf5s  = chartSec <= 300 ? "5" : timeframe.period
+string tfH1s = chartSec <= 3600 ? "60" : timeframe.period
+string tfH4s = chartSec <= 14400 ? "240" : timeframe.period
+string tfDs  = chartSec <= 86400 ? "1D" : timeframe.period
+string tfWs  = chartSec <= 604800 ? "1W" : timeframe.period
+int to0 = time(tf5s)
+int tc0 = time_close(tf5s)
+int to1 = time(zTF)
+int tc1 = time_close(zTF)
+int to2 = time(tfH1s)
+int tc2 = time_close(tfH1s)
+int to3 = time(tfH4s)
+int tc3 = time_close(tfH4s)
+int to4 = time(tfDs)
+int tc4 = time_close(tfDs)
+int to5 = time(tfWs)
+int tc5 = time_close(tfWs)
+int tD  = time("1D")
 
 // ── 6. Time module: sessions, killzones, gold day ───────────────────────────────────────────────────
 bool conf   = barstate.isconfirmed
@@ -78,7 +86,7 @@ f_kzStart(int idx) =>
     ts <= time ? ts + DAY : ts
 
 // D-feed check (test D-5) and the daily / weekly feed values
-string dOpenNY = str.format_time(time("1D"), "HH:mm", NY)
+string dOpenNY = str.format_time(tD, "HH:mm", NY)
 bool   dFeedOK = dOpenNY == "17:00" or dOpenNY == "18:00"
 [dFH, dFL] = request.security(syminfo.tickerid, "1D", [high[1], low[1]], lookahead = barmerge.lookahead_on)
 [wFH, wFL] = request.security(syminfo.tickerid, "1W", [high[1], low[1]], lookahead = barmerge.lookahead_on)
@@ -97,6 +105,7 @@ f_delLvl(Lvl l) =>
         l.ln.delete()
     if not na(l.lb)
         l.lb.delete()
+    l.price    // explicit return value (keeps every branch type-compatible, CE10235)
 // remove every level of group g (and side s, 0 = both)
 f_dropGrp(int g, int s) =>
     int m = LV.size()
@@ -106,6 +115,7 @@ f_dropGrp(int g, int s) =>
             if l.grp == g and (s == 0 or l.side == s)
                 f_delLvl(l)
                 LV.remove(k)
+    LV.size()    // explicit return value (keeps every branch type-compatible, CE10235)
 
 // SWEEP v2 (Course 2 RB5) on one closed zone candle. Prices are mirrored for sell-side levels.
 // Returns 0 none, 1 SWEPT, 2 BROKEN, 3 CONFIRMED, 4 UNCONFIRMED, 5 FAILED, 6 PENDING
@@ -295,6 +305,11 @@ float ifTop = na
 float ifBot = na
 string AL = ""                                  // this bar's combined alert text
 string sweepInfo = ""
+var array<label>  LSW = array.new<label>()    // "Liquidity Sweep" labels
+var array<label>  MSL = array.new<label>()    // "Market Shift" labels
+var array<string> SWQ = array.new<string>()   // last two zone swing tags (HH / HL / LH / LL)
+var int lastMssDir = 0
+var int lastMssT = 0
 bool dbg = debugMode and time >= debugFrom and time <= debugTo
 
 if conf
@@ -432,6 +447,10 @@ if conf
                 if SW.size() > 40
                     SW.shift()
                 sweepInfo := l.name + " " + f_pa(l.price) + " swept"
+                if inCalc and nLsw > 0
+                    LSW.push(label.new(zt, l.side == 1 ? zh : zl, "Liquidity Sweep · " + l.name, xloc.bar_time, yloc.price, C_NONE, l.side == 1 ? label.style_label_down : label.style_label_up, color.new(C_LIQ, 0), size.tiny, tooltip = l.name + " " + f_px(l.price) + " was swept by this " + zNm + " candle: a wick through the level and a close back inside (" + f_pht(zt) + " PHT, " + f_kzName(f_kz(zt)) + "). A sweep is a precondition for a setup, not a signal."))
+                    if LSW.size() > nLsw
+                        LSW.shift().delete()
             else if ev == 5 and not na(l.swp)
                 l.swp.failed := true
             else if ev == 3 and alSweep
@@ -502,12 +521,16 @@ if conf
             Piv p = sd == 1 ? eZ.nPH : eZ.nPL
             if not na(p)
                 array<Piv> zp = sd == 1 ? ZPH : ZPL
-                if nSwg > 0 and inCalc and zp.size() > 0
+                if zp.size() > 0
                     float prev = zp.last().lvl
                     string tx = sd == 1 ? (p.lvl > prev ? "HH" : "LH") : (p.lvl < prev ? "LL" : "HL")
-                    SWL.push(label.new(p.t, p.lvl, tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 30), size.tiny))
-                    if SWL.size() > nSwg
-                        SWL.shift().delete()
+                    SWQ.push(tx)
+                    if SWQ.size() > 2
+                        SWQ.shift()
+                    if nSwg > 0 and inCalc
+                        SWL.push(label.new(p.t, p.lvl, tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 30), size.tiny))
+                        if SWL.size() > nSwg
+                            SWL.shift().delete()
                 bool done = false
                 for l in LV
                     if not done and l.grp == 6 and l.side == sd and l.st == 0 and l.swN == 0 and math.abs(p.lvl - l.price) <= tol + 1e-9
@@ -537,6 +560,14 @@ if conf
             f_dropGrp(7, 0)
             for k = 0 to 1
                 f_mkLvl(zNm + (k == 0 ? " H" : " L"), k == 0 ? 1 : -1, 2, false, true, 7, k == 0 ? eZ.rgHi : eZ.rgLo, eZ.rgT)
+        // "Market Shift": a zone CHoCH whose break leg left a gap >= mssFvgATR x ATR
+        if eZ.eMss != 0
+            lastMssDir := eZ.eMss
+            lastMssT := zt
+            if inCalc and nMsh > 0
+                MSL.push(label.new(zt, eZ.eMss == 1 ? zl : zh, "Market Shift", xloc.bar_time, yloc.price, color.new(#00BCD4, 82), eZ.eMss == 1 ? label.style_label_up : label.style_label_down, #00BCD4, size.tiny, tooltip = zNm + " market structure shift " + (eZ.eMss == 1 ? "UP" : "DOWN") + ": a change of character whose break leg left a fair value gap of at least " + str.tostring(mssFvgATR) + " x ATR (" + f_pht(zt) + " PHT)."))
+                if MSL.size() > nMsh
+                    MSL.shift().delete()
         // structure lines (external solid, internal dashed)
         if inCalc
             for k = 0 to 1
@@ -660,6 +691,7 @@ f_newsAdd(int t, string nm, int tier, bool q) =>
         NWN.insert(k, nm)
         NWTi.insert(k, tier)
         NWQ.insert(k, q)
+    NWT.size()    // explicit return value (keeps every branch type-compatible, CE10235)
 if barstate.isfirst
     int lnNo = 0
     for raw in str.split(newsList, "\n")
@@ -768,7 +800,7 @@ if conf and ltfC and showSessBoxes and inCalc
             string bs = k == 0 or k == 3 ? line.style_dotted : k == 1 ? line.style_dashed : line.style_solid
             SessBox nb = SessBox.new(k, time, high, low)
             nb.bx := box.new(time, high, time_close, low, brd, 1, bs, extend.none, xloc.bar_time, fill)
-            nb.tag := label.new(time, high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "Asian range", xloc.bar_time, yloc.price, C_NONE, label.style_label_upper_left, color.new(C_FG, 40), size.tiny, tooltip = f_sessTip(k, time, high, low))
+            nb.tag := label.new(time, high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "Asian range", xloc.bar_time, yloc.price, C_NONE, label.style_label_upper_left, color.new(C_FG, 40), size.tiny)
             SBX.push(nb)
             SCUR.set(k, nb)
             int cnt = 0
