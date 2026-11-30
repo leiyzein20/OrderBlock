@@ -137,7 +137,7 @@ If any gate fails, you get a grey **SKIP** tag that says why, never a box. Hover
 
 **Group 6 · Entries & risk**: stop at the LTF swing (low/high since the tap) with a $0.40 buffer, minimum stop $1.50, spread $0.20, nearest liquidity ≥ 2.0R, room ≥ 2.0R, target buffer $0.20, latest gap, 30-bar gap lookback, cancel after 12 bars, run-away cancel off, 100 oz per lot, $6 commission per lot, max 3 trades/day, stop after 2 losses, daily loss 1.5%, move to breakeven off.
 
-**Group 7 · Position box**: fixed target 2.0R, text inside the box Compact, box length 10 bars, show SKIP tags, open-trade transparency 82.
+**Group 7 · Position box**: fixed target 2.0R, box length 10 bars, show SKIP tags, open-trade transparency 82.
 
 **Group 8 · Time**: NY AM ends 10:00 (or 09:00) New York, London Close window off, killzone shading off.
 
@@ -172,7 +172,7 @@ Also check: the chart is 1m or 5m (higher charts never trade), and Minimum grade
 
 ## 11. Design choices that differ from the build prompt (please review)
 
-1. **v2.1 is the lean build.** Removed to make it compile: weekly and 4H support/resistance scoring (daily areas remain; prior-week high/low remain as liquidity), the test-only options "wick-then-exceed BOS", the other range-lock rules, "require validA", minimum swing size, "ignore inside bars", and the range-reset rule. Each can come back one at a time once v2.1 compiles.
+1. **v2.1 is the lean build.** Removed to make it compile (TradingView's limits on compile time and on compiled size): the copy of the TP/SL text printed inside the trade box (the three price tags stay), weekly and 4H support/resistance scoring (daily areas remain; prior-week high/low remain as liquidity), the test-only options "wick-then-exceed BOS", the other range-lock rules, "require validA", minimum swing size, "ignore inside bars", and the range-reset rule. Each can come back one at a time once v2.1 compiles.
 2. **All layers in one build.** The prompt asked for seven phases with tests between them. You asked for the indicator, so every layer is included (build tag `v2.0`). Run the tests in `TESTING.md` in order; if something fails, report the test ID.
 3. **The liquidity registry and SWEEP v2 run on the chart side**, fed with the closed **15m candles** from the zone engine (not inside the engine). The yellow lines are therefore identical on 1m, 5m and 15m. The only exception is the first hours of chart history, where the indicator is still "warming up".
 4. **The event bus** (4 events per zone candle, extras queued) carries each event's own candle time in its id slot (exact break times even when events queue). Events are read exactly once per zone candle, so duplicates can't happen.
