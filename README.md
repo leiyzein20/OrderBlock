@@ -1,139 +1,195 @@
-# XAU OB Assistant: user guide
+# XAU SMC v2: user guide
 
-A TradingView indicator for **XAUUSD (spot gold)**. It draws high-quality **order blocks** (grey boxes), **fair value gaps** (pink boxes) and **market structure** (BOS / CHoCH / MSS). On the **1-minute and 5-minute** charts it also shows **BUY / SELL** arrows with a full trade plan.
+One TradingView indicator for **XAUUSD (spot gold)** built from your Course 2 rulebook (`SMC liquidity and market structure course.md`).
 
-Everything is already set up. You only need to type your **account size** (and today's news times, if any).
+- On **15m, 1H, 2H, 3H, 4H and 1D** it is a **map**: order blocks, fair value gaps, support and resistance areas, liquidity, market structure and the range middle (EQ). It never draws a trade there.
+- On **1m and 5m** it is also a **trade assistant**. When every Course 2 rule passes, it draws a green/red **1:2 position box** with your lot size and dollar risk.
 
-> **Disclaimer.** This is an educational tool. There is no peer-reviewed evidence that order blocks or fair value gaps beat randomly chosen zones. Use this indicator to forward-test with small size or on a demo account. It is not financial advice and does not guarantee an edge. Gold can move $10+ in seconds around news, so always use a stop loss.
+> **Status: not compiled yet.** No offline tool can compile Pine Script v6. Paste the file into the Pine Editor. If a red error appears, copy the **whole error line, including the line number**, and send it back. Do not fix the code by hand.
+
+> **Disclaimer.** Educational tool. There is no peer-reviewed evidence that order blocks, fair value gaps or liquidity sweeps beat randomly chosen zones. Placebo tests found no difference, and on gold the London sweep of the Asian range reversed only about half the time. This indicator is a framework to forward-test on demo or with the smallest size. Not financial advice. Gold can move $10 or more in seconds around news. Always use a stop loss.
+
+The older v1 indicator is still here (`xau_ob_indicator.pine`, guide in `README_v1.md`). v2 is a separate script, so you can keep both.
 
 ---
 
-## 1. Install (5 minutes)
+## 1. Install (about 5 minutes)
 
-1. Open TradingView and load the chart **OANDA:XAUUSD** (or your broker's XAUUSD).
-2. Set the chart timezone to **(UTC+8) Manila**: click the clock at the bottom right of the chart.
-3. Open the **Pine Editor** (bottom panel) → **Open** → **New indicator**.
-4. Delete everything in the editor, then paste the full contents of `xau_ob_indicator.pine`.
-5. Click **Save** (name it "XAU OB Assistant"), then **Add to chart**.
-6. If you see a red error, copy the exact error text and send it back to Claude Code so it can be fixed.
+1. Open an XAUUSD chart from the feed you trade (for example `OANDA:XAUUSD`). The script prints every time in Philippine Time (PHT) by itself, so you don't need to change the chart time zone.
+2. Open the **Pine Editor**, then **New → Indicator**. Select everything and delete it.
+3. Paste the whole file `XAU_SMC_v2.pine`, click **Save** (name it "XAU SMC v2"), then **Add to chart**.
+4. Check the legend: it should say **XAU SMC v2.0**.
+5. If a red error appears, copy the full line (it starts with the line number) and send it back.
 
-## 2. Which chart to use
+**To update:** open the saved script, select all, paste the new version, Save. The legend's version tells you which build is running.
 
-| Chart | What you see | Use it for |
+## 2. Alerts on your phone
+
+1. On the 1m chart click **Alert** (clock icon).
+2. **Condition:** "XAU SMC v2", then **"Any alert() function call"**.
+3. Tick **Notify in app**. Click **Create**.
+
+The script sends **at most one message per closed candle**. If several things happen on one candle, they are joined with `//`. Example messages:
+
+```
+XAU v2 #12 | BUY LIMIT 3642.10 | SL 3637.20 | TP 3651.90 (2.0R) | Liq 3668.20 (5.3R) | 0.01 lot | risk $4.90 | cancel if not filled by 22:10 PHT
+XAU v2 #12 | FILLED 3642.10 21:15 PHT | SL 3637.20 | TP 3651.90
+XAU v2 #12 | TP HIT 3651.90 | +2.0R +$9.80
+XAU v2 | SKIP long | stop $17.60 > max $5.00 at 0.01 lot
+```
+
+Numbers in alerts have no thousands separator, so you can copy them into your broker app. Choose which events alert you in settings group 9.
+
+## 3. On the phone
+
+Tooltips may not open when you tap on a phone. Everything important is also printed on the chart: the price tags at the right edge, the trade-box tags (TP / entry / SL with lots and dollars), the **dashboard** (top right) and the alert text. If symbols such as ✔ ▲ show as boxes, turn on **"Use plain ASCII symbols"** (group 10).
+
+## 4. What the colours mean
+
+| Looks like | Means | What you do |
 |---|---|---|
-| **1D, 4H, 3H, 2H, 1H** | Zones and structure of that timeframe | The big picture |
-| **15m** | The 15-minute zones, plus 1H / 4H outlines | Planning: where could price react today? |
-| **5m / 1m** | The **same** 15m zones (same place, same price) **plus BUY / SELL arrows** | Entries |
+| **Grey box, green edge / red edge** | Order block (buy zone / sell zone) from the 15m chart. Tag "OB A 7/8" = grade A, strength 7 of 8 | Wait for price to come back **and** for the 1m/5m signal. A touch alone is not a trade |
+| **Pink box** (tag FVG) | Fair value gap: a gap left by a fast move. Dashed + "IFVG" = it was closed through and now works the other way | Context only |
+| **Orange band** (below price) | Support area from 4H, daily or weekly data. Tag "D S 7/8" | Buy only with confirmation. Don't sell straight into it |
+| **Blue band** (above price) | Resistance area. Tag "4H R 4/8" | Take profit before it on buys. Don't buy right under it |
+| Dotted line next to an orange/blue band | The far edge of a tall area. On 1m–15m only the near edge is filled | The full area is in the tooltip |
+| **Dashed** orange/blue border | The area flipped role (price closed through it on 15m) and has not been retested yet | Be careful |
+| **Thin yellow line + faint yellow strip** | Liquidity (stop orders likely beyond the line) and its "sweep pocket" | Wait for a wick into the strip that **closes back** |
+| **Thick yellow line, tag "DOL ↑/↓"** | The indicator's best guess of the next liquidity target | A label, not a promise |
+| Dotted, faded yellow, "✕ swept 15:20" | Liquidity that was just swept | The tag gets "✓" when the sweep is confirmed |
+| **Solid line "BOS" / "CHoCH"** | Major (external) structure break | Bias information |
+| **Dashed line "iBOS" / "iCHoCH"** | Minor (internal) break (1m–15m charts only) | Timing only: a minor CHoCH is **not** a reversal |
+| **Grey dotted line, tag "EQ"** | Middle of the trading range. Above = premium (sell half), below = discount (buy half) | Prefer buys below EQ, sells above |
+| **Green box above / red box below a white line** | Your trade plan: target, entry, stop, with lots and $ | Copy the numbers into your broker app |
+| Grey dotted box "⊘ CANCELLED …" / grey "SKIP …" tag | A cancelled order / a setup the rules ignored | Nothing to do: it is counted in the statistics |
 
-The usual routine: look at the **15m** chart before London or New York opens, then switch to the **1m** chart and wait for an arrow.
+A small legend with these colours sits in the bottom-left corner (Simple and Standard presets).
 
-## 3. What the colours mean
+## 5. Display presets (they change only the drawings, never the signals)
 
-| On the chart | Meaning |
+| Layer | **Simple** (default) | Standard | Pro |
+|---|---|---|---|
+| Order blocks | nearest 1 per side | 2 per side | 3 per side + tapped ones (faded) |
+| Fair value gaps | 1 per side, only next to a shown order block | 2 per side | 3 per side + middle line |
+| Support / resistance | 1 per side | 2 per side | 3 per side (max 2 on 1m/5m) |
+| Liquidity | PDH/PDL, PWH/PWL, Asian, London, equal highs/lows (3+ touches): 2 per side + DOL | 3 per side + DOL | up to 8 per side + today's swept ones |
+| Major structure labels | last 2 | last 4 | last 6 |
+| Minor structure labels | hidden | last 2 | last 6 |
+| Range | EQ line | + outline | + OTE band (62–79%) and 70.5% line |
+| Closed trade boxes kept | 3 | 3 | 10 |
+| Dashboard rows | 4 | 6 | 6 (+ debug table when Debug is on) |
+
+**Custom** unlocks every switch in settings group 2.
+
+## 6. When does a trade box appear? (1m and 5m only)
+
+The indicator watches the **15m order block** (or the 1H one with Pair B on 5m). After price touches it for the first time, it waits up to **4 zone candles** (1 hour on 15m) for a 1m/5m confirmation, set by **Entry mode**. Then **all 8 hard gates** (Course 2, Module 14.2) must be YES:
+
+| Gate | Rule |
 |---|---|
-| **Grey box, green border** | Bullish order block: a possible **buy** zone. Its label shows the score, e.g. "Bull OB 4/6". |
-| **Grey box, red border** | Bearish order block: a possible **sell** zone. |
-| **Dashed line inside a box** | 50% of the order block (the "mean threshold"). |
-| **Pink box** | Fair value gap: a fast move left a gap. Shown as proof that the move was strong. |
-| **Dashed grey outline** | 1H / 4H order block (a "POI", or point of interest). A 15m zone inside one is stronger. |
-| **Dotted line + "BOS"** | Break of structure: the trend continues. |
-| **Dotted line + "CHoCH" / "MSS"** | The trend may be turning. MSS is the stronger version (it came with a fast move). |
-| **Faded box** | The zone was touched (used) or the trading day ended. It is kept only for reference. |
-| **Orange dotted lines on the right** | PDH / PDL (previous gold-day high / low) and the Asian range high / low. |
-| **Green BUY / red SELL label** | A signal. Entry, stop loss and targets are drawn as lines with price tags. |
+| Bias | 4H **and** 1H external structure agree (BUY only when both are up, SELL only when both are down) |
+| Zone | First tap of a 15m order block that broke structure with a body close and left a gap ≥ 0.25 ATR; grade ≥ the minimum (A by default); not the small "bait" zone in front of a bigger one |
+| Sweep | Only if "Only trade order blocks that swept liquidity first" is on |
+| Time | Inside London (15:00–18:00 PHT in winter) or NY AM (20:00–23:00 PHT in winter); not the rollover hour; not after 16:55 New York |
+| News | Not within ±30 minutes of a news time you typed |
+| Target | The **nearest** opposing liquidity is at least 2R away, and no daily/weekly area blocks the path (room ≥ 2R; entry not inside an opposing area) |
+| Size | At your risk %, at least 0.01 lot fits (on $1,000 at 0.5%: stop ≤ $5.00). The lot size is **always rounded down** |
+| Limits | Fewer than 3 trades today, fewer than 2 losses in a row, daily loss below 1.5% |
 
-**Hover** over any small label (zone label, BOS, BUY, …) to read a plain-English explanation. On the phone app, try tapping a label. If no tooltip opens, use the dashboard, the price tags and the alert text, which contain every number.
+If any gate fails, you get a grey **SKIP** tag that says why, never a box. Hover the BUY/SELL marker or the trade-box tags to see the full ✔/✖ checklist.
 
-## 4. When does a BUY arrow appear? (SELL is the mirror image)
+**Grade** = zone score (0–6, the v1 checklist: swept the previous candle, swept liquidity first, bias agrees, discount/premium, strong push, key level near; minus stretched zone, liquidity just beyond, zone right behind) + 1 if the bait in front of the zone was swept + 1 if both an inversion gap and a structure shift confirmed. A = 6 or more of 8.
 
-All of these must be true, on a **closed** 1m (or 5m) candle:
+**Strength** (x/8, Course 2 ZoneStrength) is shown and logged only: gap 0–2, break 1–2, push 0–2, push vs earlier moves 0–1, liquidity in front 0–1.
 
-1. Price touches a **good bullish 15m order block** (score at or above the minimum) for the **first time**.
-2. Within the next hour (4 × 15m candles), the 1m chart **confirms**: a bearish gap is closed through by a bullish candle **body** (inversion FVG), and/or price closes above the last small swing high (MSS).
-3. It is inside the **London** (15:00–18:00 Manila in winter) or **New York AM** (20:00–23:00 Manila in winter) killzone. These times move 1 hour earlier from 14 March 2027 (US summer time). The indicator adjusts automatically.
-4. It is **not** the rollover hour (06:00–07:00 Manila in winter) and not within 30 minutes of a news time you entered.
-5. The 15m trend is bullish, and there is a higher-timeframe reason: the zone is in or near a 1H/4H order block, or it formed right after a liquidity sweep.
-6. There is room to TP2: no obvious liquidity level sits between the entry and TP2.
-7. The **grade** is A (6 or more out of 8).
+## 7. The position box
 
-**Trade plan on every arrow:**
+- It starts on the candle where the order is placed (limit modes) or entered (Confirm close).
+- **Green** = take-profit side, **red** = stop side, **white line** = entry. Dashed while a limit order is pending, solid when filled.
+- Three tags at the right edge are always visible: `TP 3,651.90 · +2.0R · +$9.80`, `BUY 0.01 @ 3,642.10 · risk $4.90`, `SL 3,637.20 · −1R · −$4.90`.
+- When the trade ends, the box stops on that candle and a badge shows the result: `✔ TP +2.0R +$9.80`, `✖ SL −1.0R −$4.90`, `⊘ CANCELLED C5 MAX_BARS`, or `◼ Closed DAY_END …`.
+- **Exit plan** (group 1): *Fixed 2R* (default, your 1:2; a dashed green line shows where the liquidity target is), *Liquidity target*, or *Half at 2R, rest at liquidity* (needs 0.02 lot or more, otherwise it falls back to one exit at 2R).
+- Fills are simulated the careful way: a buy limit fills only when price trades **through** it by the spread; if the fill and the stop happen on the same candle it counts as a loss; if the fill and the target happen on the same candle it counts as 0R (unknown order).
+- An unfilled limit is cancelled by: **C1** target reached first (counted as a missed winner), **C2** a candle closes beyond the stop, **C3** the zone broke, **C4** the killzone ended, **C5** 12 candles passed, **C6** news coming up, **C7** day end (16:55 New York), **C9** daily limits, **C10** price ran away (optional).
 
-- **Entry:** the close of the signal candle.
-- **Stop loss:** below the lowest point since the tap, minus a $0.40 buffer, and never closer than $1.50.
-- **TP1:** 1 × risk. Many traders move the stop to entry here.
-- **TP2:** 2 × risk. This is the main target.
-- **TP3:** the next liquidity level beyond TP2, if there is one.
-- **Lot size:** (account × risk %) ÷ (stop distance in $ × 100), rounded **down** to 0.01. Example: $1,000 × 1% = $10 risk; with a $2.50 stop, 10 ÷ (2.50 × 100) = 0.04 lot.
+## 8. Settings (one line each)
 
-If even 0.01 lot risks too much of your account, the plan says **"⚠ TOO RISKY: skip this one"**.
+**Group 1 · Quick settings**
+- *Display preset* (Simple): how much is drawn. Never changes signals.
+- *Account equity* ($1,000) and *Risk per trade* (0.5%): used for the lot size and dollar figures.
+- *5m chart uses* (15m zones = Pair A): Pair B uses 1H zones on the 5m chart; stops are usually too wide for $1,000.
+- *Entry mode* (Confirm close): market at the confirmation candle's close / limit at the middle of the gap after a structure shift / limit at the middle of an inverted gap / blind limit at the zone edge.
+- *Exit plan* (Fixed 2R): see section 7.
+- *News times today* (empty): Philippine times like `21:30, 23:00`. *News buffer* (30 min).
+- *Learning mode* (on): adds "Last: …" notes to the coach line.
+- *Show dashboard* (on), *Colour legend* (Auto), *Text size* (Small), *Theme* (Auto), *Trade-box colours* (TradingView-like or colour-blind safe).
+- *Minimum grade for a trade* (A).
 
-## 5. The zone score (out of 6)
+**Group 2 · Layers** (Custom preset only): counts and switches for every layer, distance filter, dashboard rows.
 
-Hover any order-block label to see its checklist:
+**Group 3 · Structure & zones** (leave as is): swing length 2, body-close breaks, IDM_RECENT range lock, discount 0.50, validA not required, no minimum swing size, inside bars allowed, order-block gap ≥ 0.25 ATR, signal window 4 zone candles, major leg 2.0 ATR, stacked distance 1.5 ATR, keep finished zones off.
 
-| Point | Meaning |
+**Group 4 · Liquidity & sweeps**: judge sweeps on the zone TF (default) or chart TF; show single swing levels (off); $50 round numbers; oversized sweep 1.0 ATR; acceptance buffer 0.5 ATR; 2 bars to close back; 5 bars to confirm; move away 0.5 ATR; sweep model only (off); tier EXTERNAL; break within 6 zone candles.
+
+**Group 5 · Support / resistance**: use weekly (on), use 4H (on, charts up to 1H), filled band 0.25 × daily ATR, merge gap 0.05 × daily ATR.
+
+**Group 6 · Entries & risk**: stop at the LTF swing (low/high since the tap) with a $0.40 buffer, minimum stop $1.50, spread $0.20, nearest liquidity ≥ 2.0R, room ≥ 2.0R, target buffer $0.20, latest gap, 30-bar gap lookback, cancel after 12 bars, run-away cancel off, 100 oz per lot, $6 commission per lot, max 3 trades/day, stop after 2 losses, daily loss 1.5%, move to breakeven off.
+
+**Group 7 · Position box**: fixed target 2.0R, text inside the box Compact, box length 10 bars, show SKIP tags, open-trade transparency 82.
+
+**Group 8 · Time**: NY AM ends 10:00 (or 09:00) New York, London Close window off, killzone shading off.
+
+**Group 9 · Alerts**: on by default: zone tapped, order placed, filled, target hit, stop hit, cancelled, skipped. Off: bias change, major BOS/CHoCH, range locked, sweep confirmed, new order block.
+
+**Group 10 · Debug**: Debug mode (Pine Logs + Data Window values), debug window from/to, event-bus slots (6; set 2 only for test EB2), dump zone-TF bars, ASCII symbols.
+
+## 9. FAQ: "Why is there no signal?"
+
+Read the **Setup** row of the dashboard. It always says what the rules are waiting for, for example:
+
+- `WAIT: 4H ▲ 1H ▼`: the bias timeframes disagree, so no trades. This is the most common reason and it is intended.
+- `Wait for the next killzone` / `Next: NY AM 20:00 PHT`.
+- `OB 3,640.00-3,644.00 tapped · watch 1m for an inversion gap or a structure shift (35 min left)`.
+- `Last: SKIP: stop too wide $7.10 > max $5.00 at 0.01 lot`: the setup was fine but your account can't afford the stop at 0.5%.
+- `Last: SKIP: nearest liquidity only 1.4R`: an old high/low sits too close to the entry.
+- `STOP for today: 2 losses in a row`.
+
+Also check: the chart is 1m or 5m (higher charts never trade), and Minimum grade is A (try B to study more setups, but forward-test before trusting it).
+
+## 10. Things TradingView cannot do (and what the script does instead)
+
+| Limit | Instead |
 |---|---|
-| +1 swept previous candle | The order-block candle took out the previous candle's low (for a buy zone). |
-| +1 swept liquidity first | Just before the move, price wicked through a previous-day, Asian, session or swing low and closed back above it. |
-| +1 trend agrees | The 4H and 1H trends point the same way as the zone. |
-| +1 discount / premium | Buy zones in the lower half of the 1H range, sell zones in the upper half. |
-| +1 strong push | The move away left a gap of at least half a normal candle. |
-| +1 key level | The zone is near the previous-day high/low, the Asian or a session high/low, a $50 round number, or a 1H/4H order block. |
-| −1 each | B-case (stretched zone), obvious liquidity just beyond the far edge, or another untouched zone right behind it. |
+| No click events in Pine | Hover tooltips on every tag, plus always-visible tags, dashboard and alerts |
+| Boxes and lines can't have tooltips | Each box gets a small tag that carries the tooltip |
+| No news calendar | You type today's news times; orders are blocked around them |
+| No live broker spread on normal charts | A spread input ($0.20) used for fills and short stops |
+| The real Long/Short Position tool can't be placed by a script | The box imitates it |
+| Alerts fire only on live candles; TradingView stops an alert that fires more than 15 times in 3 minutes | One combined message per closed candle |
+| A 1m chart loads only a few thousand bars | Daily and weekly areas are computed inside the daily/weekly data, not from 1m history |
 
-Only zones scoring **3 or more** are drawn (this is the default). The **signal grade** adds up to 2 more points: +1 if a small swing was swept on the way into the zone (inducement), and +1 if both confirmations happened. Grade **A** = 6–8, **B** = 4–5.
+## 11. Design choices that differ from the build prompt (please review)
 
-## 6. The only settings you may want to change
+1. **All layers in one build.** The prompt asked for seven phases with tests between them. You asked for the indicator, so every layer is included (build tag `v2.0`). Run the tests in `TESTING.md` in order; if something fails, report the test ID.
+2. **The liquidity registry and SWEEP v2 run on the chart side**, fed with the closed **15m candles** from the zone engine (not inside the engine). The yellow lines are therefore identical on 1m, 5m and 15m. The only exception is the first hours of chart history, where the indicator is still "warming up".
+3. **The event bus** carries each event's own candle time in its id slot (exact break times even when events queue). Events are read exactly once per zone candle, so duplicates can't happen.
+4. **Not built:** 1H/4H POI outlines (they need "Plan B" arrays from `request.security`), the "show broken S/R" switch, and a "history bars to calculate" input (Pine requires a fixed number there, not an input).
+5. **Zone lives** follow v1: 15m zones end at the gold-day roll (17:00 New York), 1H–4H zones after 5 days, daily zones after 20.
+6. The FVG direction cue is read on the **zone timeframe** on every chart (Course 2 uses the range timeframe; on 15m charts that would be 1H).
+7. **S/R clustering** is incremental: a new swing joins an area if it is within 0.25 ATR and the area stays at most 0.60 ATR tall (instead of re-clustering and splitting at the largest gap).
+8. The draw-on-liquidity "6R" distance uses R = the larger of $1.50 and half the 15m ATR.
+9. Only one setup or order at a time (E-5), so the "opposite setup" cancel (C8) never fires.
+10. News times you type apply at the same clock time on every day of the loaded history.
 
-| Setting (group 1) | Default | When to change it |
-|---|---|---|
-| Account size ($) | 1,000 | Set it to your real balance. |
-| Risk per trade (%) | 1.0 | Use 0.5 if you are still learning. |
-| News time 1 / 2 (Manila, HH:MM) | empty | Each day, type the time of high-impact US news, e.g. `20:30` for CPI or NFP. |
-| Learning mode | off | Turn it on to also see weak zones (they never give signals). |
-| Show signals | on | Turn it off if you only want the map. |
+Items that still need checking on TradingView itself are listed at the end of `TESTING.md`.
 
-Leave everything else as it is for at least **30 signals** before changing anything. Otherwise you risk tuning the settings to past luck ("curve-fitting").
+## 12. For developers: the Python reference
 
-## 7. Get alerts on your phone
+`reference/` is a Python 3.11+ twin of the rule engine (no drawing). Its unit tests turn the Course 2 fixtures into code (S1–S9, R1–R4, T1–T5, F1–F4, Z1–Z3, I1–I5, EQ1–EQ3, L-A to L-C, KL1–KL3, B2, E1, E2, E2-CC, P1–P9, BT1–BT6) plus the prompt's SR1–SR5, LQ1, LQ6 and PB1.
 
-1. Install the TradingView app and log in. Push notifications are free on every plan.
-2. On the 1m chart (desktop or app), click **Alert** (the clock icon).
-3. Under **Condition**, choose **XAU OB Assistant**, then **"Any alert() function call"**.
-4. Under **Notifications**, tick **"Notify in app"** (push).
-5. Click **Create**.
+```
+pip install pytest
+python -m pytest reference/tests -q
+```
 
-Each alert contains the full plan, for example: `XAU OB BUY · Grade A 7/8 | Entry 2653.10 | SL 2650.40 | TP1 2655.80 | TP2 2658.50 | Lots 0.03 | ...`.
-
-*Notes:*
-- `alert()` alerts have no "Only Once" option. They fire every time there is a signal, as long as the alert is active.
-- TradingView stops an alert that fires more than 15 times in 3 minutes. That never happens here.
-- You can also pick one of the simple conditions instead ("BUY signal", "SELL signal", "Order block tapped", "New high-quality order block"). For those, choose "Once Per Bar Close".
-
-## 8. Reading the dashboard (top right)
-
-| Row | Example | Meaning |
-|---|---|---|
-| Trend | `4H ▲ Bullish · 1H ▲ Bullish` | Green when both agree up, red when both agree down. |
-| Killzone | `LONDON ON (ends 18:00 PHT)` / `OFF · next: NY AM 20:00 PHT` | Whether you are in a trading window. |
-| News | `Clear` / `⚠ News block` | Whether a news time you entered is blocking signals. |
-| Setup | `Bull OB 2651.80–2654.20 · score 4/6 · waiting for price to come back` | The nearest good zone, or "TAPPED: wait for 1m confirmation (35 min left)". |
-| Last signal | `BUY A 7/8 · E 2653.10 · SL 2650.40 · TP1 … · 0.03 lot` | The latest arrow. |
-| Results | `Signals 5 · TP1 4 · TP2 3 · SL 2 · Win 60% · Avg +0.80R` | Results on the loaded history. A trade counts as a win when TP2 is hit before the stop. If the stop and a target fall inside the same candle, the stop is counted. |
-
-## 9. Things TradingView cannot do
-
-- **No clicking.** Pine Script cannot detect clicks, so explanations are in hover tooltips. Every number is also in the dashboard, the price tags and the alerts.
-- **No news calendar.** Type the news times yourself (settings group 1).
-- **No broker spread.** That is why the stop has a $0.40 buffer. Change it in settings group 7 if your broker's spread is wider.
-- **Limited 1-minute history.** The basic plan loads about 5,000 bars (3–4 trading days on 1m), so the 4H trend can show "—" at first and the results row will be small. For longer tests use the 5m chart or Bar Replay.
-- **Prices differ slightly between feeds** (OANDA vs your broker). Zones are on the chart's feed.
-- **Lot size assumes 100 oz per 1.00 lot** (standard on MetaTrader). Check your broker's contract size and change it in settings group 7 if it is different.
-
-## 10. Design notes
-
-- **No repainting.** Higher-timeframe values come from `request.security(..., lookahead = barmerge.lookahead_on)`, and every value inside is offset by `[1]`. This is TradingView's documented method for reading only closed higher-timeframe candles. Drawings and signals are created only on closed candles.
-- **Locked to candles.** Every box, line and label uses `xloc.bar_time` with the real open time of the candle it describes. That is why a 15m box has the same left edge, top and bottom on the 15m, 5m and 1m charts.
-- **Clean chart.** At most 3 untouched order blocks and 3 gaps per side (nearest to price), 2 higher-timeframe outlines per side, and 6 structure labels. Used gaps are capped at 4. Finished boxes disappear after two trading days. The gold trading day rolls at **17:00 New York** (06:00 Manila in winter, 05:00 in summer). An untouched 15m zone lives 1 trading day; zones on the 1H–4H charts live 5 days and daily zones 20.
-- **Breaks need a body close.** A wick through a swing level is recorded as a liquidity sweep, not a break. The level can still be broken later by a candle body.
-- **Judgement calls you can change later** (after 30+ forward-tested signals): zone score ≥ 3, grade A ≥ 6, $1.50 minimum stop, entry at the signal candle's close, the 1-hour signal window, and swing strength 3.
+To compare the indicator with the reference on real candles: turn on Debug mode and "Dump zone-TF bars" on a 15m chart, set a 3-day debug window, copy the Pine Logs into `reference/logs/run.txt`, then run `python -m reference.tools.compare_events --logs reference/logs/run.txt`. It prints the first event where Pine and Python disagree.
