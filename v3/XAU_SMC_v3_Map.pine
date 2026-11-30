@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r5 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r6 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r5"
+const string BUILD = "v3.0-r6"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -1844,6 +1844,7 @@ if refresh
     f_refresh()
 
 // ── 10. Dashboards and panels ──────────────────────────────────────────────────────────────────────
+const int TROWS = 12      // rows of the market dashboard and of the trade panel (f_render clears exactly these)
 var array<string> DK = array.new<string>()
 var array<string> DV = array.new<string>()
 var array<color>  DC = array.new<color>()
@@ -1855,8 +1856,10 @@ f_dr(string k, string v, color c, string tip) =>
     DTT.push(tip)
 // write the collected rows into table t
 f_render(table t) =>
-    t.clear(0, 0, 1, 15)
+    t.clear(0, 0, 1, TROWS - 1)
     for [j, key] in DK
+        if j >= TROWS
+            break
         color c = DC.get(j)
         t.cell(0, j, key, text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
         t.cell(1, j, DV.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = na(c) ? color.new(chart.bg_color, 10) : color.new(c, 70), tooltip = DTT.get(j))
@@ -1872,7 +1875,7 @@ f_mtfTip(Tf e, string nm, int r) =>
     if not na(e)
         s := nm + " STRUCTURE: " + f_stTxt(r) + (r == 0 ? " — not enough closed " + nm + " candles yet (warming up)." : e.x == 0 ? " — the range reset (no major break for 150 candles and 4 crosses of the middle)." : " — the last major break was " + (e.x == 1 ? "UP" : "DOWN") + (na(e.prot) ? "." : " and the protected " + (e.x == 1 ? "low " : "high ") + f_px(e.prot.lvl) + " has not been closed through.")) + "\nBias needs H4 AND H1 to agree. Now: " + biasTxt + "\nCHOP(" + str.tostring(chopLen) + ") " + nm + " = " + f_r1(nz(e.chop)) + (nz(e.chop) >= chopHi ? " (choppy)" : " (below " + str.tostring(chopHi) + " = not choppy)") + (e.x != 0 and e.emaSide == -e.x ? "\nNote: close is " + (e.x == 1 ? "below" : "above") + " EMA" + str.tostring(emaLenTag) + " (weak, info only)." : "")
     s
-var table DT = table.new(position.top_right, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+var table DT = table.new(position.top_right, 2, TROWS, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
 var table LT = table.new(position.bottom_left, 1, 11, frame_color = color.new(C_GRY, 70), frame_width = 1)
 var table FT = table.new(position.top_left, 2, 9, frame_color = color.new(C_GRY, 70), frame_width = 1)
 // today's window of session k (0 Asia, 1 London, 2 New York, 4 London KZ, 5 NY AM KZ) in PHT

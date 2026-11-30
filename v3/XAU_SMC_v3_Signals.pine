@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r5 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r6 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r5"
+const string BUILD = "v3.0-r6"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -1756,7 +1756,7 @@ f_newsParse() =>
     for raw in str.split(newsList, "\n")
         lnNo += 1
         array<string> tk = array.new<string>()
-        for w in str.split(raw, " ")
+        for w in str.split(str.replace_all(raw, "\r", ""), " ")
             if str.length(w) > 0
                 tk.push(w)
         if tk.size() > 0 and not str.startswith(tk.get(0), "#")
@@ -2072,6 +2072,18 @@ f_delPos(Pos p) =>
     label.delete(p.lbT1)
     label.delete(p.lbT3)
     label.delete(p.lbB)
+    p.bxTP := na
+    p.bxSL := na
+    p.lnE := na
+    p.lnT1 := na
+    p.lnT3 := na
+    p.lbTP := na
+    p.lbE := na
+    p.lbSL := na
+    p.lbT1 := na
+    p.lbT3 := na
+    p.lbB := na
+    true
 
 // ── Daily limits, statistics ────────────────────────────────────────────────────────────────────────
 var array<int>   GBn = array.new<int>(9, 0)
@@ -2358,6 +2370,7 @@ if conf and isM5
 
 
 // ── 10. Dashboards and panels ──────────────────────────────────────────────────────────────────────
+const int TROWS = 12      // rows of the market dashboard and of the trade panel (f_render clears exactly these)
 var array<string> DK = array.new<string>()
 var array<string> DV = array.new<string>()
 var array<color>  DC = array.new<color>()
@@ -2369,8 +2382,10 @@ f_dr(string k, string v, color c, string tip) =>
     DTT.push(tip)
 // write the collected rows into table t
 f_render(table t) =>
-    t.clear(0, 0, 1, 15)
+    t.clear(0, 0, 1, TROWS - 1)
     for [j, key] in DK
+        if j >= TROWS
+            break
         color c = DC.get(j)
         t.cell(0, j, key, text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
         t.cell(1, j, DV.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = na(c) ? color.new(chart.bg_color, 10) : color.new(c, 70), tooltip = DTT.get(j))
@@ -2379,7 +2394,7 @@ f_render(table t) =>
     DC.clear()
     DTT.clear()
     true
-var table TT = table.new(position.bottom_right, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+var table TT = table.new(position.bottom_right, 2, TROWS, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
 var table ST = table.new(position.bottom_center, 11, 2, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
 var table GT = table.new(position.middle_left, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1)
 // trade panel (Signals, bottom right): news, signal and the trade plan

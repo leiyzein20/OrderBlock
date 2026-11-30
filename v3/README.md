@@ -19,9 +19,10 @@ have room. Both scripts run the same engine code (same zones, same levels, same 
 > functions, main-body size and compiled size. If TradingView shows a red error, copy the **whole error line with its
 > line number** and send it back, saying which of the two scripts it came from. Do not edit the code yourself.
 
-Build tag: `v3.0-r5` (shown in both indicator names, the Map's top-left panel and the alerts' logs).
+Build tag: `v3.0-r6` (shown in both indicator names, the Map's top-left panel and the alerts' logs).
 
-**r5:** split into Map + Signals (fixes CE10117 "too many tokens: 105,791"); engine arrays are created on first use.
+**r6:** fixed the runtime error in `f_render` (the dashboard / trade panel cleared 16 rows of a 12-row table); a new
+`tablecheck.py` checks every table index. **r5:** split into Map + Signals (fixes CE10117 "too many tokens: 105,791"); engine arrays are created on first use.
 **r4:** fixed CE10198 / CW10013 (a local array named `S` hid the state object `S`). **r3:** fixed CE10295 (main body
 too long) and added session open / high / low / close lines. **r2:** fixed CE10235 and the input warnings; added the
 reference picture's visual pieces.
@@ -266,7 +267,7 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 |---|---|
 | `XAU_SMC_v3_Map.pine`, `XAU_SMC_v3_Signals.pine` | The two indicators (generated — edit `build/parts/` and re-run the assembler) |
 | `build/parts/*.pine` | Source in six parts: header & inputs, types, timeframe engine, main per-bar logic, trade engine, drawing & dashboard |
-| `build/tools/` | `pinelex.py` (string- and comment-safe cleaner used by all checks), `membercheck.py`, `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `shadowcheck.py` (redeclarations), `mainbody.py` (CE10295: size of the main body), `fnglobals.py` (global reassignment inside functions), `est.py` (size estimate), `split_parse.py` |
+| `build/tools/` | `pinelex.py` (string- and comment-safe cleaner used by all checks), `membercheck.py`, `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `tablecheck.py` (table indices), `shadowcheck.py` (redeclarations), `mainbody.py` (CE10295: size of the main body), `fnglobals.py` (global reassignment inside functions), `est.py` (size estimate), `split_parse.py` |
 | `reference/` | Python twin of the rules (time, news, no-trade zone, ladder & sizing, trade state machine, gates & score) |
 | `reference/tests/test_v3.py` | 45 tests for the numeric acceptance tests (TM1–TM12, N-, W-, D-, S-, Q-) |
 | `reference/tools/` | `shadow_stats.py` (allowed vs blocked expectancy from Pine Logs), `news_check.py` |

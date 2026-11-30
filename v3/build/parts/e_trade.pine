@@ -235,6 +235,18 @@ f_delPos(Pos p) =>
     label.delete(p.lbT1)
     label.delete(p.lbT3)
     label.delete(p.lbB)
+    p.bxTP := na
+    p.bxSL := na
+    p.lnE := na
+    p.lnT1 := na
+    p.lnT3 := na
+    p.lbTP := na
+    p.lbE := na
+    p.lbSL := na
+    p.lbT1 := na
+    p.lbT3 := na
+    p.lbB := na
+    true
 
 // ── Daily limits, statistics ────────────────────────────────────────────────────────────────────────
 var array<int>   GBn = array.new<int>(9, 0)

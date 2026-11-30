@@ -741,7 +741,7 @@ f_newsParse() =>
     for raw in str.split(newsList, "\n")
         lnNo += 1
         array<string> tk = array.new<string>()
-        for w in str.split(raw, " ")
+        for w in str.split(str.replace_all(raw, "\r", ""), " ")
             if str.length(w) > 0
                 tk.push(w)
         if tk.size() > 0 and not str.startswith(tk.get(0), "#")
