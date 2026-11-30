@@ -3059,6 +3059,9 @@ f_tipStruct(StructEv e, string zn) =>
     string t = e.code == EV_XBOS ? "BOS (" + zn + ", major): a candle CLOSED " + up + " the range " + (e.dir == 1 ? "high " : "low ") + f_px(e.level) + " — the trend continues." : e.code == EV_XCHOCH ? "CHoCH (" + zn + ", major): a candle CLOSED " + up + " the protected " + (e.dir == 1 ? "high " : "low ") + f_px(e.level) + " — the trend flips " + (e.dir == 1 ? "up." : "down.") : e.code == EV_IBOS ? "iBOS (minor): a small swing at " + f_px(e.level) + " was broken with the short-term trend." : "iCHoCH (minor): a small swing at " + f_px(e.level) + " broke against the short-term trend — pullback warning, NOT a reversal."
     t + (f_bit(e.flags, 0) == 1 ? "\n+MSS: the break left a gap (>= 0.25 ATR) — stronger shift." : "") + (e.code == EV_XBOS and f_bit(e.flags, 1) == 1 ? "\nvalidA: the leg first pulled back into discount (ALC's validity test)." : "") + (f_bit(e.flags, 3) == 1 ? "\nGap break: opened beyond the level (no displacement candle)." : "") + (e.extra != "" ? "\nAlso on this candle: " + e.extra : "") + "\nBreak candle: " + f_phd(e.t1) + " PHT"
 
+// next support / resistance beyond the display cap (filled while drawing, read by the dashboard)
+string nextSup = ""
+string nextRes = ""
 if barstate.islast
     float slotSz  = math.max(0.35 * cAtr, syminfo.mintick)
     int   xTag    = time + 3 * chartMs
@@ -3083,8 +3086,6 @@ if barstate.islast
     int nSup = 0
     int nRes = 0
     int slotB = 0
-    string nextSup = ""
-    string nextRes = ""
     if dS.size() > 0
         array<int> ord = dS.sort_indices(order.ascending)
         for oi in ord
