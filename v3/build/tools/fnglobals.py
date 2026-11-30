@@ -1,7 +1,10 @@
 """Pine forbids reassigning (:=, +=, -=) a GLOBAL variable inside a function. List any such case."""
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pinelex import clean
 import re, sys
 s = open(sys.argv[1]).read()
-code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', re.sub(r'//[^\n]*', '', s))
+code = clean(s)
 lines = code.split('\n')
 i, issues = 0, 0
 while i < len(lines):

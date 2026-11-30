@@ -1,8 +1,11 @@
 """Size of the script's MAIN BODY (CE10295): tokens and statements outside function / method bodies and
 outside type / enum declarations. Inputs and var declarations count; function bodies do not."""
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pinelex import clean
 import re, sys
 src = open(sys.argv[1]).read()
-code = re.sub(r'//[^\n]*', '', src)
+code = clean(src)
 TOK = re.compile(r'"(?:[^"\\]|\\.)*"|#[0-9A-Fa-f]{6,8}|[A-Za-z_][A-Za-z0-9_]*|\d+\.?\d*(?:e-?\d+)?|:=|==|!=|<=|>=|=>|\+=|-=|[^\s\w]')
 main, skip = [], False
 for ln in code.split('\n'):

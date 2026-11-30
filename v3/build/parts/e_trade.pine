@@ -315,10 +315,10 @@ f_cand(Win w, bool mss) =>
     bool allowed = ffI < 0
     // equal-weight score (Section 10.5)
     float eqv = (eZ.rgLo + eZ.rgHi) / 2
-    array<bool> S = array.from(x15 == d, not na(w.sw) and w.sw.key, not na(w.sw) and w.sw.kz > 0 and w.sw.kz == kzNow, not na(eqv) and (d == 1 ? o.top <= eqv : o.bot >= eqv), not na(chopSel) and chopSel <= chopLo, nearR >= 3.0)
+    array<bool> SC = array.from(x15 == d, not na(w.sw) and w.sw.key, not na(w.sw) and w.sw.kz > 0 and w.sw.kz == kzNow, not na(eqv) and (d == 1 ? o.top <= eqv : o.bot >= eqv), not na(chopSel) and chopSel <= chopLo, nearR >= 3.0)
     int score = 0
     string sbits = ""
-    for s in S
+    for s in SC
         score += s ? 1 : 0
         sbits += s ? "1" : "0"
     string grade = allowed ? (score >= 5 ? "A" : score >= 3 ? "B" : "C") : "-"
@@ -332,7 +332,7 @@ f_cand(Win w, bool mss) =>
     float usd2 = lots * ozPerLot * (math.abs(nz(tp2) - en) - spreadUSD) - lots * commissionPerLot
     float usdSL = lots * ozPerLot * (R + spreadUSD) + lots * commissionPerLot
     string planTxt = plan == 2 ? "one exit at TP2" : plan == 1 ? "one exit at TP1" : plan == 3 ? "one exit at TP3" : plan == 4 ? "half at TP1, half at TP2" : "thirds at TP1, TP2, TP3"
-    string tip = f_dirTxt(d) + " — " + (allowed ? "Grade " + grade + " (" + str.tostring(score) + "/6)" : "BLOCKED by " + ff + ": " + why) + " — " + sessTag + (na(w.sw) ? "" : " (" + w.sw.name + " swept " + f_pht(w.sw.t) + " PHT)") + "\nEntry " + f_px(en) + (isLim ? " (limit)" : " (market, M5 " + (mss ? "MSS" : "IFVG") + " close)") + " · SL " + f_px(sl) + " (R $" + f_pa(R) + ")" + (lc == 0 ? "\nTP1 " + f_px(tp1) + " (" + str.tostring(tp1R) + "R" + (plan == 4 or plan == 5 or plan == 1 ? ", exit" : ", reference") + ") · TP2 " + f_px(tp2) + " (" + str.tostring(d * (tp2 - en) / R, "0.0") + "R" + (plan == 3 ? ", reference" : ", EXIT") + ") · TP3 " + f_px(tp3) + " (" + tp3Tag + ", " + str.tostring(d * (tp3 - en) / R, "0.0") + "R" + (plan == 3 or plan == 5 ? ", exit" : ", reference") + ")\nRR 1:" + str.tostring(d * (tp2 - en) / R, "0.0") + " · net of spread 1:" + str.tostring(rrNet, "0.0") : "") + " · 0.01 lot risks $" + f_pa((R + spreadUSD) * 0.01 * ozPerLot) + " = " + str.tostring(rpm, "0.0") + "% of $" + f_pa(equity) + " (" + riskSt + (riskSt == "AMBER" ? ": above your " + str.tostring(riskPct) + "% plan" : "") + ")\n" + f_ck(G, str.split(gateNm, ",")) + "\nScore: " + f_ck(S, str.split(scoreNm, ",")) + "\n" + (note != "" ? note + " — " : "") + planTxt + (beMode == BeMode.alertOnly ? ". TP1 hit → moving SL to breakeven is optional." : ".")
+    string tip = f_dirTxt(d) + " — " + (allowed ? "Grade " + grade + " (" + str.tostring(score) + "/6)" : "BLOCKED by " + ff + ": " + why) + " — " + sessTag + (na(w.sw) ? "" : " (" + w.sw.name + " swept " + f_pht(w.sw.t) + " PHT)") + "\nEntry " + f_px(en) + (isLim ? " (limit)" : " (market, M5 " + (mss ? "MSS" : "IFVG") + " close)") + " · SL " + f_px(sl) + " (R $" + f_pa(R) + ")" + (lc == 0 ? "\nTP1 " + f_px(tp1) + " (" + str.tostring(tp1R) + "R" + (plan == 4 or plan == 5 or plan == 1 ? ", exit" : ", reference") + ") · TP2 " + f_px(tp2) + " (" + str.tostring(d * (tp2 - en) / R, "0.0") + "R" + (plan == 3 ? ", reference" : ", EXIT") + ") · TP3 " + f_px(tp3) + " (" + tp3Tag + ", " + str.tostring(d * (tp3 - en) / R, "0.0") + "R" + (plan == 3 or plan == 5 ? ", exit" : ", reference") + ")\nRR 1:" + str.tostring(d * (tp2 - en) / R, "0.0") + " · net of spread 1:" + str.tostring(rrNet, "0.0") : "") + " · 0.01 lot risks $" + f_pa((R + spreadUSD) * 0.01 * ozPerLot) + " = " + str.tostring(rpm, "0.0") + "% of $" + f_pa(equity) + " (" + riskSt + (riskSt == "AMBER" ? ": above your " + str.tostring(riskPct) + "% plan" : "") + ")\n" + f_ck(G, str.split(gateNm, ",")) + "\nScore: " + f_ck(SC, str.split(scoreNm, ",")) + "\n" + (note != "" ? note + " — " : "") + planTxt + (beMode == BeMode.alertOnly ? ". TP1 hit → moving SL to breakeven is optional." : ".")
     CANDS.push(Cand.new(S.candN, d, time, sessTag, bits, ff, why, sbits, score, grade, grade7, chopSel, atrRatio, en, sl, tp1, tp2, tp3, tp3Tag, nearR, rpm, riskSt, allowed, R, lots, plan, rrNet, note, isLim ? "LIMIT" : "MARKET", tip))
     if CANDS.size() > 20
         CANDS.shift()

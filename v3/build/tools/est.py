@@ -1,9 +1,12 @@
 """Rough compiled-size estimate: tokens with every user function / method body inlined at each call site.
 Calibration from v2: TradingView's compiled count was about 1.73 x this estimate."""
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pinelex import clean
 import re, sys
 from functools import lru_cache
 src = open(sys.argv[1]).read()
-code = re.sub(r'//[^\n]*', '', src)
+code = clean(src)
 TOK = re.compile(r'"(?:[^"\\]|\\.)*"|#[0-9A-Fa-f]{6,8}|[A-Za-z_][A-Za-z0-9_]*|\d+\.?\d*(?:e-?\d+)?|:=|==|!=|<=|>=|=>|\+=|-=|[^\s\w]')
 bodies, kind, glob, cur = {}, {}, [], None
 for ln in code.split('\n'):

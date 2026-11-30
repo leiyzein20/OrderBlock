@@ -10,7 +10,9 @@ it shows nothing, and the dashboard tells you why.
 > compiled-token limit). If TradingView shows a red
 > error, copy the **whole error line with its line number** and send it back. Do not edit the code yourself.
 
-Build tag: `v3.0-r3` (shown in the indicator name and in the top-left panel).
+Build tag: `v3.0-r4` (shown in the indicator name and in the top-left panel).
+
+**r4:** fixed CE10198 "Object has no field candN" and warning CW10013 (a local array named `S` hid the state object `S`).
 
 **r3 changes:** fixed TradingView error CE10295 ("the main body of the script is too long"): every large block now runs
 inside a function and the values that change from bar to bar live in one state object, so the main body is about a third
@@ -261,7 +263,7 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 |---|---|
 | `XAU_SMC_v3.pine` | The indicator (generated — edit `build/parts/` and re-run the assembler) |
 | `build/parts/*.pine` | Source in six parts: header & inputs, types, timeframe engine, main per-bar logic, trade engine, drawing & dashboard |
-| `build/tools/` | `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `shadowcheck.py` (redeclarations), `mainbody.py` (CE10295: size of the main body), `fnglobals.py` (global reassignment inside functions), `est.py` (size estimate), `split_parse.py` |
+| `build/tools/` | `pinelex.py` (string- and comment-safe cleaner used by all checks), `membercheck.py`, `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `shadowcheck.py` (redeclarations), `mainbody.py` (CE10295: size of the main body), `fnglobals.py` (global reassignment inside functions), `est.py` (size estimate), `split_parse.py` |
 | `reference/` | Python twin of the rules (time, news, no-trade zone, ladder & sizing, trade state machine, gates & score) |
 | `reference/tests/test_v3.py` | 45 tests for the numeric acceptance tests (TM1–TM12, N-, W-, D-, S-, Q-) |
 | `reference/tools/` | `shadow_stats.py` (allowed vs blocked expectancy from Pine Logs), `news_check.py` |

@@ -185,26 +185,6 @@ f_winTxt(int k) =>
     int te = f_at(time, tz, WE.get(k))
     f_pht(ts) + "–" + f_pht(te <= ts ? te + DAY : te)
 var table GT = table.new(position.bottom_right, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1)
-// the live position, the candidate to show (live trade or today's latest) and the active signal window
-f_ctx() =>
-    Pos live = na
-    for p in POS
-        if not p.isShadow
-            live := p
-    Cand lc = CANDS.size() > 0 ? CANDS.last() : na
-    Cand cs = na
-    if not na(live)
-        for c in CANDS
-            if c.id == live.id
-                cs := c
-    else if not na(lc) and f_gd(lc.t) == gdK
-        cs := lc
-    Win aw = na
-    for w in WIN
-        if not na(w) and not w.done and time < w.endT
-            aw := w
-    [live, cs, aw]
-
 // dashboard rows (top right)
 f_dashRows(Pos live, Cand cs, Win aw) =>
     DK.clear()
@@ -332,8 +312,24 @@ f_panels(Pos live, Cand cs, Win aw) =>
             GT.cell(1, j, dv.get(j), text_color = C_FG, text_size = size.tiny)
     true
 
+// the live position, the candidate to show (live trade or today's latest) and the active signal window
 if barstate.islast
-    [live, cs, aw] = f_ctx()
+    Pos live = na
+    for p in POS
+        if not p.isShadow
+            live := p
+    Cand lc = CANDS.size() > 0 ? CANDS.last() : na
+    Cand cs = na
+    if not na(live)
+        for c in CANDS
+            if c.id == live.id
+                cs := c
+    else if not na(lc) and f_gd(lc.t) == gdK
+        cs := lc
+    Win aw = na
+    for w in WIN
+        if not na(w) and not w.done and time < w.endT
+            aw := w
     f_dashRows(live, cs, aw)
     f_panels(live, cs, aw)
 

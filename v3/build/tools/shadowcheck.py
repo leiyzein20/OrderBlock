@@ -1,8 +1,11 @@
 """Report variables declared twice in one scope (error) or re-declared in a nested scope while the
 outer one is still visible (Pine shadowing warning). Function parameters count as the outer scope."""
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pinelex import clean
 import re, sys
 src = open(sys.argv[1]).read()
-code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', re.sub(r'//[^\n]*', '', src))
+code = clean(src)
 lines = code.split('\n')
 decl_re = re.compile(r'^\s*(?:var\s+|varip\s+|const\s+)?(?:(?:array|map|matrix)<[^>]+>\s+|[A-Za-z_]\w*\s+)?([A-Za-z_]\w*)\s*=(?!=)')
 stack = [(0, {})]      # (indent, {name: line})

@@ -1,8 +1,10 @@
 """Scope-aware undeclared-identifier check for Pine v6 (indentation blocks, functions and methods)."""
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pinelex import clean
 import re, sys
 src = open(sys.argv[1]).read()
-code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', src)
-code = re.sub(r'//[^\n]*', '', code)
+code = clean(src)
 lines = code.split('\n')
 B = set("""true false na and or not if else for to in while break continue switch var varip by method type enum const
 int float bool string color box line label table array map matrix void linefill polyline chart

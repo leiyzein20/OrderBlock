@@ -1,8 +1,10 @@
 """Argument-count check for user functions f(...) and methods x.m(...) (named args counted too)."""
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pinelex import clean
 import re, sys
 src = open(sys.argv[1]).read()
-code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', src)
-code = re.sub(r'//[^\n]*', '', code)
+code = clean(src)
 funcs, meths = {}, {}
 for m in re.finditer(r'^(method\s+)?(\w+)\s*\(([^)]*)\)\s*=>', code, re.M):
     ps = [p for p in m.group(3).split(',') if p.strip()]
