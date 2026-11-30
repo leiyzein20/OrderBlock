@@ -1,0 +1,633 @@
+
+f_ev(array<float> q, int code, int id, float a, float b, int t0, int k) =>
+    q.push(code)
+    q.push(id)
+    q.push(a)
+    q.push(b)
+    q.push(t0)
+    q.push(k)
+    0
+
+// Custom pivots: candidate = bar n ago. Left side STRICTLY lower, right side lower OR EQUAL
+// (of two equal highs the FIRST is the pivot). Called unconditionally on every bar.
+f_pivHi(int n) =>
+    bool ok = bar_index >= 2 * n
+    if ok
+        float c = high[n]
+        for i = n + 1 to 2 * n
+            if not (c > high[i])
+                ok := false
+                break
+        if ok
+            for i = 0 to n - 1
+                if not (c >= high[i])
+                    ok := false
+                    break
+    ok
+
+f_pivLo(int n) =>
+    bool ok = bar_index >= 2 * n
+    if ok
+        float c = low[n]
+        for i = n + 1 to 2 * n
+            if not (c < low[i])
+                ok := false
+                break
+        if ok
+            for i = 0 to n - 1
+                if not (c <= low[i])
+                    ok := false
+                    break
+    ok
+
+// Highest high (d = +1) or lowest low (d = -1) from bar index fromB to now; earliest on ties.
+f_extreme(int d, int fromB) =>
+    int nb = math.min(math.max(bar_index - fromB, 0), 299)
+    float bv = na
+    int bt = na
+    int bb = na
+    for k = nb to 0
+        float v = d == 1 ? high[k] : low[k]
+        if na(bv) or d * (v - bv) > 0
+            bv := v
+            bt := time[k]
+            bb := bar_index - k
+    [bv, bt, bb]
+
+// Size of a d-direction fair value gap whose candle 3 is j bars ago (0 if none)
+f_fvgSz(int d, int j) =>
+    float g = d == 1 ? low[j] - high[j + 2] : low[j + 2] - high[j]
+    na(g) or g <= 0 ? 0.0 : g
+
+// MSS flag: a d-gap >= thr with its 3rd candle between legStart + 2 and now
+f_mssNow(int d, int legStartB, float thr) =>
+    int lo = math.max(legStartB + 2, bar_index - 40)
+    int nb = bar_index - lo
+    bool res = false
+    if nb >= 0
+        for j = 0 to nb
+            if f_fvgSz(d, j) >= thr
+                res := true
+                break
+    res
+
+// =====================================================================================
+// SECTION 5 · PURE ENGINES (run inside request.security on their own timeframe)
+// Lean build: every heavy helper has ONE call site, so the compiler builds each copy only once.
+// =====================================================================================
+// ---------- Rulebook 2 + 3: two-layer structure core and trading range ----------
+// Body-close breaks, IDM_RECENT range lock. Writes this bar's facts into fx (23 floats):
+//  0-3 internal up [code, level, pivot time, pivot bar] · 4-7 internal down · 8-12 external [signed code, level,
+//  time, bar, flags] · 13-16 range locked [dir, lo, hi, start time] · 17-19 protected-level sweep [level, wick, time]
+//  · 20-22 major-level sweep [level, wick, time]. Events are built from these facts only in the zone engine.
+f_core(array<float> fx, int n, float disc, float spread, float atr) =>
+    var SState s = SState.new()
+    var array<Piv> his = array.new<Piv>()
+    var array<Piv> los = array.new<Piv>()
+    var array<float> legs = array.new<float>()
+    float penMin = math.max(0.05 * atr, spread)
+    bool isPH = f_pivHi(n)
+    bool isPL = f_pivLo(n)
+    int chB = -1
+    int chD = 0
+    // STEP 0: new internal pivots (confirmed n bars after they formed)
+    for k = 0 to 1
+        if k == 0 ? isPH : isPL
+            float lv = k == 0 ? high[n] : low[n]
+            array<Piv> mine = k == 0 ? his : los
+            array<Piv> other = k == 0 ? los : his
+            mine.push(Piv.new(lv, time[n], bar_index - n, bar_index, false))
+            if mine.size() > 30
+                mine.shift()
+            if other.size() > 0
+                legs.push(math.abs(lv - other.last().lvl))
+                if legs.size() > 5
+                    legs.shift()
+            if k == 0
+                s.lastPHl := lv
+                s.lastPHt := time[n]
+            else
+                s.lastPLl := lv
+                s.lastPLt := time[n]
+    // Internal layer (iTrend): body close beyond the most recent unbroken internal swing
+    int upB = -1
+    int dnB = -1
+    for k = 0 to 1
+        int d = k == 0 ? 1 : -1
+        array<Piv> arr = d == 1 ? his : los
+        int ri = -1
+        if arr.size() > 0
+            for i = arr.size() - 1 to 0
+                if not arr.get(i).broken
+                    ri := i
+                    break
+        if ri >= 0
+            Piv rf = arr.get(ri)
+            if d * (close - rf.lvl) > 0
+                fx.set(k * 4, d * (s.iTrend == d ? EV_IBOS : EV_ICHOCH))
+                fx.set(k * 4 + 1, rf.lvl)
+                fx.set(k * 4 + 2, rf.t)
+                fx.set(k * 4 + 3, rf.b)
+                s.iTrend := d
+                for p in arr
+                    if not p.broken and d * (close - p.lvl) > 0
+                        p.broken := true
+                if d == 1
+                    upB := rf.b
+                else
+                    dnB := rf.b
+    // External layer (xTrend): protected level, candidate extreme, inducement, lock, BOS, CHoCH
+    int x0 = s.x
+    int act = 0
+    int exD = 0
+    int exFrom = -1
+    if x0 != 0
+        int d = x0
+        float ext = d == 1 ? high : low
+        float ctr = d == 1 ? low : high
+        array<Piv> cArr = d == 1 ? los : his
+        // STEP 1: candidate extreme; inducement = most recent internal pullback inside the impulse
+        if not s.locked and d * (ext - s.candL) > 0
+            s.candL := ext
+            s.candT := time
+            s.candB := bar_index
+        if not s.locked
+            s.idmOn := false
+            if cArr.size() > 0
+                for i = cArr.size() - 1 to 0
+                    Piv p = cArr.get(i)
+                    if p.t <= s.protT
+                        break
+                    if p.t < s.candT
+                        s.idmOn := true
+                        s.idmL := p.lvl
+                        break
+        // STEP 2: major CHoCH = body close through the protected level (priority 1)
+        if d * (close - s.protL) < 0
+            act := 1
+            exD := d
+            exFrom := s.protB
+        else
+            if d * (s.protL - ctr) >= penMin
+                fx.set(17, s.protL)
+                fx.set(18, ctr)
+                fx.set(19, s.protT)
+            // STEP 3: the range locks when price takes the inducement (a wick is enough)
+            if not s.locked and s.idmOn and d * (s.idmL - ctr) > 0
+                s.locked := true
+                s.majL := s.candL
+                s.majT := s.candT
+                s.majB := s.candB
+                fx.set(13, d)
+                fx.set(14, math.min(s.protL, s.majL))
+                fx.set(15, math.max(s.protL, s.majL))
+                fx.set(16, s.protT)
+            // STEP 4: external BOS needs a body close beyond the locked major high/low
+            else if s.locked
+                if d * (close - s.majL) > 0
+                    act := 2
+                    exD := -d
+                    exFrom := s.majB
+                else if d * (ext - s.majL) >= penMin
+                    fx.set(20, s.majL)
+                    fx.set(21, ext)
+                    fx.set(22, s.majT)
+    else if upB >= 0
+        act := 3
+        exD := -1
+        exFrom := upB
+    else if dnB >= 0
+        act := 4
+        exD := 1
+        exFrom := dnB
+    if act != 0
+        [xv, xt, xb] = f_extreme(exD, exFrom)
+        if act <= 2
+            fx.set(8, act == 1 ? -x0 * EV_XCHOCH : x0 * EV_XBOS)
+            fx.set(9, act == 1 ? s.protL : s.majL)
+            fx.set(10, act == 1 ? s.protT : s.majT)
+            fx.set(11, act == 1 ? s.protB : s.majB)
+        if act == 1
+            chB := xb
+            chD := -x0
+            s.x := -x0
+            s.candL := x0 == 1 ? low : high
+            s.validA := false
+        else if act == 2
+            bool va = x0 * (xv - (s.protL + disc * (s.majL - s.protL))) <= 0
+            fx.set(12, (va ? F_VALIDA : 0) + (x0 * (open - s.majL) > 0 ? F_GAPBREAK : 0))
+            s.candL := x0 == 1 ? high : low
+            s.validA := va
+        else
+            s.x := act == 3 ? 1 : -1
+            s.candL := act == 3 ? high : low
+        s.protL := xv
+        s.protT := xt
+        s.protB := xb
+        s.candT := time
+        s.candB := bar_index
+        s.locked := false
+        s.idmOn := false
+    // outputs (Rulebook 3 range object)
+    float rLo = na
+    float rHi = na
+    if s.x == 1
+        rLo := s.protL
+        rHi := s.locked ? s.majL : s.candL
+    else if s.x == -1
+        rHi := s.protL
+        rLo := s.locked ? s.majL : s.candL
+    int rT = s.x != 0 ? s.protT : na
+    int rFl = (s.locked ? 1 : 0) + (s.validA ? 2 : 0)
+    float legMed = legs.size() > 0 ? legs.median() : na
+    [s.x, rLo, rHi, rFl, rT, s.lastPHl, s.lastPHt, s.lastPLl, s.lastPLt, legMed, chB, chD]
+
+// ---------- Rulebook 8: order block search after a d-direction break of the swing at bar sB ----------
+// bAgo = 0 on the break bar, 1 on the bar after (the confirming gap may complete on b+1).
+// Returns [result (0 none, 1 found, 2 try again next bar), top, bottom, left time, packed k]
+f_findOB(int d, int sB, int bAgo, float atr, float fvgMin, int ext, int gap, float legMed, float majLeg) =>
+    int lim = math.min(math.max(bar_index - bAgo - sB, 0), 40)
+    int L = bAgo
+    for k = bAgo to bAgo + lim
+        bool better = d == 1 ? low[k] < low[L] : high[k] > high[L]
+        if better
+            L := k
+    int obEnd = -1
+    int obStart = -1
+    for k = 0 to 3
+        bool dn = d == 1 ? close[L + k] < open[L + k] : close[L + k] > open[L + k]
+        if obEnd < 0
+            if dn
+                obEnd := L + k
+                obStart := L + k
+                if k > 0
+                    break
+        else if dn
+            obStart := L + k
+        else
+            break
+    int res = 0
+    float zTop = na
+    float zBot = na
+    int zLeft = na
+    int kk = 0
+    if obEnd >= 0
+        // first d-gap >= fvgMin x ATR whose candle 1 is at or after the OB candle, plus the leg's gap/displacement facts
+        int fvJ = -1
+        float best5 = 0.0
+        float bigGap = 0.0
+        bool disp = false
+        float legExt = d == 1 ? high : low
+        for q = 0 to obEnd
+            int j = obEnd - q
+            float g = j <= obEnd - 2 ? f_fvgSz(d, j) : 0.0
+            if fvJ < 0 and g >= fvgMin * atr
+                fvJ := j
+            bigGap := math.max(bigGap, g)
+            if j >= obEnd - 5
+                best5 := math.max(best5, g)
+            legExt := d == 1 ? math.max(legExt, high[j]) : math.min(legExt, low[j])
+            float body = math.abs(close[j] - open[j])
+            float rng = high[j] - low[j]
+            if j < obEnd and body >= 0.7 * atr and rng > 0 and body / rng >= 0.6 and (d == 1 ? close[j] > open[j] : close[j] < open[j])
+                disp := true
+        if fvJ < 0
+            res := bAgo == 0 ? 2 : 0
+        else if obEnd - (fvJ + 2) <= 2
+            int c1 = fvJ + 2
+            bool bCase = c1 < obEnd
+            int zEnd = math.min(c1, obEnd)
+            zTop := high[zEnd]
+            zBot := low[zEnd]
+            for j = zEnd to obStart
+                zTop := math.max(zTop, high[j])
+                zBot := math.min(zBot, low[j])
+            zLeft := time[obStart]
+            int ineff = best5 >= fvgMin * atr ? (best5 >= 0.5 * atr or disp ? 2 : 1) : 0
+            int bos = ext == 1 ? 2 : 1
+            float legSize = d * (legExt - (d == 1 ? zBot : zTop))
+            float pushAtr = legSize / atr
+            int push = pushAtr >= 3 ? 2 : pushAtr >= 2 ? 1 : 0
+            int pushRel = not na(legMed) and legMed > 0 and legSize / legMed >= 1.5 ? 1 : 0
+            int major = ext == 1 or legSize >= majLeg * atr ? 1 : 0
+            bool cSweep = d == 1 ? zBot < low[obStart + 1] : zTop > high[obStart + 1]
+            int strong = bigGap >= 0.5 * atr ? 1 : 0
+            kk := ineff + bos * 4 + push * 16 + pushRel * 64 + ext * 128 + major * 256 + (bCase ? 512 : 0) + (cSweep ? 1024 : 0) + strong * 2048 + gap * 4096
+            res := 1
+    [res, zTop, zBot, zLeft, kk]
+
+// ---------- Zone-TF engine: structure + FVGs + order blocks, delivered through a fixed event bus ----------
+// Every closed zone-TF candle hands at most 4 events (6 floats each) to the chart. Extra events wait in
+// a queue and arrive one zone candle later with their ORIGINAL anchor times (never dropped).
+// The id slot carries the open time of the candle on which the event happened.
+f_zoneEngine(int n, float disc, float spread, float obFvg, float majLeg, int maxPop) =>
+    float atr = ta.atr(14)
+    float atr200 = ta.atr(200)
+    var array<float> q = array.new<float>()
+    var array<int> df = array.from(-1, 0, 0, -1, 0, 0)
+    var array<float> pm = array.new<float>()
+    array<float> fx = array.new<float>(23, 0.0)
+    [x, rLo, rHi, rFl, rT, pHl, pHt, pLl, pLt, legMed, chB, chD] = f_core(fx, n, disc, spread, atr)
+    float thr = 0.25 * atr
+    // order-block candidates [swing bar, external, gap break, bars after break]: deferred up, deferred down, up, down
+    array<int> cand = array.from(df.get(0), df.get(1), df.get(2), 1, df.get(3), df.get(4), df.get(5), 1, -1, 0, 0, 0, -1, 0, 0, 0)
+    df.set(0, -1)
+    df.set(3, -1)
+    // structure events in G9 priority order: external CHoCH/BOS, then internal up, internal down
+    array<float> chk = array.new<float>()
+    for e = 0 to 2
+        int base = e == 0 ? 8 : (e - 1) * 4
+        int c = int(fx.get(base))
+        if c != 0
+            int ac = math.abs(c)
+            int dr = c > 0 ? 1 : -1
+            int sb = int(fx.get(base + 3))
+            int ex = ac <= 2 ? 1 : 0
+            int fl = ex == 1 ? int(fx.get(12)) : 0
+            int off = dr == 1 ? 8 : 12
+            if cand.get(off) < 0 or (ex == 1 and cand.get(off + 1) == 0)
+                cand.set(off, sb)
+                cand.set(off + 1, ex)
+                cand.set(off + 2, f_bit(fl, 3))
+            if ac == EV_XCHOCH or ac == EV_ICHOCH
+                chk.push(dr)
+                chk.push(sb)
+                chk.push(q.size())
+            // b = open time of the candle halfway between the swing and the break (label x)
+            f_ev(q, c, time, fx.get(base + 1), time[math.min(math.max(int(math.floor((bar_index - sb) / 2)), 0), 299)], int(fx.get(base + 2)), fl)
+    // MSS: a CHoCH whose leg left a gap >= 0.25 ATR (checked now and, if needed, on the next bar)
+    if pm.size() == 6
+        if int(pm.get(5)) == bar_index - 1 and f_fvgSz(int(pm.get(0)), 0) >= pm.get(1)
+            f_ev(q, EV_MSS * int(pm.get(0)), time, pm.get(2), pm.get(4), int(pm.get(3)), 0)
+    pm.clear()
+    int nC = int(chk.size() / 3)
+    if nC > 0
+        for c = 0 to nC - 1
+            int bd = int(chk.get(c * 3))
+            [lv, lt, lb] = f_extreme(-bd, int(chk.get(c * 3 + 1)))
+            int ix = int(chk.get(c * 3 + 2))
+            if f_mssNow(bd, lb, thr)
+                q.set(ix + 5, q.get(ix + 5) + F_MSS)
+            else
+                pm.clear()
+                pm.push(bd)
+                pm.push(thr)
+                pm.push(q.get(ix + 2))
+                pm.push(q.get(ix + 4))
+                pm.push(time)
+                pm.push(bar_index)
+    // range locked, then sweeps of the protected and the major level
+    if fx.get(13) != 0
+        f_ev(q, int(fx.get(13)) * EV_RANGE, time, fx.get(14), fx.get(15), int(fx.get(16)), f_bit(rFl, 1) == 1 ? F_VALIDA : 0)
+    for k = 0 to 1
+        if fx.get(17 + 3 * k) != 0
+            f_ev(q, (k == 0 ? -x : x) * EV_SWEEP, time, fx.get(17 + 3 * k), fx.get(18 + 3 * k), int(fx.get(19 + 3 * k)), k + 1)
+    for c = 0 to 3
+        int sb = cand.get(c * 4)
+        if sb >= 0
+            int d = c % 2 == 0 ? 1 : -1
+            [r, zt, zb, zl, kk] = f_findOB(d, sb, c < 2 ? 1 : 0, atr, obFvg, cand.get(c * 4 + 1), cand.get(c * 4 + 2), legMed, majLeg)
+            if r == 1
+                f_ev(q, d * EV_OB, time, zt, zb, zl, kk)
+            else if r == 2
+                int dOff = d == 1 ? 0 : 3
+                df.set(dOff, sb)
+                df.set(dOff + 1, cand.get(c * 4 + 1))
+                df.set(dOff + 2, cand.get(c * 4 + 2))
+    // fair value gaps (Rulebook 10): candle 1 = 2 bars ago, candle 3 = this bar
+    float bullG = low - high[2]
+    float bearG = low[2] - high
+    if not na(bullG) and bullG > 0 and bullG >= obFvg * atr
+        f_ev(q, EV_FVG, time, low, high[2], time[2], 0)
+    else if not na(bearG) and bearG > 0 and bearG >= obFvg * atr
+        f_ev(q, -EV_FVG, time, low[2], high, time[2], 0)
+    // hand at most maxPop events to the chart; keep the rest for the next zone candle
+    array<float> o = array.new<float>(24, 0.0)
+    int nq = math.min(int(q.size() / 6), maxPop)
+    if nq > 0
+        for e = 0 to nq - 1
+            for f = 0 to 5
+                o.set(e * 6 + f, q.shift())
+    while q.size() > 600
+        q.shift()
+    [high, low, close, atr, atr200, x, rLo, rHi, rFl, rT, pHl, pHt, pLl, pLt, o.get(0), o.get(1), o.get(2), o.get(3), o.get(4), o.get(5), o.get(6), o.get(7), o.get(8), o.get(9), o.get(10), o.get(11), o.get(12), o.get(13), o.get(14), o.get(15), o.get(16), o.get(17), o.get(18), o.get(19), o.get(20), o.get(21), o.get(22), o.get(23)]
+
+// ---------- Rulebook 7: KeyLevelScore for daily areas, incremental (runs inside the 1D context) ----------
+f_kzUpd(KZone z, float h, float l, float c, int bi, int t) =>
+    int prev = z.side
+    int now = c > z.top ? 1 : c < z.bot ? -1 : 0
+    bool touch = (prev == 1 and l <= z.top and c > z.top) or (prev == -1 and h >= z.bot and c < z.bot)
+    if touch and bi - z.lastTouch >= 3
+        z.touches += 1
+        z.lastTouch := bi
+        z.lastTouchT := t
+        if z.crossed and prev == z.crossDir
+            z.retested := true
+            z.roleRev := true
+            z.broken := false
+    if now != 0 and prev != 0 and now != prev
+        z.crossed := true
+        z.crossDir := now
+        z.crossB := bi
+        z.retested := false
+    if z.crossed and not z.retested and bi - z.crossB > 20
+        z.broken := true
+    if now != 0
+        z.side := now
+    0
+
+// recount a zone's touches / crossings over the lookback and refresh its cached member facts
+// (only when its edges changed, so the per-bar work stays small)
+f_kReplay(KZone z, array<KPiv> kp, int lookback) =>
+    int mb = bar_index
+    z.hasHi := false
+    z.hasLo := false
+    z.exc := 0.0
+    z.turn := false
+    z.newB := -100000
+    for m in kp
+        if m.zid == z.id
+            mb := math.min(mb, m.b)
+            z.hasHi := z.hasHi or m.typ == 1
+            z.hasLo := z.hasLo or m.typ == -1
+            z.exc := math.max(z.exc, m.exc / m.atr)
+            z.turn := z.turn or m.turning
+            if m.b > z.newB
+                z.newB := m.b
+                z.newT := m.t
+    int st = math.min(math.min(bar_index - mb, lookback), 299)
+    z.touches := 0
+    z.lastTouch := -100000
+    z.crossed := false
+    z.crossDir := 0
+    z.retested := false
+    z.roleRev := false
+    z.broken := false
+    z.side := close[st] > z.top ? 1 : close[st] < z.bot ? -1 : 0
+    if st > 0
+        for k = st - 1 to 0
+            f_kzUpd(z, high[k], low[k], close[k], bar_index - k, time[k])
+    0
+
+// add a new pivot; join a zone within tolerance or pair with a lone pivot. Returns the id of the zone to recount.
+f_kAdd(array<KPiv> kp, array<KZone> kz, int typ, int n, float atr) =>
+    float lv = typ == 1 ? high[n] : low[n]
+    int pb = bar_index - n
+    float exc = 0.0
+    for k = 0 to n - 1
+        exc := math.max(exc, typ == 1 ? lv - low[k] : high[k] - lv)
+    KPiv p = KPiv.new(lv, pb, time[n], typ, atr, exc, false, -1)
+    kp.push(p)
+    float tol = 0.25 * atr + 1e-9
+    float pad = 0.10 * atr
+    float maxW = 0.60 * atr
+    int res = -1
+    for z in kz
+        if res < 0
+            bool near = false
+            float mn = lv
+            float mx = lv
+            for m in kp
+                if m.zid == z.id
+                    near := near or math.abs(m.lvl - lv) <= tol
+                    mn := math.min(mn, m.lvl)
+                    mx := math.max(mx, m.lvl)
+            if near and (mx - mn) + 2 * pad <= maxW
+                p.zid := z.id
+                z.top := mx + pad
+                z.bot := mn - pad
+                res := z.id
+    if res < 0 and kp.size() > 1
+        for i = kp.size() - 2 to 0
+            KPiv q = kp.get(i)
+            if q.zid < 0 and math.abs(q.lvl - lv) <= tol and math.abs(q.lvl - lv) + 2 * pad <= maxW
+                int nid = pb * 2 + (typ == 1 ? 1 : 0)
+                q.zid := nid
+                p.zid := nid
+                kz.push(KZone.new(nid, math.max(q.lvl, lv) + pad, math.min(q.lvl, lv) - pad))
+                res := nid
+                break
+    res
+
+f_kScore(KZone z, float tau) =>
+    int lastB = math.max(z.lastTouch, z.newB)
+    int sc = ((z.hasHi and z.hasLo) or z.roleRev ? 2 : 0) + (z.touches >= 5 ? 2 : z.touches >= 3 ? 1 : 0) + (z.exc >= 3.5 ? 2 : z.exc >= 2.0 ? 1 : 0) + (z.turn ? 1 : 0) + (math.exp(-(bar_index - lastB) / tau) >= 0.5 ? 1 : 0)
+    [sc, z.lastTouch >= z.newB ? z.lastTouchT : z.newT]
+
+// S/R engine (daily). Returns structure outputs plus the 2 nearest qualifying zones on each side of
+// the daily close: [top, bottom, anchor time, k] x 4, with k = score + 10 x touches + 100 x roleReversal.
+f_srEngine(int n, int lookback, float tau, int sn, float disc, float spread) =>
+    float atr = ta.atr(14)
+    var array<KPiv> kp = array.new<KPiv>()
+    var array<KZone> kz = array.new<KZone>()
+    var array<int> lnB = array.new<int>()
+    var array<int> lnD = array.new<int>()
+    array<float> fx = array.new<float>(23, 0.0)
+    [x, rLo, rHi, rFl, rT, a1, a2, a3, a4, a5, chB, chD] = f_core(fx, sn, disc, spread, atr)
+    if chB >= 0
+        lnB.push(chB)
+        lnD.push(chD)
+        if lnB.size() > 10
+            lnB.shift()
+            lnD.shift()
+    // move-away (excursion) of the newest pivots: only the 10 bars after a pivot count
+    if kp.size() > 0
+        for i = kp.size() - 1 to 0
+            KPiv p = kp.get(i)
+            int age = bar_index - p.b
+            if age > 10
+                break
+            if age > 0
+                p.exc := math.max(p.exc, p.typ == 1 ? p.lvl - low : high - p.lvl)
+                if p.zid >= 0
+                    for z in kz
+                        if z.id == p.zid
+                            z.exc := math.max(z.exc, p.exc / p.atr)
+    bool kPH = f_pivHi(n)
+    bool kPL = f_pivLo(n)
+    array<int> dirty = array.new<int>()
+    for k = 0 to 1
+        if (k == 0 ? kPH : kPL) and not na(atr)
+            int zid = f_kAdd(kp, kz, k == 0 ? 1 : -1, n, atr)
+            if zid >= 0
+                dirty.push(zid)
+    // criterion 4: the protected extreme that launched a daily CHoCH is a turning point
+    // (checked only when a launch or a pivot is new)
+    if lnB.size() > 0 and (chB >= 0 or kPH or kPL)
+        for p in kp
+            if not p.turning
+                for j = 0 to lnB.size() - 1
+                    if p.typ == -lnD.get(j) and math.abs(p.b - lnB.get(j)) <= n
+                        p.turning := true
+                        if p.zid >= 0
+                            for z in kz
+                                if z.id == p.zid
+                                    z.turn := true
+    // forget pivots older than the lookback; shrink or remove their zones
+    int cut = bar_index - lookback
+    while kp.size() > 0 and kp.first().b < cut
+        KPiv old = kp.shift()
+        if old.zid >= 0 and kz.size() > 0
+            for zi = kz.size() - 1 to 0
+                KZone z = kz.get(zi)
+                if z.id == old.zid
+                    int cnt = 0
+                    float mn = na
+                    float mx = na
+                    for m in kp
+                        if m.zid == z.id
+                            cnt += 1
+                            mn := na(mn) ? m.lvl : math.min(mn, m.lvl)
+                            mx := na(mx) ? m.lvl : math.max(mx, m.lvl)
+                    if cnt < 2
+                        for m in kp
+                            if m.zid == z.id
+                                m.zid := -1
+                        kz.remove(zi)
+                    else
+                        z.top := mx + 0.10 * atr
+                        z.bot := mn - 0.10 * atr
+                        dirty.push(z.id)
+    while kz.size() > 30
+        KZone z0 = kz.shift()
+        for m in kp
+            if m.zid == z0.id
+                m.zid := -1
+    // one update path per zone: full recount when its edges changed, otherwise this bar only
+    for z in kz
+        if dirty.includes(z.id)
+            f_kReplay(z, kp, lookback)
+        else
+            f_kzUpd(z, high, low, close, bar_index, time)
+    // pick the 2 nearest qualifying zones below and above the close
+    array<float> slot = array.new<float>(16, na)
+    float sd1 = 1e12
+    float sd2 = 1e12
+    float rd1 = 1e12
+    float rd2 = 1e12
+    for z in kz
+        if not z.broken
+            [sc, anc] = f_kScore(z, tau)
+            if sc >= 3
+                float kv = sc + 10 * math.min(z.touches, 9) + (z.roleRev ? 100 : 0)
+                bool sup = (z.top + z.bot) / 2 <= close
+                float dd = sup ? math.max(close - z.top, 0.0) : math.max(z.bot - close, 0.0)
+                int base = sup ? 0 : 8
+                float d1 = sup ? sd1 : rd1
+                float d2 = sup ? sd2 : rd2
+                int at = dd < d1 ? 0 : dd < d2 ? 4 : -1
+                if at == 0
+                    for f = 0 to 3
+                        slot.set(base + 4 + f, slot.get(base + f))
+                if at >= 0
+                    slot.set(base + at, z.top)
+                    slot.set(base + at + 1, z.bot)
+                    slot.set(base + at + 2, anc)
+                    slot.set(base + at + 3, kv)
+                    if sup
+                        sd2 := at == 0 ? sd1 : dd
+                        sd1 := at == 0 ? dd : sd1
+                    else
+                        rd2 := at == 0 ? rd1 : dd
+                        rd1 := at == 0 ? dd : rd1
+    [x, rLo, rHi, rFl, atr, slot.get(0), slot.get(1), slot.get(2), slot.get(3), slot.get(4), slot.get(5), slot.get(6), slot.get(7), slot.get(8), slot.get(9), slot.get(10), slot.get(11), slot.get(12), slot.get(13), slot.get(14), slot.get(15)]

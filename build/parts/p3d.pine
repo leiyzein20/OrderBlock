@@ -1,0 +1,483 @@
+//@@TRADE
+
+// ---------- 8 · entries on 1m / 5m (Rulebook 9): tap -> trigger -> gates -> order -> outcome ----------
+type Setup
+    int   state = 0
+    int   dir = 0
+    int   zid = 0
+    int   tapTime
+    int   tapBar
+    float tapExt
+    int   tapExtBar
+    int   winEnd
+    bool  gotIfvg = false
+    bool  gotMss = false
+    int   mssBar = -1
+    string note = ""
+
+var Setup su = Setup.new()
+var array<PositionBox> pbLive   = array.new<PositionBox>()
+var array<PositionBox> pbClosed = array.new<PositionBox>()
+var array<label> skipTags = array.new<label>()
+var array<label> sigMarks = array.new<label>()
+var int   pbN       = 0
+var int   stSetups  = 0
+var int   stSkipped = 0
+var int   stFilled  = 0
+var int   stWins    = 0
+var int   stLosses  = 0
+var int   stAmbig   = 0
+var int   stMissed  = 0
+var int   stCancel  = 0
+var float stSumR    = 0.0
+var float stSumNet  = 0.0
+var float stFillR   = 0.0
+var int   dayTr     = 0
+var int   consec    = 0
+var float dayPnl    = 0.0
+var string lastTrade = "none yet"
+var string lastSkip  = ""
+var string coachNote = ""
+if isConf and newDay
+    dayTr := 0
+    consec := 0
+    dayPnl := 0.0
+bool limitsHit = dayTr >= iMaxTr or consec >= iMaxLoss or dayPnl <= -iDayLoss / 100.0 * iEquity
+float riskUSD  = iEquity * iRiskPct / 100.0
+color cTpFill  = color.new(cTpHue, iLiveT)
+color cSlFill  = color.new(cSlHue, iLiveT)
+
+// nearest opposing liquidity (T1/T2 armed levels, untouched swing levels, $50 numbers) beyond the entry
+f_nearestOpp(array<Level> lv, int d, float e, float step) =>
+    float best = d == 1 ? math.ceil((e + 1e-6) / step) * step : math.floor((e - 1e-6) / step) * step
+    for L in lv
+        if L.state == LV_ARMED and L.tier <= 2 and L.side == d and d * (L.price - e) > 0 and not (L.typ == T_PIV and L.sweptCount > 0)
+            best := d == 1 ? math.min(best, L.price) : math.max(best, L.price)
+    best
+
+// Rulebook 1 room filter and key-level veto against daily / weekly areas
+f_room(array<SRZone> zs, int d, float e, float stop, float roomR) =>
+    bool veto = false
+    float nd = na
+    for z in zs
+        if z.isDW and z.score >= 3
+            if e >= z.bot and e <= z.top
+                if z.role == -d
+                    veto := true
+            else if d == 1 and z.bot > e
+                nd := na(nd) ? z.bot - e : math.min(nd, z.bot - e)
+            else if d == -1 and z.top < e
+                nd := na(nd) ? e - z.top : math.min(nd, e - z.top)
+    [not veto and (na(nd) or nd >= roomR * stop), veto, na(nd) ? na : nd / stop]
+
+// Position box drawing (imitates TradingView's Long/Short Position tool; Pine cannot place the real tool)
+f_pbDraw(PositionBox p, int nowT, int projMs, color tpC, color slC, color fg, string szT, float oz, string gOk, string gNo, string gCan, string gSq, string gMin) =>
+    bool live = p.state == PB_PENDING or p.state == PB_OPEN
+    int x2 = live ? nowT + projMs : p.exitTime
+    float tpEdge = p.state != PB_CANCEL and not na(p.tpLiq) and p.tpLiq != p.tp1 and p.lotsTP1 > 0 ? p.tpLiq : p.tp1
+    float rUsd = p.lots * oz * p.stopDist
+    int tTP = p.state == PB_PENDING ? 92 : p.state == PB_OPEN ? 82 : p.state == PB_TP ? 80 : 92
+    int tSL = p.state == PB_PENDING ? 92 : p.state == PB_OPEN ? 82 : p.state == PB_SL ? 80 : 92
+    bool grey = p.state == PB_CANCEL or p.state == PB_DAYEND or p.state == PB_AMBIG
+    color gC = grey ? color.new(#999999, 90) : color.new(tpC, tTP)
+    color rC = grey ? color.new(#999999, 90) : color.new(slC, tSL)
+    string bst = p.state == PB_PENDING ? line.style_dashed : grey ? line.style_dotted : (p.ambiguous ? line.style_dotted : line.style_solid)
+    color bC = grey ? color.new(#999999, 40) : na
+    if na(p.bxTP)
+        p.bxTP := box.new(p.placeTime, math.max(p.entry, tpEdge), x2, math.min(p.entry, tpEdge), xloc = xloc.bar_time, border_width = 1)
+        p.bxSL := box.new(p.placeTime, math.max(p.entry, p.sl), x2, math.min(p.entry, p.sl), xloc = xloc.bar_time, border_width = 1)
+        p.lnEntry := line.new(p.placeTime, p.entry, x2, p.entry, xloc = xloc.bar_time, color = color.new(fg, 20), width = 1)
+        p.lbTP := label.new(x2, tpEdge, "", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(#000000, 100), size = szT)
+        p.lbEntry := label.new(x2, p.entry, "", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(#000000, 100), size = szT)
+        p.lbSL := label.new(x2, p.sl, "", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(#000000, 100), size = szT)
+        if not na(p.tpLiq) and p.tpLiq != tpEdge
+            p.lnLiq := line.new(p.placeTime, p.tpLiq, x2, p.tpLiq, xloc = xloc.bar_time, color = color.new(tpC, 30), style = line.style_dashed, width = 1)
+    box.set_right(p.bxTP, x2)
+    box.set_right(p.bxSL, x2)
+    box.set_bgcolor(p.bxTP, gC)
+    box.set_bgcolor(p.bxSL, rC)
+    box.set_border_color(p.bxTP, na(bC) ? color.new(tpC, 40) : bC)
+    box.set_border_color(p.bxSL, na(bC) ? color.new(slC, 40) : bC)
+    box.set_border_style(p.bxTP, bst)
+    box.set_border_style(p.bxSL, bst)
+    line.set_x2(p.lnEntry, x2)
+    if not na(p.lnLiq)
+        line.set_x2(p.lnLiq, x2)
+    float rTP = p.stopDist > 0 ? math.abs(tpEdge - p.entry) / p.stopDist : 0.0
+    string side = p.dir == 1 ? "BUY" : "SELL"
+    string lotT = str.tostring(p.lots, "0.00")
+    label.set_xy(p.lbTP, x2, tpEdge)
+    label.set_xy(p.lbEntry, x2, p.entry)
+    label.set_xy(p.lbSL, x2, p.sl)
+    label.set_text(p.lbTP, "TP " + f_px(tpEdge) + " · +" + str.tostring(rTP, "0.0") + "R · +" + f_usd(rTP * rUsd))
+    label.set_text(p.lbSL, "SL " + f_px(p.sl) + " · " + gMin + "1R · " + gMin + f_usd(rUsd))
+    string eTxt = p.state == PB_PENDING ? side + " LIMIT " + f_px(p.entry) + " · " + lotT + " lot · pending" : side + " " + lotT + " @ " + f_px(p.entry) + " · risk " + f_usd(rUsd)
+    label.set_text(p.lbEntry, eTxt)
+    label.set_textcolor(p.lbTP, color.new(tpC, grey ? 50 : 0))
+    label.set_textcolor(p.lbSL, color.new(slC, grey ? 50 : 0))
+    label.set_textcolor(p.lbEntry, grey ? color.new(fg, 50) : fg)
+    label.set_tooltip(p.lbEntry, p.tip)
+    label.set_tooltip(p.lbTP, p.tip)
+    label.set_tooltip(p.lbSL, p.tip)
+    if not live and na(p.lbBadge)
+        string bt = p.state == PB_TP ? gOk + " TP +" + str.tostring(p.resultR, "0.0") + "R " + f_usd(p.resultR * rUsd) : p.state == PB_SL ? gNo + " SL " + str.tostring(p.resultR, "0.0") + "R " + f_usd(p.resultR * rUsd) + (p.ambiguous ? " (same-bar)" : "") : p.state == PB_CANCEL ? gCan + " CANCELLED " + p.reason : p.state == PB_AMBIG ? gCan + " fill + target on one bar (0R)" : gSq + " Closed " + p.reason + " " + str.tostring(p.resultR, "0.0") + "R " + f_usd(p.resultR * rUsd)
+        float bY = p.state == PB_TP ? tpEdge : p.state == PB_SL ? p.sl : p.entry
+        p.lbBadge := label.new(p.exitTime, bY, bt, xloc = xloc.bar_time, style = p.dir == 1 ? (p.state == PB_SL ? label.style_label_up : label.style_label_down) : (p.state == PB_SL ? label.style_label_down : label.style_label_up), color = color.new(#000000, 100), textcolor = p.state == PB_TP ? tpC : p.state == PB_SL ? slC : color.new(fg, 30), size = szT, tooltip = p.tip)
+    0
+
+f_pbDelete(PositionBox p) =>
+    box.delete(p.bxTP)
+    box.delete(p.bxSL)
+    line.delete(p.lnEntry)
+    line.delete(p.lnLiq)
+    label.delete(p.lbTP)
+    label.delete(p.lbEntry)
+    label.delete(p.lbSL)
+    label.delete(p.lbBadge)
+    0
+
+int planN = iExit == ExitPlan.fixed2r ? 0 : iExit == ExitPlan.liquidity ? 1 : 2
+
+// close a position box: statistics are kept in separate counters, so deleting drawings never changes them
+f_costR(PositionBox p, float spread, float comm, float oz) =>
+    p.stopDist > 0 ? (spread * oz + comm) / (oz * p.stopDist) : 0.0
+
+array<PositionBox> pbDirty = array.new<PositionBox>()
+if isConf and trades
+    // ----- a) manage live orders and positions (fills from the bar AFTER placement; pessimistic same-bar rules)
+    if pbLive.size() > 0
+        for i = pbLive.size() - 1 to 0
+            PositionBox p = pbLive.get(i)
+            int d = p.dir
+            bool closedNow = false
+            string msg = ""
+            if p.state == PB_PENDING and time > p.placeTime
+                p.barsPending += 1
+                float fillPx = d == 1 ? (open <= p.entry - iSpread ? open : low <= p.entry - iSpread ? p.entry : na) : (open >= p.entry ? open : high >= p.entry ? p.entry : na)
+                float tgt = p.lotsTP1 > 0 ? p.tp1 : p.tp1
+                bool tpT = d == 1 ? high >= tgt : low + iSpread <= tgt
+                bool slT = d == 1 ? low <= p.sl : high + iSpread >= p.sl
+                Zone pz = f_findZone(obs, p.zid)
+                if not na(fillPx)
+                    p.fillTime := time
+                    p.entry := fillPx
+                    stFilled += 1
+                    dayTr += 1
+                    if slT
+                        p.state := PB_SL
+                        p.resultR := -1.0
+                        p.exitPrice := p.sl
+                        p.reason := "fill and stop on one bar"
+                        closedNow := true
+                    else if tpT
+                        p.state := PB_AMBIG
+                        p.resultR := 0.0
+                        p.reason := "MISSED_AMBIGUOUS"
+                        closedNow := true
+                    else
+                        p.state := PB_OPEN
+                        if iAlFill
+                            msg := "XAU v2 #" + str.tostring(p.id) + " | FILLED " + f_pxa(p.entry) + " " + f_ph(time) + " PHT | SL " + f_pxa(p.sl) + " | TP " + f_pxa(p.tp1)
+                else
+                    string cc = tpT ? "C1 TARGET_FIRST" : d * (close - p.sl) < 0 ? "C2 STRUCTURE" : (not na(pz) and pz.state == Z_INVALID) ? "C3 POI_INVALID" : (not na(p.kzEnd) and time >= p.kzEnd) ? "C4 KZ_END" : newsBefore ? "C6 NEWS" : (lateDay or newDay or inRoll) ? "C7 DAY_END" : limitsHit ? "C9 DAILY_LIMITS" : (iRunR > 0 and d * (close - p.placePx) >= iRunR * p.stopDist) ? "C10 RUN_R" : p.barsPending >= iMaxPend ? "C5 MAX_BARS" : ""
+                    if cc != ""
+                        p.state := PB_CANCEL
+                        p.reason := cc
+                        p.missedWinner := tpT
+                        stCancel += 1
+                        if tpT
+                            stMissed += 1
+                        closedNow := true
+                        if iAlCancel
+                            msg := "XAU v2 #" + str.tostring(p.id) + " | CANCEL limit | " + cc + (tpT ? " (missed winner)" : "") + " | delete your pending order"
+            else if p.state == PB_OPEN and time > p.fillTime
+                bool slT = d == 1 ? low <= p.sl : high + iSpread >= p.sl
+                float fTgt = p.lotsTP1 > 0 and p.tp1Done ? p.tpLiq : p.tp1
+                bool tpT = d == 1 ? high >= fTgt : low + iSpread <= fTgt
+                float frac = p.lotsTP1 > 0 ? p.lotsTP1 / p.lots : 0.0
+                float done = p.tp1Done ? frac * d * (p.tp1 - p.entry) / p.stopDist : 0.0
+                if slT
+                    float slR = d * (p.sl - p.entry) / p.stopDist
+                    p.resultR := done + (1 - (p.tp1Done ? frac : 0.0)) * slR
+                    p.ambiguous := tpT
+                    p.state := p.resultR > 0.001 ? PB_TP : p.resultR > -0.001 ? PB_DAYEND : PB_SL
+                    p.reason := p.resultR > -0.001 and p.resultR < 0.001 ? "BREAKEVEN" : p.reason
+                    p.exitPrice := p.sl
+                    closedNow := true
+                else if tpT and p.lotsTP1 > 0 and not p.tp1Done
+                    p.tp1Done := true
+                    bool tp2T = d == 1 ? high >= p.tpLiq : low + iSpread <= p.tpLiq
+                    if tp2T
+                        p.resultR := frac * d * (p.tp1 - p.entry) / p.stopDist + (1 - frac) * d * (p.tpLiq - p.entry) / p.stopDist
+                        p.state := PB_TP
+                        p.exitPrice := p.tpLiq
+                        closedNow := true
+                else if tpT
+                    p.resultR := done + (1 - (p.tp1Done ? frac : 0.0)) * d * (fTgt - p.entry) / p.stopDist
+                    p.state := PB_TP
+                    p.exitPrice := fTgt
+                    closedNow := true
+                else if lateDay or newDay or inRoll
+                    p.resultR := done + (1 - (p.tp1Done ? frac : 0.0)) * d * (close - p.entry) / p.stopDist
+                    p.state := PB_DAYEND
+                    p.reason := "DAY_END"
+                    p.exitPrice := close
+                    closedNow := true
+                else if iBeAtR > 0 and not p.beMoved and d * ((d == 1 ? high : low) - p.entry) >= iBeAtR * p.stopDist
+                    p.sl := p.entry
+                    p.beMoved := true
+            if closedNow
+                p.exitTime := time
+                float rUsd = p.lots * iOzLot * p.stopDist
+                if p.state != PB_CANCEL
+                    float net = p.resultR - (p.state == PB_AMBIG ? 0.0 : f_costR(p, iSpread, iComm, iOzLot))
+                    stSumR += p.resultR
+                    stFillR += p.resultR
+                    stSumNet += net
+                    dayPnl += p.resultR * rUsd
+                    if p.state == PB_TP
+                        stWins += 1
+                        consec := 0
+                    else if p.state == PB_SL
+                        stLosses += 1
+                        consec += 1
+                    else if p.state == PB_AMBIG
+                        stAmbig += 1
+                    string res = p.state == PB_TP ? "TP HIT " + f_pxa(p.exitPrice) + " | +" + str.tostring(p.resultR, "0.0") + "R +" + f_usd(p.resultR * rUsd) : p.state == PB_SL ? "SL HIT " + f_pxa(p.exitPrice) + " | " + str.tostring(p.resultR, "0.0") + "R -" + f_usd(math.abs(p.resultR * rUsd)) + (p.ambiguous or p.reason == "fill and stop on one bar" ? " (same-bar)" : "") : p.state == PB_AMBIG ? "FILL+TP same bar | 0R (counted as missed)" : "CLOSED " + p.reason + " | " + str.tostring(p.resultR, "0.0") + "R"
+                    if (p.state == PB_TP and iAlTp) or (p.state == PB_SL and iAlSl) or ((p.state == PB_DAYEND or p.state == PB_AMBIG) and iAlCancel)
+                        msg := f_alert(msg, "XAU v2 #" + str.tostring(p.id) + " | " + res)
+                    lastTrade := "#" + str.tostring(p.id) + " " + (d == 1 ? "BUY " : "SELL ") + str.tostring(p.lots, "0.00") + " · " + res
+                else
+                    lastTrade := "#" + str.tostring(p.id) + " " + (d == 1 ? "BUY" : "SELL") + " limit cancelled · " + p.reason
+                f_dbg(dbgList, dbgOn, "ORD;v2;" + str.tostring(p.id) + ";" + str.tostring(p.state) + ";" + str.format_time(time, "yyyy-MM-dd'T'HH:mm", TZ_NY) + ";" + f_pxa(p.entry) + ";" + f_pxa(p.sl) + ";" + f_pxa(p.tp1) + ";" + str.tostring(p.lots, "0.00") + ";" + p.reason)
+                pbDirty.push(p)
+                pbLive.remove(i)
+                pbClosed.push(p)
+            if msg != ""
+                alertMsg := f_alert(alertMsg, msg)
+
+    // ----- b) start a setup on the first tap of an eligible zone (E-1: the stronger zone wins)
+    if su.state == 0 and pbLive.size() == 0 and iEntry != EntryMode.limitEdge and tappedIds.size() > 0
+        Zone bestZ = na
+        for id in tappedIds
+            Zone z = f_findZone(obs, id)
+            if not na(z) and z.kind == 1 and z.used == 0
+                if na(bestZ) or z.strength > bestZ.strength
+                    bestZ := z
+        if not na(bestZ)
+            su.state := 1
+            su.dir := bestZ.dir
+            su.zid := bestZ.id
+            su.tapTime := time
+            su.tapBar := bar_index
+            su.tapExt := bestZ.dir == 1 ? low : high
+            su.tapExtBar := bar_index
+            su.winEnd := time + iSigWin * zoneMs
+            su.gotIfvg := false
+            su.gotMss := false
+            su.mssBar := -1
+            bestZ.used := 1
+            if iAlTap and bestZ.dir == biasState
+                alertMsg := f_alert(alertMsg, "XAU v2 | POI_TAPPED | " + zoneName + " | " + (bestZ.dir == 1 ? "BUY" : "SELL") + " | OB " + f_pxa(bestZ.bot) + "-" + f_pxa(bestZ.top) + " | score " + str.tostring(bestZ.zscore) + "/6 | strength " + str.tostring(bestZ.strength) + "/8 | " + f_ph(time) + " PHT")
+
+    // ----- c) watch for the trigger inside the signal window
+    bool  trig    = false
+    float tEntry  = na
+    bool  tLimit  = false
+    float tFar    = na
+    Zone  tz      = na
+    if su.state == 1
+        tz := f_findZone(obs, su.zid)
+        int d = su.dir
+        if na(tz) or tz.state == Z_INVALID
+            su.state := 0
+            coachNote := "Zone broken before a confirmation"
+        else if time > su.winEnd
+            su.state := 0
+            coachNote := "No " + chartName + " confirmation within " + str.tostring(iSigWin) + " zone candles"
+        else
+            if d == 1 ? low < su.tapExt : high > su.tapExt
+                su.tapExt := d == 1 ? low : high
+                su.tapExtBar := bar_index
+            bool ifvgNow = d == 1 ? eIfvgUp : eIfvgDn
+            bool ifvgOk = ifvgNow and not na(eIfvgB3) and eIfvgB3 >= su.tapBar - iIfvgLb
+            bool mssNow = d == 1 ? eMssUp : eMssDn
+            if ifvgOk
+                su.gotIfvg := true
+            if mssNow
+                su.gotMss := true
+            if iEntry == EntryMode.confirmClose
+                if ifvgOk or mssNow
+                    trig := true
+                    tEntry := close
+                    tFar := ifvgOk ? eIfvgFar : na
+            else if iEntry == EntryMode.limitIfvg
+                if ifvgOk
+                    trig := true
+                    tLimit := true
+                    tEntry := eIfvgCE
+                    tFar := eIfvgFar
+            else if iEntry == EntryMode.limitFvg
+                // LH = last minor swing formed after the tap (or the last one before it above the tap low)
+                array<Piv> sw = d == 1 ? eHi : eLo
+                float lh = na
+                if sw.size() > 0
+                    for i = sw.size() - 1 to 0
+                        Piv pv = sw.get(i)
+                        if pv.t >= su.tapTime or (d * (pv.lvl - su.tapExt) > 0 and na(lh))
+                            lh := pv.lvl
+                            break
+                if su.mssBar < 0 and not na(lh) and d * (close - lh) > 0
+                    su.mssBar := bar_index
+                    su.gotMss := true
+                if su.mssBar >= 0
+                    // gaps of the MSS leg: all 3 candles between the tap low and the bar after the MSS
+                    float bestCE = na
+                    float bestFar = na
+                    float bestSz = -1.0
+                    int bestB = na
+                    int nF = int(eFv.size() / 6)
+                    if nF > 0
+                        for e = 0 to nF - 1
+                            int fb3 = int(eFv.get(e * 6 + 4))
+                            if int(eFv.get(e * 6)) == d and fb3 - 2 >= su.tapExtBar and fb3 <= su.mssBar + 1
+                                float ft = eFv.get(e * 6 + 1)
+                                float fbt = eFv.get(e * 6 + 2)
+                                float ce = (ft + fbt) / 2
+                                bool traded = false
+                                int lb = bar_index - fb3
+                                if lb > 0
+                                    for k = 0 to math.min(lb - 1, 150)
+                                        if d == 1 ? low[k] <= ce : high[k] >= ce
+                                            traded := true
+                                            break
+                                if not traded
+                                    float sz = ft - fbt
+                                    bool take = iFvgPick == PickSel.pkLatest ? (na(bestB) or fb3 > bestB) : iFvgPick == PickSel.pkLargest ? sz > bestSz : (na(bestB) or fb3 < bestB)
+                                    if take
+                                        bestCE := ce
+                                        bestFar := d == 1 ? fbt : ft
+                                        bestSz := sz
+                                        bestB := fb3
+                    if not na(bestCE)
+                        trig := true
+                        tLimit := true
+                        tEntry := bestCE
+                        tFar := bestFar
+                    else if bar_index > su.mssBar + 1
+                        su.mssBar := -1
+    // LIMIT_POI_EDGE: a blind limit at the nearest eligible zone's edge, placed inside a killzone
+    if iEntry == EntryMode.limitEdge and su.state == 0 and pbLive.size() == 0 and inKZ and biasState != 0
+        float bd = na
+        for z in obs
+            if z.kind == 1 and z.state == Z_ACTIVE and z.used == 0 and z.dir == biasState and z.minorStacked == 0
+                float dd = z.dir == 1 ? close - z.top : z.bot - close
+                if dd > 0 and (na(bd) or dd < bd)
+                    bd := dd
+                    tz := z
+        if not na(tz)
+            trig := true
+            tLimit := true
+            tEntry := tz.dir == 1 ? tz.top : tz.bot
+            su.dir := tz.dir
+            su.zid := tz.id
+            su.tapExt := tz.dir == 1 ? tz.bot : tz.top
+            su.gotIfvg := false
+            su.gotMss := false
+            tz.used := 1
+
+    // ----- d) TRIGGERED: compute the plan and check the 8 hard gates (Module 14.2)
+    if trig and not na(tz) and not na(tEntry)
+        int d = su.dir
+        su.state := 0
+        float anchor = su.tapExt
+        if iSlMode == SlSel.slSweep and not na(tz.originExtreme)
+            anchor := tz.originExtreme
+        if iSlMode == SlSel.slDistal or iEntry == EntryMode.limitEdge
+            anchor := d == 1 ? tz.bot : tz.top
+        if iSlMode == SlSel.slFvg and not na(tFar)
+            anchor := tFar
+        float sl = d == 1 ? anchor - iSlBuf : anchor + iSlBuf + iSpread
+        bool geomOk = d * (tEntry - sl) > 0
+        float stop = math.abs(tEntry - sl)
+        if geomOk and stop < iMinStop
+            sl := tEntry - d * iMinStop
+            stop := iMinStop
+        float near = f_nearestOpp(lvls, d, tEntry, iRound)
+        float tpNear = near - d * iTpBuf
+        float rrNear = stop > 0 ? d * (tpNear - tEntry) / stop : 0.0
+        [roomOk, vetoIn, roomR] = f_room(srz, d, tEntry, stop, iRoomR)
+        float lots = stop > 0 ? math.floor(riskUSD / (stop * iOzLot) / 0.01 + 1e-9) * 0.01 : 0.0
+        int pts = tz.zscore + tz.idmSwept + (su.gotIfvg and su.gotMss ? 1 : 0)
+        string grade = pts >= 6 ? "A" : pts >= 4 ? "B" : "C"
+        bool gradeOk = iMinGrade == GradeSel.grA ? pts >= 6 : pts >= 4
+        bool gBias  = biasState == d
+        bool gPoi   = tz.state != Z_INVALID and gradeOk and tz.minorStacked == 0
+        bool gSweep = not iSweepOnly or (tz.origin == 1 and (iTierReq == TierSel.tierAny or tz.originExt == 1) and not na(tz.idmFromT) and tz.bornTime - tz.idmFromT <= iNBos * zoneMs)
+        bool gTime  = inKZ and not lateDay and not inRoll and not wkBlock
+        bool gNews  = not newsBlock
+        bool gTgt   = rrNear >= iMinRR - 1e-9 and roomOk
+        bool gSize  = lots >= 0.01 - 1e-9
+        bool gLim   = not limitsHit
+        string why = not gBias ? "BIAS" : not gPoi ? (tz.minorStacked == 1 ? "POI (minor zone in a stack)" : "GRADE " + grade + " " + str.tostring(pts) + "/8") : not gSweep ? "SWEEP" : not gTime ? "KZ" : not gNews ? "NEWS" : not geomOk ? "GEOMETRY" : rrNear < iMinRR - 1e-9 ? "RR" : not roomOk ? "ROOM" : not gSize ? "SIZE" : not gLim ? "LIMITS" : ""
+        // trade plan by exit plan
+        bool partOk = planN == 2 and lots >= 0.02 - 1e-9
+        float tp1 = planN == 1 ? tpNear : tEntry + d * (planN == 2 ? 2.0 : iFixRR) * stop
+        float tpLiq = planN == 1 ? na : tpNear
+        float lotsTP1 = partOk ? math.floor(lots * 0.5 / 0.01 + 1e-9) * 0.01 : 0.0
+        float rUsd = lots * iOzLot * stop
+        string sideTxt = d == 1 ? "BUY" : "SELL"
+        string ck = (gBias ? gOK : gNO) + " Bias " + bAName + (bA == 1 ? gUP : bA == -1 ? gDN : "-") + " " + bBName + (bB == 1 ? gUP : bB == -1 ? gDN : "-") + "  " + (gPoi ? gOK : gNO) + " Zone first tap, grade " + grade + "\n" + (gSweep ? gOK : gNO) + " Sweep" + (iSweepOnly ? "" : " (not required)") + "  " + (gTime ? gOK : gNO) + " Killzone  " + (gNews ? gOK : gNO) + " No news " + gMIN + "/+" + str.tostring(iNewsBuf) + " min\n" + (rrNear >= iMinRR - 1e-9 ? gOK : gNO) + " Liquidity " + str.tostring(rrNear, "0.0") + "R >= " + str.tostring(iMinRR, "0.0") + "R  " + (roomOk ? gOK : gNO) + " No D/W wall" + (vetoIn ? " (inside an opposing area)" : "") + "\n" + (gSize ? gOK : gNO) + " Size >= 0.01  " + (gLim ? gOK : gNO) + " Daily limits OK"
+        string tip = sideTxt + " (" + zoneName + " zone " + gAU + " " + chartName + " entry)   Grade " + grade + " " + str.tostring(pts) + "/8 · strength " + str.tostring(tz.strength) + "/8\nEntry " + f_px(tEntry) + (tLimit ? " (limit)" : " (market, candle close)") + " · SL " + f_px(sl) + " · TP " + f_px(tp1) + (na(tpLiq) ? "" : " · Liq " + f_px(near) + " (" + str.tostring(rrNear, "0.0") + "R)") + "\nLots " + str.tostring(lots, "0.00") + " · risk " + f_usd(rUsd) + " (" + str.tostring(rUsd / iEquity * 100, "0.00") + "%) · balance if TP " + f_usd(iEquity + rUsd * math.abs(tp1 - tEntry) / math.max(stop, 1e-9)) + " / if SL " + f_usd(iEquity - rUsd) + (planN == 2 and not partOk ? "\nPartials need 0.02 lot or more: single exit at 2R." : "") + "\n" + ck
+        stSetups += 1
+        if why != ""
+            stSkipped += 1
+            string sk = why == "SIZE" ? "SKIP: stop too wide " + f_usd(stop) + " > max " + f_usd(riskUSD / (0.01 * iOzLot)) + " at 0.01 lot" : why == "RR" ? "SKIP: nearest liquidity only " + str.tostring(rrNear, "0.0") + "R" : why == "ROOM" ? "SKIP: daily/weekly area in the way" : "SKIP: " + why
+            lastSkip := sk + " (" + f_ph(time) + ")"
+            coachNote := sk
+            if iShowSk
+                skipTags.push(label.new(time, d == 1 ? low : high, sk, xloc = xloc.bar_time, yloc = d == 1 ? yloc.belowbar : yloc.abovebar, style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(#999999, 30), textcolor = color.white, size = szTag, tooltip = "SKIPPED (" + why + "). Nothing to do: the setup is logged in the statistics.\n" + tip))
+                while skipTags.size() > math.max(pSkip, 0)
+                    label.delete(skipTags.shift())
+            if iAlSkip
+                alertMsg := f_alert(alertMsg, "XAU v2 | SKIP " + (d == 1 ? "long" : "short") + " | " + (why == "SIZE" ? "stop $" + f_pxa(stop) + " > max $" + f_pxa(riskUSD / (0.01 * iOzLot)) + " at 0.01 lot" : why))
+        else
+            pbN += 1
+            PositionBox p = PositionBox.new(id = pbN, zid = tz.id, dir = d, isLimit = tLimit, entry = tEntry, sl = sl, tp1 = tp1, tpLiq = tpLiq, stopDist = stop, lots = lots, lotsTP1 = lotsTP1, placeTime = time, placePx = close, grade = grade, kzEnd = kzEndT)
+            p.state := tLimit ? PB_PENDING : PB_OPEN
+            p.fillTime := tLimit ? na : time
+            p.tip := tip
+            if not tLimit
+                stFilled += 1
+                dayTr += 1
+            pbLive.push(p)
+            pbDirty.push(p)
+            // signal marker: max 2 short lines; everything else is in the tooltip, the box tags and the alert
+            sigMarks.push(label.new(time, d == 1 ? low : high, sideTxt + " " + grade + "\n" + str.tostring(tz.strength) + "/8", xloc = xloc.bar_time, yloc = d == 1 ? yloc.belowbar : yloc.abovebar, style = d == 1 ? label.style_label_up : label.style_label_down, color = d == 1 ? cTpHue : cSlHue, textcolor = color.white, size = szTag, tooltip = tip))
+            while sigMarks.size() > 20
+                label.delete(sigMarks.shift())
+            int expT = tLimit ? (na(kzEndT) ? time + (iMaxPend + 1) * chartMs : math.min(kzEndT, time + (iMaxPend + 1) * chartMs)) : na
+            lastTrade := "#" + str.tostring(pbN) + " " + sideTxt + " " + str.tostring(lots, "0.00") + " · " + (tLimit ? "limit " : "") + f_px(tEntry) + " · SL " + f_px(sl) + " · TP " + f_px(tp1)
+            coachNote := tLimit ? "Order pending, expires " + f_ph(expT) + " PHT" : "In trade: " + lastTrade
+            if iAlPlace
+                alertMsg := f_alert(alertMsg, "XAU v2 #" + str.tostring(pbN) + " | " + sideTxt + (tLimit ? " LIMIT " + f_pxa(tEntry) : " MARKET ~" + f_pxa(tEntry)) + " | SL " + f_pxa(sl) + " | TP " + f_pxa(tp1) + " (" + str.tostring(math.abs(tp1 - tEntry) / stop, "0.0") + "R)" + (na(tpLiq) or planN == 1 ? "" : " | Liq " + f_pxa(near) + " (" + str.tostring(rrNear, "0.0") + "R)") + " | " + str.tostring(lots, "0.00") + " lot | risk $" + f_pxa(rUsd) + (tLimit ? " | cancel if not filled by " + f_ph(expT) + " PHT" : ""))
+        if dbgOn
+            f_dbg(dbgList, true, "ORD;v2;" + (why != "" ? "0;SKIPPED;" : str.tostring(pbN) + ";PLACED;") + str.format_time(time, "yyyy-MM-dd'T'HH:mm", TZ_NY) + ";" + f_pxa(tEntry) + ";" + f_pxa(sl) + ";" + f_pxa(tp1) + ";" + str.tostring(lots, "0.00") + ";" + (why != "" ? why : grade))
+
+// draw every trade box whose state changed this bar, plus the live ones on the last bar (one drawing call)
+if barstate.islast and pbLive.size() > 0
+    for p in pbLive
+        pbDirty.push(p)
+if pbDirty.size() > 0
+    for p in pbDirty
+        f_pbDraw(p, time, iProj * chartMs, cTpHue, cSlHue, cFg, szTag, iOzLot, gOK, gNO, gCAN, gSQ, gMIN)
+while pbClosed.size() > pKeep
+    f_pbDelete(pbClosed.shift())
+
+// live P&L text on the realtime bar (cosmetic only: rolled back every tick)
+if barstate.isrealtime and not barstate.isconfirmed and pbLive.size() > 0
+    PositionBox lp = pbLive.last()
+    if lp.state == PB_OPEN and not na(lp.lbEntry)
+        float pnl = lp.dir * (close - lp.entry) * lp.lots * iOzLot
+        label.set_text(lp.lbEntry, (lp.dir == 1 ? "LONG " : "SHORT ") + str.tostring(lp.lots, "0.00") + " @ " + f_px(lp.entry) + " · P&L " + (pnl >= 0 ? "+" : "") + f_usd(pnl))
+//@@END

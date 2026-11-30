@@ -1,11 +1,18 @@
 # XAU SMC v2: user guide
 
-One TradingView indicator for **XAUUSD (spot gold)** built from your Course 2 rulebook (`SMC liquidity and market structure course.md`).
+Two TradingView indicators for **XAUUSD (spot gold)** built from your Course 2 rulebook (`SMC liquidity and market structure course.md`). They were one script; TradingView stopped it with "Calculation takes too long to execute", so it is now split in two. **Add both to the same chart.**
+
+| File | Name on the chart | What it does |
+|---|---|---|
+| `XAU_SMC_v2_Map.pine` | XAU SMC v2.2 Map | Draws the order blocks, gaps, support/resistance, liquidity, structure and EQ on every timeframe. Dashboard top right, legend bottom left. Never trades |
+| `XAU_SMC_v2_Trade.pine` | XAU SMC v2.2 Trade | On 1m and 5m: the entry rules, the green/red trade box, SKIP tags, statistics and trade alerts. Its own dashboard sits bottom right. Draws no zones (the Map does that) |
+
+Both run the same engines, so they see exactly the same zones and levels.
 
 - On **15m, 1H, 2H, 3H, 4H and 1D** it is a **map**: order blocks, fair value gaps, support and resistance areas, liquidity, market structure and the range middle (EQ). It never draws a trade there.
 - On **1m and 5m** it is also a **trade assistant**. When every Course 2 rule passes, it draws a green/red **1:2 position box** with your lot size and dollar risk.
 
-> **Status: v2.1 "lean" build, not compiled yet.** No offline tool can compile Pine Script v6. Paste the file into the Pine Editor. If a red error appears, copy the **whole error line, including the line number**, and send it back. Do not fix the code by hand.
+> **Status: v2.2 (Map + Trade), not yet confirmed on TradingView.** No offline tool can compile Pine Script v6. Paste the file into the Pine Editor. If a red error appears, copy the **whole error line, including the line number**, and send it back. Do not fix the code by hand.
 >
 > v2.0 was too heavy for TradingView's compiler ("Pine compilation was timed out"). v2.1 compiles the same rules with far less work: each heavy helper is called from one place, 4 instead of 5 heavy timeframe requests, 74 instead of 119 values passed between timeframes. To get there, the weekly and 4H support/resistance scoring and some test-only structure options were removed (section 11). If you see the timeout again, do **not** retry: tell me, because TradingView blocks compiling after repeated timeouts.
 
@@ -17,18 +24,20 @@ The older v1 indicator is still here (`xau_ob_indicator.pine`, guide in `README_
 
 ## 1. Install (about 5 minutes)
 
-1. Open an XAUUSD chart from the feed you trade (for example `OANDA:XAUUSD`). The script prints every time in Philippine Time (PHT) by itself, so you don't need to change the chart time zone.
-2. Open the **Pine Editor**, then **New → Indicator**. Select everything and delete it.
-3. Paste the whole file `XAU_SMC_v2.pine`, click **Save** (name it "XAU SMC v2"), then **Add to chart**.
-4. Check the legend: it should say **XAU SMC v2.1**.
-5. If a red error appears, copy the full line (it starts with the line number) and send it back.
+1. Open an XAUUSD chart from the feed you trade (for example `OANDA:XAUUSD`). The scripts print every time in Philippine Time (PHT) by themselves, so you don't need to change the chart time zone. Remove the older v1/v2 indicators from the chart first (your plan may limit how many indicators a chart can hold).
+2. Open the **Pine Editor**, then **New → Indicator**. Select everything and delete it. Paste the whole of `XAU_SMC_v2_Map.pine`, click **Save** (name it "XAU SMC v2 Map"), then **Add to chart**.
+3. Again **New → Indicator**, delete everything, paste the whole of `XAU_SMC_v2_Trade.pine`, **Save** (name it "XAU SMC v2 Trade"), **Add to chart**.
+4. Check the chart legend: it should list **XAU SMC v2.2 Map** and **XAU SMC v2.2 Trade**.
+5. If a red error appears, copy the full line (it starts with the line number), say which of the two scripts it came from, and send it back.
+
+**"Calculation takes too long"?** Lower **History to calculate** (settings group 1, default 4,000 bars) in that script, for example to 2,000. The indicators only work on that many recent bars, so the chart loads faster. On 5m and 15m charts you can usually raise it.
 
 **To update:** open the saved script, select all, paste the new version, Save. The legend's version tells you which build is running.
 
 ## 2. Alerts on your phone
 
 1. On the 1m chart click **Alert** (clock icon).
-2. **Condition:** "XAU SMC v2", then **"Any alert() function call"**.
+2. **Condition:** "XAU SMC v2.2 Trade", then **"Any alert() function call"**. (Optional: a second alert on "XAU SMC v2.2 Map" for new zones, sweeps, structure, range and bias changes, which are off by default.)
 3. Tick **Notify in app**. Click **Create**.
 
 The script sends **at most one message per closed candle**. If several things happen on one candle, they are joined with `//`. Example messages:
@@ -117,7 +126,8 @@ If any gate fails, you get a grey **SKIP** tag that says why, never a box. Hover
 ## 8. Settings (one line each)
 
 **Group 1 · Quick settings**
-- *Display preset* (Simple): how much is drawn. Never changes signals.
+- *Display preset* (Simple): how much the Map draws. Never changes signals.
+- *History to calculate* (4,000 bars): how many recent bars each script works on. Lower it if TradingView says the calculation takes too long.
 - *Account equity* ($1,000) and *Risk per trade* (0.5%): used for the lot size and dollar figures.
 - *5m chart uses* (15m zones = Pair A): Pair B uses 1H zones on the 5m chart; stops are usually too wide for $1,000.
 - *Entry mode* (Confirm close): market at the confirmation candle's close / limit at the middle of the gap after a structure shift / limit at the middle of an inverted gap / blind limit at the zone edge.

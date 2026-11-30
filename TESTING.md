@@ -7,7 +7,7 @@ Use **OANDA:XAUUSD** (or your broker's feed). Every time below is Philippine Tim
 - **Pine Logs**: Pine Editor → "…" → *Pine Logs*. With Debug mode on, the script writes one line per event inside the debug date window (`EVT;…`, `LVL;…`, `ORD;…`).
 - **Bar Replay**: the Replay button on the top toolbar.
 
-This is build **v2.1 (lean)**. All layers are in this one build. Please run the groups **in order**: if group 0 fails, stop and send the error before testing the rest. For each failure, send the test ID, a screenshot and the candle time.
+This is build **v2.2**: two scripts, **XAU SMC v2.2 Map** and **XAU SMC v2.2 Trade**, both on the same chart. Groups 0–4 and 6 test the Map (group 0 also the Trade); group 5 tests the Trade script. Please run the groups **in order**: if group 0 fails, stop and send the error before testing the rest. For each failure, send the test ID, a screenshot and the candle time.
 
 ---
 
@@ -15,7 +15,7 @@ This is build **v2.1 (lean)**. All layers are in this one build. Please run the 
 
 | ID | Chart | Steps | Expected | Pass |
 |---|---|---|---|---|
-| **V1-C2** | 1m, 5m, 15m, 1H, 2H, 3H, 4H, 1D | Add the indicator; switch through all 8 timeframes | No red error on any of them. The 1m chart loads in about 5 s or less | ☐ |
+| **V1-C2** | 1m, 5m, 15m, 1H, 2H, 3H, 4H, 1D | Add both scripts; switch through all 8 timeframes | No red error and no "Calculation takes too long" on any of them (if it appears, lower *History to calculate*). The 1m chart loads in about 5 s or less | ☐ |
 | **HTF0** | 1m, Debug on | Data Window: read "HTF0: daily bars seen" and "HTF0: weekly bars seen" on the last bar | Write both numbers here: D = ____ W = ____. If D < 250 the dashboard Levels row shows "D history short (N)". If W is empty, a grey label says "Weekly data missing" | ☐ |
 | **C2-T1** | 15m | Find Tue 8 Dec 2026; hover the dashboard Time row during London | London killzone starts **15:00 PHT** | ☐ |
 | **C2-T2/T4** | 15m | Any day after 14 Mar 2027 (or check the numbers in the Python tests) | London starts **14:00 PHT**; gold day ends **05:00 PHT** | ☐ |
@@ -23,7 +23,7 @@ This is build **v2.1 (lean)**. All layers are in this one build. Please run the 
 | **C2-T5** | 1m | Type `21:30` in News times. Look at 21:00–22:00 | Dashboard Time row shows "NEWS BLOCK now" from **21:00 to 22:00**; no orders are placed in that hour | ☐ |
 | **TH1** | Dark background | Look at labels and the dashboard | Text is readable (uses the chart's text colour); orange/blue/yellow as in README §4 | ☐ |
 | **TH2** | Light background (chart settings → background white) | Same | The yellow line is darker (`#A89A00`) and visible on white | ☐ |
-| **LG1** | 1m, Simple | Bottom-left legend | Swatches match the drawings; last row shows `XAU SMC v2.1 · Simple` | ☐ |
+| **LG1** | 1m, Simple | Bottom-left legend (Map) | Swatches match the drawings; last row shows `XAU SMC v2.2 Map · Simple` | ☐ |
 
 ## Group 1 · Structure, range and bias
 

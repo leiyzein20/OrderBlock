@@ -1,0 +1,220 @@
+
+// =====================================================================================
+// SECTION 3 · DATA TYPES
+// =====================================================================================
+// --- engine side (live inside request.security) ---
+type Piv
+    float lvl
+    int   t
+    int   b
+    int   cb
+    bool  broken = false
+
+type SState
+    int   x = 0
+    int   iTrend = 0
+    float protL
+    int   protT
+    int   protB
+    float candL
+    int   candT
+    int   candB
+    bool  idmOn = false
+    float idmL
+    bool  locked = false
+    float majL
+    int   majT
+    int   majB
+    bool  validA = false
+    float lastPHl
+    int   lastPHt
+    float lastPLl
+    int   lastPLt
+
+type KPiv
+    float lvl
+    int   b
+    int   t
+    int   typ
+    float atr
+    float exc = 0.0
+    bool  turning = false
+    int   zid = -1
+
+type KZone
+    int   id
+    float top
+    float bot
+    int   touches = 0
+    int   lastTouch = -100000
+    int   lastTouchT
+    bool  crossed = false
+    int   crossDir = 0
+    int   crossB = 0
+    bool  retested = false
+    bool  roleRev = false
+    bool  broken = false
+    int   side = 0
+    bool  hasHi = false
+    bool  hasLo = false
+    float exc = 0.0
+    bool  turn = false
+    int   newB = -100000
+    int   newT
+
+// --- chart side ---
+// Order block (kind 1) or fair value gap (kind 2) from the zone timeframe
+type Zone
+    int    id
+    int    kind
+    int    dir
+    float  top
+    float  bot
+    int    leftTime
+    int    bornTime
+    int    state = 0
+    int    tapTime
+    int    endTime
+    int    expireDay
+    int    k = 0
+    int    base = 0
+    int    strength = 0
+    int    zscore = 0
+    int    idmPresent = 0
+    int    idmSwept = 0
+    float  idmLvl
+    int    idmFromT
+    int    major = 0
+    int    minorStacked = 0
+    int    used = 0
+    int    origin = 0
+    int    originExt = 0
+    float  originExtreme
+    int    fState = 0
+    int    fN = 0
+    int    fRe = 0
+    int    fClean = 1
+    int    inRange = 0
+    string checks = ""
+
+type StructEv
+    int    code
+    int    dir
+    float  level
+    int    t0
+    int    t1
+    int    tMid
+    int    flags
+    string extra = ""
+
+type Level
+    int    id
+    int    typ
+    int    side
+    float  price
+    int    tier
+    bool   structural = false
+    int    touches = 1
+    int    state = 1
+    int    setTime
+    int    armedTime
+    int    sweptCount = 0
+    int    sweepTime
+    float  sweepExt
+    int    pendN = 0
+    float  pendExt
+    int    watchN = 0
+    float  travel
+    int    consec = 0
+    int    outcome = 0
+    int    confirmTime
+    float  atrAt
+    bool   oversized = false
+    bool   judas = false
+    bool   ext = true
+    bool   hidden = false
+    int    cluster = 0
+    float  maxClose
+    float  mMin
+    float  mMax
+    int    lastMemT
+    string name = ""
+
+type SRZone
+    string tags
+    int    rank
+    float  top
+    float  bot
+    int    score
+    int    touches
+    int    anchorTime
+    int    role = 0
+    bool   flipped = false
+    bool   retested = false
+    bool   inside = false
+    int    flipTime
+    bool   isDW = false
+    bool   roleRev = false
+
+// Trade plan drawn like TradingView's Long/Short Position tool
+type PositionBox
+    int    id
+    int    zid
+    int    dir
+    bool   isLimit
+    float  entry
+    float  sl
+    float  tp1
+    float  tpLiq
+    float  stopDist
+    float  lots
+    float  lotsTP1 = 0.0
+    int    state = 0
+    string reason = ""
+    int    placeTime
+    int    fillTime
+    int    exitTime
+    float  exitPrice
+    float  resultR = 0.0
+    bool   tp1Done = false
+    bool   ambiguous = false
+    bool   missedWinner = false
+    bool   beMoved = false
+    int    barsPending = 0
+    int    kzEnd
+    float  placePx
+    string grade = ""
+    string tip = ""
+    box    bxTP
+    box    bxSL
+    line   lnEntry
+    line   lnLiq
+    label  lbTP
+    label  lbEntry
+    label  lbSL
+    label  lbBadge
+
+// =====================================================================================
+// SECTION 4 · SMALL HELPERS
+// =====================================================================================
+f_px(float x) =>
+    str.tostring(x, "#,##0.00")
+
+f_pxa(float x) =>
+    str.tostring(x, "0.00")
+
+f_usd(float x) =>
+    (x < 0 ? "-$" : "$") + str.tostring(math.abs(x), "#,##0.00")
+
+f_ph(int t) =>
+    na(t) ? "--:--" : str.format_time(t, "HH:mm", "Asia/Manila")
+
+f_phd(int t) =>
+    na(t) ? "--" : str.format_time(t, "dd MMM HH:mm", "Asia/Manila")
+
+f_bit(int k, int n) =>
+    int(math.floor(k / math.pow(2, n))) % 2
+
+f_bits2(int k, int n) =>
+    int(math.floor(k / math.pow(2, n))) % 4
+

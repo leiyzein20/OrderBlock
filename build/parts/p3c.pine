@@ -1,0 +1,489 @@
+
+// ---------- 3 · zone-candle updates: zones, gaps, swing levels, equal highs/lows ----------
+if isConf and zStart and not na(zC)
+    float zA = nz(zAtr, cAtr)
+    // order blocks die on a zone-TF BODY close beyond the far edge (a wick does not count)
+    for z in obs
+        if (z.state == Z_ACTIVE or z.state == Z_TAPPED) and z.bornTime < zBarT and (z.dir == 1 ? zC < z.bot : zC > z.top)
+            z.state := Z_INVALID
+            z.endTime := time
+    // fair value gap states and the respect / disrespect cue
+    for f in fvgs
+        if f.fState != FV_IFVGFAIL and f.bornTime < zBarT
+            int cue = f_fvgUpd(f, zH, zL, zC, 3)
+            if cue != 0 and f.inRange == 1
+                cueDir := cue
+                cueT := zBarT
+            if f.fState == FV_IFVGFAIL
+                f.endTime := time
+    // closes since each swing level / cluster (for EQ v2 "no close beyond in between")
+    for L in lvls
+        if (L.typ == T_PIV or L.typ == T_EQ) and L.state != LV_EXPIRED and L.state != LV_BROKEN
+            L.maxClose := na(L.maxClose) ? zC : L.side == 1 ? math.max(L.maxClose, zC) : math.min(L.maxClose, zC)
+    // new zone-TF swing points -> single swing levels, EQ v2 clusters, inducement in front of order blocks
+    float tolEq = math.max(0.10 * nz(zAtr2, zA), 0.20) + 1e-9
+    for sd = 0 to 1
+        int side = sd == 0 ? 1 : -1
+        float pv = side == 1 ? zPHl : zPLl
+        int pt = int(side == 1 ? zPHt : zPLt)
+        int lastT = side == 1 ? lastPHt : lastPLt
+        if not na(pv) and not na(pt) and (na(lastT) or pt != lastT)
+            if side == 1
+                lastPHt := pt
+            else
+                lastPLt := pt
+            lvlN += 1
+            Level P = f_newLevel(lvls, lvlN, T_PIV, side, pv, 2, true, pt, time, zA, true)
+            // EQ v2: join an armed cluster, or pair with an earlier single swing
+            bool joined = false
+            for C in lvls
+                if not joined and C.typ == T_EQ and C.side == side and C.state == LV_ARMED and pt - C.lastMemT <= 50 * zoneMs and pt - C.lastMemT >= 3 * zoneMs
+                    bool nearC = pv >= C.mMin - tolEq and pv <= C.mMax + tolEq
+                    bool clean = na(C.maxClose) or (side == 1 ? C.maxClose <= math.max(pv, C.price) : C.maxClose >= math.min(pv, C.price))
+                    bool span = math.max(C.mMax, pv) - math.min(C.mMin, pv) <= 2 * tolEq
+                    if nearC and clean and span
+                        C.mMin := math.min(C.mMin, pv)
+                        C.mMax := math.max(C.mMax, pv)
+                        C.price := side == 1 ? C.mMax : C.mMin
+                        C.touches += 1
+                        C.lastMemT := pt
+                        C.setTime := pt
+                        C.maxClose := na
+                        P.cluster := 1
+                        P.state := LV_EXPIRED
+                        joined := true
+            if not joined
+                Level pairQ = na
+                for Q in lvls
+                    if na(pairQ) and Q.typ == T_PIV and Q.side == side and Q.cluster == 0 and Q.id != P.id and Q.state == LV_ARMED and math.abs(Q.price - pv) <= tolEq and pt - Q.setTime >= 3 * zoneMs and pt - Q.setTime <= 50 * zoneMs
+                        bool clean = na(Q.maxClose) or (side == 1 ? Q.maxClose <= math.max(pv, Q.price) : Q.maxClose >= math.min(pv, Q.price))
+                        if clean
+                            pairQ := Q
+                if not na(pairQ)
+                    lvlN += 1
+                    Level C = f_newLevel(lvls, lvlN, T_EQ, side, side == 1 ? math.max(pv, pairQ.price) : math.min(pv, pairQ.price), zoneSec >= 3600 ? 1 : 2, false, pt, time, zA, false)
+                    C.mMin := math.min(pv, pairQ.price)
+                    C.mMax := math.max(pv, pairQ.price)
+                    C.touches := 2
+                    pairQ.cluster := 1
+                    pairQ.state := LV_EXPIRED
+                    P.cluster := 1
+                    P.state := LV_EXPIRED
+                    joined := true
+            // Rulebook 6: the first internal pullback swing after a zone's break, in front of the zone, is its inducement
+            for z in obs
+                if z.kind == 1 and z.state == Z_ACTIVE and z.dir == -side and pt > z.bornTime
+                    bool inFront = z.dir == 1 ? pv > z.top : pv < z.bot
+                    if inFront
+                        z.idmPresent := 1
+                        z.idmLvl := na(z.idmLvl) ? pv : z.dir == 1 ? math.max(z.idmLvl, pv) : math.min(z.idmLvl, pv)
+    // equal-high/low clusters between price and a zone also count as inducement
+    for C in lvls
+        if C.typ == T_EQ and C.state == LV_ARMED
+            for z in obs
+                if z.kind == 1 and z.state == Z_ACTIVE and C.side == -z.dir
+                    bool between = z.dir == 1 ? (C.price > z.top and C.price < zC) : (C.price < z.bot and C.price > zC)
+                    if between
+                        z.idmPresent := 1
+                        z.idmLvl := na(z.idmLvl) ? C.price : z.dir == 1 ? math.max(z.idmLvl, C.price) : math.min(z.idmLvl, C.price)
+    // keep at most 12 single swing levels per side (oldest expire)
+    int nHi = 0
+    int nLo = 0
+    if lvls.size() > 0
+        for i = lvls.size() - 1 to 0
+            Level L = lvls.get(i)
+            if L.typ == T_PIV and L.state != LV_EXPIRED
+                if L.side == 1
+                    nHi += 1
+                    if nHi > 12
+                        L.state := LV_EXPIRED
+                else
+                    nLo += 1
+                    if nLo > 12
+                        L.state := LV_EXPIRED
+    // locked range extremes are liquidity too (structural)
+    if f_bit(int(nz(zRFl)), 0) == 1 and not na(zRLo) and (na(curRgLo) or zRLo != curRgLo or zRHi != curRgHi)
+        f_expireType(lvls, T_RANGE)
+        curRgLo := zRLo
+        curRgHi := zRHi
+        int rTier = zoneSec >= 3600 ? 1 : 2
+        int rStart = na(zRT) ? time : int(zRT)
+        lvlN += 1
+        for k = 0 to 1
+            if k == 1
+                lvlN += 1
+            f_newLevel(lvls, lvlN, T_RANGE, k == 0 ? 1 : -1, k == 0 ? zRHi : zRLo, rTier, true, k == 0 ? rStart : rStart, time, zA, false)
+    // $50 round numbers just above and below price (re-armed every gold day)
+    float rUp = math.ceil((zC + 1e-6) / iRound) * iRound
+    float rDn = math.floor((zC - 1e-6) / iRound) * iRound
+    bool hasUp = false
+    bool hasDn = false
+    for L in lvls
+        if L.typ == T_ROUND and L.state != LV_EXPIRED
+            if L.price == rUp
+                hasUp := true
+            else if L.price == rDn
+                hasDn := true
+            else if math.abs(L.price - zC) > 2 * iRound
+                L.state := LV_EXPIRED
+    if not hasUp
+        lvlN += 1
+        f_newLevel(lvls, lvlN, T_ROUND, 1, rUp, 2, false, dayStartT, time, zA, false)
+    if not hasDn
+        lvlN += 1
+        f_newLevel(lvls, lvlN, T_ROUND, -1, rDn, 2, false, dayStartT, time, zA, false)
+
+// ---------- 4 · chart-bar updates: session ranges, prior week, zone taps ----------
+var float asH = na
+var float asL = na
+var int   asHT = na
+var int   asLT = na
+var float loH = na
+var float loL = na
+var int   loHT = na
+var int   loLT = na
+var float nyH = na
+var float nyL = na
+var int   nyHT = na
+var int   nyLT = na
+array<int> tappedIds = array.new<int>()
+if isConf
+    float aA = nz(zAtr, cAtr)
+    // Asian range 20:00-00:00 NY, London killzone 02:00-05:00 NY, NY AM killzone 07:00-10:00 NY:
+    // the running high/low is shown dotted while the window is open and becomes ARMED liquidity when it closes
+    if inAsia and not inAsia[1]
+        asH := high
+        asL := low
+        asHT := lvlT
+        asLT := lvlT
+    else if inAsia
+        if high > asH
+            asH := high
+            asHT := lvlT
+        if low < asL
+            asL := low
+            asLT := lvlT
+    if not inAsia and inAsia[1] and not na(asH) and showSess
+        f_expireType(lvls, T_ASIA)
+        lvlN += 1
+        for k = 0 to 1
+            if k == 1
+                lvlN += 1
+            f_newLevel(lvls, lvlN, T_ASIA, k == 0 ? 1 : -1, k == 0 ? asH : asL, 2, false, k == 0 ? asHT : asLT, time, aA, false)
+    if inLon and not inLon[1]
+        loH := high
+        loL := low
+        loHT := lvlT
+        loLT := lvlT
+    else if inLon
+        if high > loH
+            loH := high
+            loHT := lvlT
+        if low < loL
+            loL := low
+            loLT := lvlT
+    if not inLon and inLon[1] and not na(loH) and showSess
+        f_expireType(lvls, T_LON)
+        lvlN += 1
+        for k = 0 to 1
+            if k == 1
+                lvlN += 1
+            f_newLevel(lvls, lvlN, T_LON, k == 0 ? 1 : -1, k == 0 ? loH : loL, 2, false, k == 0 ? loHT : loLT, time, aA, false)
+    if inNY and not inNY[1]
+        nyH := high
+        nyL := low
+        nyHT := lvlT
+        nyLT := lvlT
+    else if inNY
+        if high > nyH
+            nyH := high
+            nyHT := lvlT
+        if low < nyL
+            nyL := low
+            nyLT := lvlT
+    if not inNY and inNY[1] and not na(nyH) and showSess
+        f_expireType(lvls, T_NYAM)
+        lvlN += 1
+        for k = 0 to 1
+            if k == 1
+                lvlN += 1
+            f_newLevel(lvls, lvlN, T_NYAM, k == 0 ? 1 : -1, k == 0 ? nyH : nyL, 2, false, k == 0 ? nyHT : nyLT, time, aA, false)
+    // prior week high / low (script-requested weekly data; expires when the week rolls)
+    if iUseW and not na(wPH) and (na(curPWH) or wPH != curPWH or wPL != curPWL)
+        f_expireType(lvls, T_PWH)
+        curPWH := wPH
+        curPWL := wPL
+        int wStart = math.max(nz(wkT, time), firstT)
+        lvlN += 1
+        for k = 0 to 1
+            if k == 1
+                lvlN += 1
+            f_newLevel(lvls, lvlN, T_PWH, k == 0 ? 1 : -1, k == 0 ? wPH : wPL, 1, false, k == 0 ? wStart : wStart, time, aA, false)
+    // order blocks: inducement swept on the way in, then TAPPED = first touch by a chart candle
+    for z in obs
+        if z.state == Z_ACTIVE
+            if z.idmPresent == 1 and z.idmSwept == 0 and not na(z.idmLvl) and (z.dir == 1 ? low < z.idmLvl : high > z.idmLvl)
+                z.idmSwept := 1
+            if z.dir == 1 ? low <= z.top : high >= z.bot
+                z.state := Z_TAPPED
+                z.tapTime := time
+                z.endTime := time
+                tappedIds.push(z.id)
+    for z in obs
+        z.strength := math.min(8, z.base + z.idmPresent)
+
+// ---------- 5 · entry timeframe (1m / 5m chart): swings, minor structure, MSS, gaps and inversions ----------
+var array<Piv>   eHi = array.new<Piv>()
+var array<Piv>   eLo = array.new<Piv>()
+var array<float> eFv = array.new<float>()
+var int   eTrend   = 0
+var int   eMssUpB  = -1
+var int   eMssDnB  = -1
+var float eMssUpTh = na
+var float eMssDnTh = na
+bool  eMssUp   = false
+bool  eMssDn   = false
+bool  eChUp    = false
+bool  eChDn    = false
+bool  eIfvgUp  = false
+bool  eIfvgDn  = false
+float eIfvgCE  = na
+float eIfvgFar = na
+int   eIfvgB3  = na
+bool  eFvUp    = false
+bool  eFvDn    = false
+if isConf and trades
+    float thr = 0.25 * cAtr
+    // MSS whose gap completed one bar after the break
+    if eMssUpB == bar_index - 1 and f_fvgSz(1, 0) >= eMssUpTh
+        eMssUp := true
+    if eMssDnB == bar_index - 1 and f_fvgSz(-1, 0) >= eMssDnTh
+        eMssDn := true
+    if ePH
+        eHi.push(Piv.new(high[iIntLen], time[iIntLen], bar_index - iIntLen, bar_index, false))
+        if eHi.size() > 30
+            eHi.shift()
+    if ePL
+        eLo.push(Piv.new(low[iIntLen], time[iIntLen], bar_index - iIntLen, bar_index, false))
+        if eLo.size() > 30
+            eLo.shift()
+    // minor structure on the chart: one code path for both directions
+    for k = 0 to 1
+        int d = k == 0 ? 1 : -1
+        array<Piv> arr = d == 1 ? eHi : eLo
+        int ri = -1
+        if arr.size() > 0
+            for i = arr.size() - 1 to 0
+                if not arr.get(i).broken
+                    ri := i
+                    break
+        if ri >= 0 and d * (close - arr.get(ri).lvl) > 0
+            Piv rf = arr.get(ri)
+            if eTrend != d
+                if d == 1
+                    eChUp := true
+                else
+                    eChDn := true
+                [lv, lt, lb] = f_extreme(-d, rf.b)
+                if f_mssNow(d, lb, thr)
+                    if d == 1
+                        eMssUp := true
+                    else
+                        eMssDn := true
+                else if d == 1
+                    eMssUpB := bar_index
+                    eMssUpTh := thr
+                else
+                    eMssDnB := bar_index
+                    eMssDnTh := thr
+            eTrend := d
+            for p in arr
+                if not p.broken and d * (close - p.lvl) > 0
+                    p.broken := true
+    // inversions: a gap closed through by a candle BODY becomes an IFVG in the other direction
+    int nF = int(eFv.size() / 6)
+    if nF > 0
+        for e = 0 to nF - 1
+            int fd = int(eFv.get(e * 6))
+            float ft = eFv.get(e * 6 + 1)
+            float fb = eFv.get(e * 6 + 2)
+            if eFv.get(e * 6 + 5) == 0
+                if fd == -1 and close > ft
+                    eFv.set(e * 6 + 5, 1)
+                    eIfvgUp := true
+                    eIfvgCE := (ft + fb) / 2
+                    eIfvgFar := fb
+                    eIfvgB3 := int(eFv.get(e * 6 + 4))
+                else if fd == 1 and close < fb
+                    eFv.set(e * 6 + 5, 1)
+                    eIfvgDn := true
+                    eIfvgCE := (ft + fb) / 2
+                    eIfvgFar := ft
+                    eIfvgB3 := int(eFv.get(e * 6 + 4))
+    // new gaps (candle 1 = 2 bars ago): [dir, top, bottom, candle-1 time, candle-3 bar, inverted]
+    float bg = low - high[2]
+    float sg = low[2] - high
+    if not na(bg) and bg > 0 and bg >= thr
+        eFv.push(1)
+        eFv.push(low)
+        eFv.push(high[2])
+        eFv.push(time[2])
+        eFv.push(bar_index)
+        eFv.push(0)
+        eFvUp := true
+    else if not na(sg) and sg > 0 and sg >= thr
+        eFv.push(-1)
+        eFv.push(low[2])
+        eFv.push(high)
+        eFv.push(time[2])
+        eFv.push(bar_index)
+        eFv.push(0)
+        eFvDn := true
+    while eFv.size() > 240
+        eFv.shift()
+
+// ---------- 6 · liquidity registry: SWEEP v2 on every eval candle (zone TF by default) ----------
+// names of new levels (set in one place; checked once per zone candle and on the last bar)
+if zStart or barstate.islast
+    for L in lvls
+        if L.name == ""
+            L.name := L.typ == T_ROUND ? "$" + str.tostring(L.price, "#,##0") : f_typName(L.typ, L.side)
+bool  evalNow = isConf and (iLiqTF == LiqTfSel.lqChart or zStart) and not na(zC)
+float evH = iLiqTF == LiqTfSel.lqChart ? high : zH
+float evL = iLiqTF == LiqTfSel.lqChart ? low : zL
+float evC = iLiqTF == LiqTfSel.lqChart ? close : zC
+int   evTm = iLiqTF == LiqTfSel.lqChart ? time : zBarT
+bool  rvUpS = iLiqTF == LiqTfSel.lqChart and trades ? (eChUp or eMssUp) : revUpS
+bool  rvDnS = iLiqTF == LiqTfSel.lqChart and trades ? (eChDn or eMssDn) : revDnS
+bool  rvUpF = iLiqTF == LiqTfSel.lqChart and trades ? eFvUp : revUpF
+bool  rvDnF = iLiqTF == LiqTfSel.lqChart and trades ? eFvDn : revDnF
+if evalNow
+    for L in lvls
+        if (L.state == LV_ARMED or L.state == LV_PENDING or L.state == LV_WATCH) and evTm >= L.armedTime
+            bool rS = L.side == 1 ? rvDnS : rvUpS
+            bool rF = L.side == 1 ? rvDnF : rvUpF
+            int res = f_lvlStep(L, evH, evL, evC, evTm, rS, rF, iSpread, iAccept, iPenMax, iReclaim, iConfirm, iDispMin)
+            if res == 1
+                L.judas := f_judas(L.typ, evTm, nyEndM)
+                bool outside = L.typ != T_PIV or na(rgLo) or L.price > rgHi or L.price < rgLo
+                L.ext := outside
+                swpT.push(evTm)
+                swpD.push(L.side)
+                swpX.push(L.sweepExt)
+                swpE.push(outside ? 1 : 0)
+            else if res == 4
+                if L.ext
+                    confSide := L.side
+                    confT := evTm
+//@@MAP
+                    if iAlSweep
+                        alertMsg := f_alert(alertMsg, "XAU v2 | SWEEP | " + (iLiqTF == LiqTfSel.lqChart ? chartName : zoneName) + " | " + L.name + " " + f_pxa(L.price) + " | wick " + f_pxa(L.sweepExt) + (L.judas ? " | judas" : "") + (L.oversized ? " | oversized" : "") + " | " + f_ph(evTm) + " PHT")
+//@@END
+            if (res == 4 or res == 5) and L.typ == T_EQ
+                L.state := LV_EXPIRED
+            if dbgOn and res != 0
+                f_dbg(dbgList, true, "LVL;v2;" + L.name + ";" + str.tostring(res) + ";" + f_pxa(L.price) + ";" + f_pxa(nz(L.sweepExt)) + ";" + str.format_time(evTm, "yyyy-MM-dd'T'HH:mm", TZ_NY))
+    // forget expired / broken levels after a day
+    if lvls.size() > 0
+        for i = lvls.size() - 1 to 0
+            Level L = lvls.get(i)
+            if (L.state == LV_EXPIRED or L.state == LV_BROKEN) and time - nz(L.sweepTime, L.armedTime) > 86400000
+                lvls.remove(i)
+    while lvls.size() > 90
+        lvls.shift()
+    // draw on liquidity (Rulebook 4): confirmed external sweep > FVG cue > bias
+    dolSide := not na(confT) and evTm - confT <= 20 * zoneMs ? -confSide : not na(cueT) and evTm - cueT <= 20 * zoneMs ? cueDir : biasState
+    float rUnit = math.max(iMinStop, 0.5 * nz(zAtr, cAtr))
+    float best = -1e9
+    dolId := -1
+    if dolSide != 0
+        float tolR = math.max(0.10 * nz(zAtr2, cAtr), 0.20)
+        for L in lvls
+            if L.state == LV_ARMED and L.tier <= 2 and L.side == dolSide and dolSide * (L.price - closeRef) > 0
+                float distR = math.abs(L.price - closeRef) / rUnit
+                if distR <= 6
+                    bool rb = math.abs(L.price - math.round(L.price / 10) * 10) <= tolR
+                    float sc = (L.tier == 1 ? 3 : 2) + math.min(L.touches - 1, 2) + (rb ? 1 : 0) - 0.25 * distR
+                    if sc > best
+                        best := sc
+                        dolId := L.id
+
+// ---------- 7 · support / resistance: merge W, D, 4H areas; colour by position; flip on a zone-TF close ----------
+int  t4 = time(q4TF)
+bool srNew = isConf and (nz(t4) != nz(t4[1]) or srz.size() == 0)
+f_srCand(array<SRZone> c, float t, float b, float a, float k, string tf, int rank) =>
+    if not na(t) and not na(b)
+        int kk = int(k)
+        c.push(SRZone.new(tags = tf, rank = rank, top = t, bot = b, score = kk % 10, touches = int(math.floor(kk / 10)) % 10, anchorTime = na(a) ? na : int(a), isDW = rank >= 2, roleRev = kk >= 100))
+    0
+
+if srNew
+    array<SRZone> cands = array.new<SRZone>()
+    // daily areas (weekly and 4H scoring are not in the lean build)
+    array<float> dv = array.from(d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15)
+    for i = 0 to 3
+        f_srCand(cands, dv.get(i * 4), dv.get(i * 4 + 1), dv.get(i * 4 + 2), dv.get(i * 4 + 3), "D", 2)
+    array<SRZone> out = array.new<SRZone>()
+    if cands.size() > 0
+        array<float> bots = array.new<float>()
+        for c in cands
+            bots.push(c.bot)
+        array<int> idx = bots.sort_indices(order.ascending)
+        for ii in idx
+            SRZone c = cands.get(ii)
+            if out.size() == 0
+                out.push(c)
+            else
+                SRZone last = out.last()
+                if c.bot <= last.top + iMergeAtr * atrD
+                    float uTop = math.max(last.top, c.top)
+                    float uBot = math.min(last.bot, c.bot)
+                    int hiRank = math.max(last.rank, c.rank)
+                    float hiAtr = hiRank == 3 ? nz(wAtr, atrD * 2) : atrD
+                    if uTop - uBot <= 0.60 * hiAtr
+                        string tg = last.rank >= c.rank ? (str.contains(last.tags, c.tags) ? last.tags : last.tags + "+" + c.tags) : (str.contains(c.tags, last.tags) ? c.tags : c.tags + "+" + last.tags)
+                        last.top := uTop
+                        last.bot := uBot
+                        last.tags := tg
+                        last.score := math.min(8, math.max(last.score, c.score) + 1)
+                        last.touches := last.touches + c.touches
+                        last.rank := hiRank
+                        last.isDW := last.isDW or c.isDW
+                        last.roleRev := last.roleRev or c.roleRev
+                        last.anchorTime := math.max(nz(last.anchorTime), nz(c.anchorTime))
+                    else if c.rank > last.rank
+                        out.set(out.size() - 1, c)
+                else
+                    out.push(c)
+    // carry role / flip / retest state over from the previous list (matched by overlap)
+    for nz0 in out
+        for oz in srz
+            if nz0.bot <= oz.top and nz0.top >= oz.bot and nz0.role == R_NONE
+                nz0.role := oz.role
+                nz0.flipped := oz.flipped
+                nz0.retested := oz.retested
+                nz0.flipTime := oz.flipTime
+    srz := out
+
+// role by position of the zone-TF close: above = SUPPORT (orange), below = RESISTANCE (blue).
+// A zone changes role only on a zone-TF candle CLOSE through it, and stays dashed until retested.
+bool srRoleNow = isConf and (isMapLTF ? zStart : true) and not na(closeRef)
+float rfH = isMapLTF ? zH : high
+float rfL = isMapLTF ? zL : low
+if srRoleNow
+    for z in srz
+        int newRole = closeRef > z.top ? R_SUPPORT : closeRef < z.bot ? R_RESIST : R_NONE
+        if newRole == R_NONE
+            z.inside := true
+            if z.role == R_NONE
+                z.role := closeRef >= (z.top + z.bot) / 2 ? R_SUPPORT : R_RESIST
+        else
+            z.inside := false
+            if z.role != R_NONE and newRole != z.role
+                z.flipped := true
+                z.retested := false
+                z.flipTime := isMapLTF ? zBarT : time
+            else if z.flipped and not z.retested
+                if (newRole == R_SUPPORT and rfL <= z.top) or (newRole == R_RESIST and rfH >= z.bot)
+                    z.retested := true
+            z.role := newRole

@@ -1,0 +1,705 @@
+//@@MAP
+
+// =====================================================================================
+// SECTION 8 · RENDERING (display only: presets and caps never change the logic above)
+// Pools are created ONCE on the first bar in a fixed order (z-order: S/R at the bottom, then
+// range, liquidity, zones, structure, tags). They are only updated with setters afterwards.
+// Trade boxes are created later, so they always sit on top of the zones.
+// =====================================================================================
+color cNone = color.new(#000000, 100)
+
+f_mkBoxes(int n) =>
+    array<box> a = array.new<box>()
+    for i = 1 to n
+        a.push(box.new(time, close, time, close, xloc = xloc.bar_time, border_color = color.new(#000000, 100), bgcolor = color.new(#000000, 100)))
+    a
+
+f_mkLines(int n) =>
+    array<line> a = array.new<line>()
+    for i = 1 to n
+        a.push(line.new(time, close, time, close, xloc = xloc.bar_time, color = color.new(#000000, 100)))
+    a
+
+f_mkLabels(int n) =>
+    array<label> a = array.new<label>()
+    for i = 1 to n
+        a.push(label.new(time, close, "", xloc = xloc.bar_time, color = color.new(#000000, 100), textcolor = color.new(#000000, 100), style = label.style_label_left))
+    a
+
+var array<box>   gSRb  = f_mkBoxes(6)
+var array<line>  gSRl  = f_mkLines(6)
+var array<box>   gRgB  = f_mkBoxes(2)
+var array<line>  gRgL  = f_mkLines(2)
+var array<box>   gLqB  = f_mkBoxes(16)
+var array<line>  gLqS  = f_mkLines(16)
+var array<line>  gLqL  = f_mkLines(16)
+var array<box>   gObB  = f_mkBoxes(6)
+var array<box>   gFvB  = f_mkBoxes(6)
+var array<line>  gFvL  = f_mkLines(6)
+var array<line>  gStL  = f_mkLines(12)
+var array<label> gTag  = f_mkLabels(24)
+var array<label> gObT  = f_mkLabels(6)
+var array<label> gFvT  = f_mkLabels(6)
+var array<label> gStT  = f_mkLabels(12)
+var label        gWarn = label.new(time, close, "", xloc = xloc.bar_time, color = color.new(#000000, 100), textcolor = color.new(#000000, 100), style = label.style_label_left)
+
+f_hideB(box b) =>
+    box.set_bgcolor(b, color.new(#000000, 100))
+    box.set_border_color(b, color.new(#000000, 100))
+    box.set_text(b, "")
+    0
+
+f_hideL(line l) =>
+    line.set_color(l, color.new(#000000, 100))
+    0
+
+f_hideT(label l) =>
+    label.set_text(l, "")
+    label.set_color(l, color.new(#000000, 100))
+    label.set_textcolor(l, color.new(#000000, 100))
+    label.set_tooltip(l, "")
+    0
+
+// right-edge tags are collected first; tags in the same price slot are merged when drawn (never stacked)
+f_tag(array<float> P, array<string> T, array<string> TT, array<color> C, float price, string txt, string tip, color col, float slot) =>
+    P.push(price)
+    T.push(txt)
+    TT.push(tip)
+    C.push(col)
+    0
+
+// ---------- tooltip builders (plain English, Section 14) ----------
+f_tipOB(Zone z, string zn, string gradeL, int pts, string dayEnd) =>
+    string side = z.dir == 1 ? "BUY zone" : "SELL zone"
+    float mt = (z.top + z.bot) / 2
+    string st = z.state == 0 ? "untouched · first touch only · expires " + dayEnd + " PHT (gold day end)" : z.state == 1 ? "tapped at " + f_ph(z.tapTime) + " PHT · no second chance" : z.state == 2 ? "broken" : "expired"
+    "ORDER BLOCK (" + zn + ") — " + side + "   " + f_px(z.bot) + " – " + f_px(z.top) + "   middle " + f_px(mt) + "\nGrade " + gradeL + " (" + str.tostring(pts) + "/8 so far) · Strength " + str.tostring(z.strength) + "/8 (gap " + str.tostring(f_bits2(z.k, 0)) + ", break " + str.tostring(f_bits2(z.k, 2)) + ", push " + str.tostring(f_bits2(z.k, 4)) + "+" + str.tostring(f_bit(z.k, 6)) + ", liquidity in front " + str.tostring(z.idmPresent) + ")" + (z.major == 1 ? " · major" : " · minor") + (z.minorStacked == 1 ? " · BAIT in front of a bigger zone (not traded)" : "") + "\nWhat: the last " + (z.dir == 1 ? "down" : "up") + " candle before a strong push " + (z.dir == 1 ? "up" : "down") + " that broke structure and left a gap.\nDo: when price comes back here, wait for the 1m/5m " + (z.dir == 1 ? "BUY" : "SELL") + " signal. A touch alone is NOT a trade.\nDon't: trade it if a " + zn + " candle CLOSES " + (z.dir == 1 ? "below " + f_px(z.bot) : "above " + f_px(z.top)) + " — the zone is then dead.\nStatus: " + st + "\nScore: " + z.checks + (z.idmPresent == 1 ? "\nBait in front: " + f_px(z.idmLvl) + (z.idmSwept == 1 ? " (already swept: +1)" : " (not swept yet)") : "")
+
+f_tipFvg(Zone f, string zn) =>
+    string nm = f.fState == FV_INVERTED or f.fState == FV_IFVGRESP ? "INVERTED GAP (IFVG)" : "FAIR VALUE GAP"
+    nm + " (" + zn + ", " + (f.dir == 1 ? "bullish" : "bearish") + ")  " + f_px(f.bot) + " – " + f_px(f.top) + "   middle (CE) " + f_px((f.top + f.bot) / 2) + "\nWhat: a gap left by a fast move; price often returns to it.\nRespected = price holds the middle and closes back beyond the gap: leans " + (f.dir == 1 ? "up" : "down") + ".\nInverted (IFVG) = a candle CLOSED through the far side: it now acts the other way." + (f.inRange == 1 ? "\nInside the trading range: its reaction is the course's direction cue." : "")
+
+f_tipSR(SRZone z, bool band, float bt, float bb) =>
+    bool sup = z.role == R_SUPPORT
+    string g = z.score >= 5 ? "Strong" : "Medium"
+    string head = z.inside ? "PRICE IS INSIDE a " + z.tags + " area. Signals here are low quality — wait for a close outside it.\n" : z.flipped and not z.retested ? "FLIPPED AREA: was " + (sup ? "resistance" : "support") + "; a candle closed " + (sup ? "above" : "below") + " it at " + f_ph(z.flipTime) + " PHT. Not retested yet (dashed border).\n" : ""
+    head + (sup ? "SUPPORT AREA (" : "RESISTANCE AREA (") + z.tags + ") " + f_px(z.bot) + " – " + f_px(z.top) + "   score " + str.tostring(z.score) + "/8 (" + g + ")" + (band ? "\nOnly the near edge " + f_px(bb) + " – " + f_px(bt) + " is filled; the dotted line is the far edge." : "") + "\nWhat: price " + (sup ? "bounced up" : "was pushed down") + " from here before (" + str.tostring(z.touches) + " touches; last " + f_phd(z.anchorTime) + " PHT)." + (sup ? "\nDo: look for a BUY setup only after price reacts here AND your 1m/5m rules confirm.\nDon't: buy just because price touched it. Don't sell straight into it.\nBreaks if: a " + zoneName + " candle CLOSES below " + f_px(z.bot) + " — then it may turn into resistance." : "\nDo: take profit before it on buys; watch for SELL setups only with confirmation.\nDon't: buy right under it. Breaks if a " + zoneName + " candle CLOSES above " + f_px(z.top) + ".")
+
+f_tipLvl(Level L, bool isDol, int dolS, float band, string zn) =>
+    string side = L.side == 1 ? "buy-side" : "sell-side"
+    string base = "LIQUIDITY: " + L.name + " " + f_px(L.price) + " (" + side + ")   tier T" + str.tostring(L.tier) + "   touches " + str.tostring(L.touches) + "\nWhat: many traders' stop orders likely sit just " + (L.side == 1 ? "above" : "below") + " this line.\nYellow strip: price often pokes into it and snaps back (a \"sweep\").\nDo: wait. A sweep = wick into the strip + candle CLOSES back " + (L.side == 1 ? "below " : "above ") + f_px(L.price) + ".\nDon't: enter on the poke. A close " + (L.side == 1 ? "above " : "below ") + f_px(L.price + L.side * band) + " = real break, not a sweep."
+    string sw = L.sweptCount > 0 ? "\nSWEPT at " + f_ph(L.sweepTime) + " PHT (wick to " + f_px(L.sweepExt) + "). Count: " + str.tostring(L.sweptCount) + (L.outcome == 1 ? "\nCONFIRMED: price moved away and structure shifted — your setup checklist can start." : L.outcome == 2 ? "\nUNCONFIRMED: no follow-through — do nothing." : L.state == LV_WATCH ? "\nWaiting for confirmation (" + str.tostring(L.watchN) + " candles so far)." : "") + (L.judas ? " · Judas timing" : "") + (L.oversized ? " · oversized" : "") : ""
+    string dl = isDol ? "\nDRAW ON LIQUIDITY " + (dolS == 1 ? "up" : "down") + ": the indicator's best guess for the next target. It is a label, not a prediction: on gold, session raids reverse only about half the time." : ""
+    base + sw + dl
+
+f_tipStruct(StructEv e, string zn) =>
+    string up = e.dir == 1 ? "above" : "below"
+    string t = e.code == EV_XBOS ? "BOS (" + zn + ", major): a candle CLOSED " + up + " the range " + (e.dir == 1 ? "high " : "low ") + f_px(e.level) + " — the trend continues." : e.code == EV_XCHOCH ? "CHoCH (" + zn + ", major): a candle CLOSED " + up + " the protected " + (e.dir == 1 ? "high " : "low ") + f_px(e.level) + " — the trend flips " + (e.dir == 1 ? "up." : "down.") : e.code == EV_IBOS ? "iBOS (minor): a small swing at " + f_px(e.level) + " was broken with the short-term trend." : "iCHoCH (minor): a small swing at " + f_px(e.level) + " broke against the short-term trend — pullback warning, NOT a reversal."
+    t + (f_bit(e.flags, 0) == 1 ? "\n+MSS: the break left a gap (>= 0.25 ATR) — stronger shift." : "") + (e.code == EV_XBOS and f_bit(e.flags, 1) == 1 ? "\nvalidA: the leg first pulled back into discount (ALC's validity test)." : "") + (f_bit(e.flags, 3) == 1 ? "\nGap break: opened beyond the level (no displacement candle)." : "") + (e.extra != "" ? "\nAlso on this candle: " + e.extra : "") + "\nBreak candle: " + f_phd(e.t1) + " PHT"
+
+// next support / resistance beyond the display cap (filled while drawing, read by the dashboard)
+string nextSup = ""
+string nextRes = ""
+if barstate.islast
+    float slotSz  = math.max(0.35 * cAtr, syminfo.mintick)
+    int   xTag    = time + 3 * chartMs
+    array<float>  tgP  = array.new<float>()
+    array<string> tgT  = array.new<string>()
+    array<string> tgTT = array.new<string>()
+    array<color>  tgC  = array.new<color>()
+    float zA      = nz(zAtr, cAtr)
+    float distCap = pDist > 0 ? pDist * zA : 1e12
+    int   leftMin = firstT
+
+    // ---------- support (orange) / resistance (blue) ----------
+    float capSR = srCapMult * (chartSec >= 86400 ? nz(wAtr, atrD) : atrD)
+    array<float> dS = array.new<float>()
+    array<int>   iS = array.new<int>()
+    if srz.size() > 0
+        for i = 0 to srz.size() - 1
+            SRZone z = srz.get(i)
+            float dd = z.inside ? 0.0 : z.role == R_SUPPORT ? closeRef - z.top : z.bot - closeRef
+            dS.push(math.max(dd, 0.0))
+            iS.push(i)
+    int nSup = 0
+    int nRes = 0
+    int slotB = 0
+    if dS.size() > 0
+        array<int> ord = dS.sort_indices(order.ascending)
+        for oi in ord
+            SRZone z = srz.get(iS.get(oi))
+            float dd = dS.get(oi)
+            bool sup = z.role == R_SUPPORT
+            bool fits = dd <= capSR and (sup ? nSup < srMaxSide : nRes < srMaxSide)
+            if not fits and dd > 0
+                if sup and nextSup == ""
+                    nextSup := "next S " + f_px(z.top) + " " + z.tags
+                if not sup and nextRes == ""
+                    nextRes := "next R " + f_px(z.bot) + " " + z.tags
+            if fits and slotB < 6
+                if sup
+                    nSup += 1
+                else
+                    nRes += 1
+                bool band = isMapLTF and z.top - z.bot > iBandAtr * atrD
+                float bt = band ? (sup ? z.top : z.bot + iBandAtr * atrD) : z.top
+                float bb = band ? (sup ? z.top - iBandAtr * atrD : z.bot) : z.bot
+                color hue = sup ? cSupHue : cResHue
+                int tNear = isLight ? (sup ? 80 : 85) : 82
+                int tFar = 93
+                color fillC = color.from_gradient(dd, 0, capSR, color.new(hue, z.score >= 5 ? tNear : math.max(tNear, 90)), color.new(hue, tFar))
+                box b = gSRb.get(slotB)
+                box.set_lefttop(b, math.max(nz(z.anchorTime, leftMin), leftMin), bt)
+                box.set_rightbottom(b, time, bb)
+                box.set_bgcolor(b, fillC)
+                box.set_border_color(b, sup ? cSupBrd : cResBrd)
+                box.set_border_width(b, z.inside ? 2 : 1)
+                box.set_border_style(b, z.flipped and not z.retested ? line.style_dashed : line.style_solid)
+                line fl = gSRl.get(slotB)
+                if band
+                    float far = sup ? z.bot : z.top
+                    line.set_xy1(fl, math.max(nz(z.anchorTime, leftMin), leftMin), far)
+                    line.set_xy2(fl, time, far)
+                    line.set_color(fl, color.new(hue, isLight ? 30 : 40))
+                    line.set_style(fl, line.style_dotted)
+                else
+                    f_hideL(fl)
+                string tg = z.tags + (sup ? " S " : " R ") + str.tostring(z.score) + "/8" + (z.inside ? " · inside " + z.tags + " — wait" : "")
+                f_tag(tgP, tgT, tgTT, tgC, sup ? bt : bb, tg, f_tipSR(z, band, bt, bb), hue, slotSz)
+                slotB += 1
+    if slotB < 6
+        for i = slotB to 5
+            f_hideB(gSRb.get(i))
+            f_hideL(gSRl.get(i))
+
+    // ---------- range and EQ (Rulebook 3): EQ line only / + outline / + OTE band ----------
+    box rgBox = gRgB.get(0)
+    box oteBox = gRgB.get(1)
+    line eqL = gRgL.get(0)
+    line oteL = gRgL.get(1)
+    if not na(rgLo) and not na(rgHi) and rgHi > rgLo
+        int rl = math.max(nz(rgT, time - 100 * chartMs), leftMin)
+        line.set_xy1(eqL, rl, rgEq)
+        line.set_xy2(eqL, time, rgEq)
+        line.set_color(eqL, cEqLine)
+        line.set_style(eqL, line.style_dotted)
+        f_tag(tgP, tgT, tgTT, tgC, rgEq, "EQ " + f_px(rgEq), rgName + " TRADING RANGE " + f_px(rgLo) + " – " + f_px(rgHi) + (rgLocked ? " (locked)" : " (provisional: not yet confirmed by inducement)") + "   EQ " + f_px(rgEq) + "\nAbove EQ = premium (prefer sells). Below EQ = discount (prefer buys).", cGrey, slotSz)
+        if pRange >= 1
+            box.set_lefttop(rgBox, rl, rgHi)
+            box.set_rightbottom(rgBox, time, rgLo)
+            box.set_bgcolor(rgBox, cNone)
+            box.set_border_color(rgBox, cRangeL)
+            box.set_border_style(rgBox, rgLocked ? line.style_solid : line.style_dashed)
+        else
+            f_hideB(rgBox)
+        if pRange >= 2 and rgX != 0
+            float span = rgHi - rgLo
+            float oTop = rgX == 1 ? rgHi - 0.62 * span : rgLo + 0.79 * span
+            float oBot = rgX == 1 ? rgHi - 0.79 * span : rgLo + 0.62 * span
+            float sweet = rgX == 1 ? rgHi - 0.705 * span : rgLo + 0.705 * span
+            box.set_lefttop(oteBox, rl, oTop)
+            box.set_rightbottom(oteBox, time, oBot)
+            box.set_bgcolor(oteBox, color.new(cGrey, 94))
+            box.set_border_color(oteBox, cNone)
+            line.set_xy1(oteL, rl, sweet)
+            line.set_xy2(oteL, time, sweet)
+            line.set_color(oteL, color.new(cGrey, 70))
+            line.set_style(oteL, line.style_dotted)
+        else
+            f_hideB(oteBox)
+            f_hideL(oteL)
+    else
+        f_hideB(rgBox)
+        f_hideB(oteBox)
+        f_hideL(eqL)
+        f_hideL(oteL)
+
+    // ---------- yellow liquidity: line + thin sweep pocket; one DOL ----------
+    float tolM = math.max(0.10 * nz(zAtr2, cAtr), 0.20)
+    array<float> lqD = array.new<float>()
+    array<int>   lqI = array.new<int>()
+    if lvls.size() > 0
+        for i = 0 to lvls.size() - 1
+            Level L = lvls.get(i)
+            bool isDol = L.id == dolId
+            bool live = L.state == LV_ARMED or L.state == LV_PENDING or L.state == LV_WATCH
+            bool typeOk = (not L.hidden or iShowHid) and (not pLiqExtOnly or L.typ == T_PDH or L.typ == T_PWH or L.typ == T_ASIA or L.typ == T_LON or (L.typ == T_EQ and L.touches >= 3))
+            bool stateOk = pLiqExtOnly ? L.state == LV_ARMED or L.state == LV_PENDING : live
+            float dd = math.abs(L.price - closeRef)
+            if live and (isDol or (typeOk and stateOk and dd <= distCap))
+                lqD.push(isDol ? -1.0 : dd)
+                lqI.push(i)
+    int nB = 0
+    int nSs = 0
+    int lq = 0
+    float lastBsl = na
+    float lastSsl = na
+    if lqD.size() > 0
+        array<int> ord = lqD.sort_indices(order.ascending)
+        for oi in ord
+            Level L = lvls.get(lqI.get(oi))
+            bool isDol = L.id == dolId
+            bool room = L.side == 1 ? nB < pLiq : nSs < pLiq
+            // display merge: same side within the EQ tolerance -> one object (tag joins the names)
+            bool dup = L.side == 1 ? (not na(lastBsl) and math.abs(L.price - lastBsl) <= tolM) : (not na(lastSsl) and math.abs(L.price - lastSsl) <= tolM)
+            if dup
+                f_tag(tgP, tgT, tgTT, tgC, L.price, L.name, L.name + " " + f_px(L.price) + ": another liquidity level at almost the same price (merged into one line).", cLiqHue, slotSz)
+            else if (room or isDol) and lq < 16
+                if L.side == 1
+                    nB += 1
+                    lastBsl := L.price
+                else
+                    nSs += 1
+                    lastSsl := L.price
+                float acc = iAccept * L.atrAt
+                float band = isTradeTF ? math.max(0.50, math.min(acc, 0.5 * zA)) : acc
+                int x1 = math.max(nz(L.sweptCount > 0 and L.state != LV_WATCH ? L.sweepTime : L.setTime, leftMin), leftMin)
+                bool watch = L.state == LV_WATCH
+                line ln = gLqL.get(lq)
+                line.set_xy1(ln, x1, L.price)
+                line.set_xy2(ln, watch ? math.max(L.sweepTime, leftMin) : time, L.price)
+                line.set_color(ln, watch ? cLiqSwL : cLiqLine)
+                line.set_width(ln, isDol or L.state == LV_PENDING ? 2 : 1)
+                line.set_style(ln, watch ? line.style_dotted : line.style_solid)
+                box bx = gLqB.get(lq)
+                float nearE = L.typ == T_EQ ? (L.side == 1 ? L.mMin : L.mMax) : L.price
+                float farE = L.price + L.side * band
+                box.set_lefttop(bx, x1, math.max(nearE, farE))
+                box.set_rightbottom(bx, watch ? math.max(L.sweepTime, leftMin) : time, math.min(nearE, farE))
+                box.set_bgcolor(bx, watch ? cLiqSwB : isDol or L.state == LV_PENDING ? cLiqBandD : cLiqBand)
+                box.set_border_color(bx, cNone)
+                line sg = gLqS.get(lq)
+                if pLiqSwept and L.sweptCount > 0 and not watch
+                    line.set_xy1(sg, math.max(L.setTime, leftMin), L.price)
+                    line.set_xy2(sg, math.max(L.sweepTime, leftMin), L.price)
+                    line.set_color(sg, cLiqSwL)
+                    line.set_style(sg, line.style_dotted)
+                else
+                    f_hideL(sg)
+                string st = watch ? " " + gSWP + " swept " + f_ph(L.sweepTime) : L.state == LV_PENDING ? " ? testing" : L.sweptCount > 0 ? " " + gSWP + str.tostring(L.sweptCount) + (L.outcome == 1 ? " " + gOK : "") : ""
+                string tg = (isDol ? "DOL " + (dolSide == 1 ? gAU : gAD) + " " : (L.side == 1 ? "BSL " : "SSL ")) + L.name + " " + f_px(L.price) + st
+                f_tag(tgP, tgT, tgTT, tgC, L.price, tg, f_tipLvl(L, isDol, dolSide, band, zoneName), cLiqHue, slotSz)
+                lq += 1
+    // forming session ranges (dotted, no strip): display only
+    if showSess and lq < 15
+        float fh = inAsia ? asH : inLon ? loH : (inNY and iShowHid) ? nyH : na
+        float fl = inAsia ? asL : inLon ? loL : (inNY and iShowHid) ? nyL : na
+        int ft = inAsia ? asHT : inLon ? loHT : nyHT
+        string fn = inAsia ? "Asia" : inLon ? "London" : "NY AM"
+        if not na(fh)
+            for k = 0 to 1
+                line ln = gLqL.get(lq)
+                float pv = k == 0 ? fh : fl
+                line.set_xy1(ln, math.max(nz(ft, time), leftMin), pv)
+                line.set_xy2(ln, time, pv)
+                line.set_color(ln, color.new(cLiqHue, 60))
+                line.set_width(ln, 1)
+                line.set_style(ln, line.style_dotted)
+                f_hideB(gLqB.get(lq))
+                f_hideL(gLqS.get(lq))
+                f_tag(tgP, tgT, tgTT, tgC, pv, fn + (k == 0 ? " H" : " L") + " (forming)", fn + " window still open: its high/low becomes liquidity when the window closes. It cannot be swept yet.", cLiqHue, slotSz)
+                lq += 1
+    if lq < 16
+        for i = lq to 15
+            f_hideL(gLqL.get(i))
+            f_hideB(gLqB.get(i))
+            f_hideL(gLqS.get(i))
+
+    // ---------- grey order blocks ----------
+    array<float> oD = array.new<float>()
+    array<int>   oI = array.new<int>()
+    if obs.size() > 0
+        for i = 0 to obs.size() - 1
+            Zone z = obs.get(i)
+            bool act = z.state == Z_ACTIVE
+            bool showTap = z.state == Z_TAPPED and (pOBTap or iKeepFin)
+            bool showFin = z.state == Z_EXPIRED and iKeepFin
+            float dd = z.dir == 1 ? closeRef - z.top : z.bot - closeRef
+            if (act or showTap or showFin) and math.abs(dd) <= distCap
+                oD.push(act ? math.abs(dd) : 1e6 + math.abs(dd))
+                oI.push(i)
+    int nOB = 0
+    int nOBb = 0
+    int nOBs = 0
+    if oD.size() > 0
+        array<int> ord = oD.sort_indices(order.ascending)
+        for oi in ord
+            Zone z = obs.get(oI.get(oi))
+            bool act = z.state == Z_ACTIVE
+            int cnt = z.dir == 1 ? nOBb : nOBs
+            if nOB < 6 and cnt < pOB
+                box b = gObB.get(nOB)
+                int x1 = math.max(z.leftTime, leftMin)
+                box.set_lefttop(b, x1, z.top)
+                box.set_rightbottom(b, act ? time : nz(z.endTime, time), z.bot)
+                box.set_bgcolor(b, act ? cObFill : color.new(#999999, isLight ? 90 : 93))
+                box.set_border_color(b, z.dir == 1 ? cObBull : cObBear)
+                box.set_border_style(b, not act ? line.style_dotted : z.minorStacked == 1 ? line.style_dashed : line.style_solid)
+                box.set_border_width(b, 1)
+                int pts = z.zscore + z.idmSwept
+                string gl = pts >= 6 ? "A" : pts >= 4 ? "B" : "C"
+                label t = gObT.get(nOB)
+                bool showTag = not isSimple or cnt == 0
+                if showTag
+                    label.set_xy(t, x1, z.dir == 1 ? z.top : z.bot)
+                    label.set_text(t, "OB " + gl + " " + str.tostring(z.strength) + "/8" + (act ? "" : " (used)"))
+                    label.set_style(t, z.dir == 1 ? label.style_label_lower_left : label.style_label_upper_left)
+                    label.set_color(t, cNone)
+                    label.set_textcolor(t, color.new(cFg, act ? 0 : 50))
+                    label.set_size(t, szTag)
+                    label.set_tooltip(t, f_tipOB(z, zoneName, gl, pts, f_ph(dayEndT)))
+                else
+                    f_hideT(t)
+                if z.dir == 1
+                    nOBb += 1
+                else
+                    nOBs += 1
+                nOB += 1
+    if nOB < 6
+        for i = nOB to 5
+            f_hideB(gObB.get(i))
+            f_hideT(gObT.get(i))
+
+    // ---------- pink fair value gaps ----------
+    array<float> fD = array.new<float>()
+    array<int>   fI = array.new<int>()
+    if fvgs.size() > 0
+        for i = 0 to fvgs.size() - 1
+            Zone f = fvgs.get(i)
+            bool alive = f.fState != FV_IFVGFAIL
+            float dd = math.min(math.abs(closeRef - f.top), math.abs(closeRef - f.bot))
+            bool nearOB = false
+            if pFvgNear
+                for k = 0 to math.max(nOB - 1, 0)
+                    if nOB > 0
+                        box ob = gObB.get(k)
+                        float obT = box.get_top(ob)
+                        float obB = box.get_bottom(ob)
+                        if f.bot <= obT + 0.5 * zA and f.top >= obB - 0.5 * zA
+                            nearOB := true
+            if alive and dd <= distCap and (not pFvgNear or nearOB)
+                fD.push(dd)
+                fI.push(i)
+    int nF = 0
+    int nFb = 0
+    int nFs = 0
+    if fD.size() > 0
+        array<int> ord = fD.sort_indices(order.ascending)
+        for oi in ord
+            Zone f = fvgs.get(fI.get(oi))
+            int cnt = f.dir == 1 ? nFb : nFs
+            if nF < 6 and cnt < pFVG
+                bool inv = f.fState == FV_INVERTED or f.fState == FV_IFVGRESP
+                bool faint = f.fState == FV_TAPPED or f.fState == FV_CELOST or f.fState == FV_RESPECTED
+                int x1 = math.max(f.leftTime, leftMin)
+                box b = gFvB.get(nF)
+                box.set_lefttop(b, x1, f.top)
+                box.set_rightbottom(b, time, f.bot)
+                box.set_bgcolor(b, faint ? color.new(cFvgHue, isLight ? 90 : 93) : cFvgFill)
+                box.set_border_color(b, cFvgBrd)
+                box.set_border_style(b, inv ? line.style_dashed : line.style_solid)
+                line ce = gFvL.get(nF)
+                if pFvgCE
+                    float cv = (f.top + f.bot) / 2
+                    line.set_xy1(ce, x1, cv)
+                    line.set_xy2(ce, time, cv)
+                    line.set_color(ce, color.new(cFvgHue, 40))
+                    line.set_style(ce, line.style_dotted)
+                else
+                    f_hideL(ce)
+                label t = gFvT.get(nF)
+                label.set_xy(t, x1, f.dir == 1 ? f.top : f.bot)
+                label.set_text(t, inv ? "IFVG" : "FVG")
+                label.set_style(t, f.dir == 1 ? label.style_label_lower_left : label.style_label_upper_left)
+                label.set_color(t, cNone)
+                label.set_textcolor(t, color.new(cFvgHue, 10))
+                label.set_size(t, szTag)
+                label.set_tooltip(t, f_tipFvg(f, zoneName))
+                if f.dir == 1
+                    nFb += 1
+                else
+                    nFs += 1
+                nF += 1
+    if nF < 6
+        for i = nF to 5
+            f_hideB(gFvB.get(i))
+            f_hideL(gFvL.get(i))
+            f_hideT(gFvT.get(i))
+
+    // ---------- structure: major = solid + "BOS/CHoCH", minor = dashed + "iBOS/iCHoCH" ----------
+    int nX = 0
+    int nI = 0
+    int nSt = 0
+    bool showInt = chartSec < 3600
+    if sevs.size() > 0
+        for i = sevs.size() - 1 to 0
+            StructEv e = sevs.get(i)
+            bool ext = e.code <= EV_XCHOCH
+            bool want = ext ? nX < pXS : (showInt and nI < pIS)
+            if want and nSt < 12
+                color col = ext ? (e.dir == 1 ? cXBull : cXBear) : (e.dir == 1 ? cIBull : cIBear)
+                line ln = gStL.get(nSt)
+                line.set_xy1(ln, math.max(e.t0, leftMin), e.level)
+                line.set_xy2(ln, e.t1, e.level)
+                line.set_color(ln, col)
+                line.set_width(ln, ext ? 2 : 1)
+                line.set_style(ln, ext ? line.style_solid : line.style_dashed)
+                label t = gStT.get(nSt)
+                label.set_xy(t, math.max(nz(e.tMid, e.t1), leftMin), e.level)
+                label.set_text(t, f_sName(e.code) + (f_bit(e.flags, 0) == 1 ? gDOT + "MSS" : ""))
+                label.set_style(t, e.dir == 1 ? label.style_label_down : label.style_label_up)
+                label.set_color(t, cNone)
+                label.set_textcolor(t, color.new(col, 0))
+                label.set_size(t, ext ? size.small : size.tiny)
+                label.set_tooltip(t, f_tipStruct(e, zoneName))
+                if ext
+                    nX += 1
+                else
+                    nI += 1
+                nSt += 1
+    if nSt < 12
+        for i = nSt to 11
+            f_hideL(gStL.get(i))
+            f_hideT(gStT.get(i))
+
+    // ---------- flush right-edge tags: one tag per price slot (same-slot texts are merged) ----------
+    array<int> slots = array.new<int>()
+    array<string> mT = array.new<string>()
+    array<string> mTT = array.new<string>()
+    if tgP.size() > 0
+        for i = 0 to tgP.size() - 1
+            int sIx = slots.indexof(int(math.round(tgP.get(i) / slotSz)))
+            if sIx >= 0
+                mT.set(sIx, mT.get(sIx) + " · " + tgT.get(i))
+                mTT.set(sIx, mTT.get(sIx) + "\n-----\n" + tgTT.get(i))
+            else if slots.size() < 24
+                slots.push(int(math.round(tgP.get(i) / slotSz)))
+                mT.push(tgT.get(i))
+                mTT.push(tgTT.get(i))
+                label t = gTag.get(slots.size() - 1)
+                label.set_xy(t, xTag, tgP.get(i))
+                label.set_style(t, label.style_label_left)
+                label.set_color(t, cTagBg)
+                label.set_textcolor(t, tgC.get(i))
+                label.set_size(t, szTag)
+    int nTg = slots.size()
+    if nTg > 0
+        for i = 0 to nTg - 1
+            label.set_text(gTag.get(i), mT.get(i))
+            label.set_tooltip(gTag.get(i), mTT.get(i))
+    if nTg < 24
+        for i = nTg to 23
+            f_hideT(gTag.get(i))
+
+    // ---------- warnings ----------
+    bool wMissing = iUseW and na(wAtr)
+    if wMissing
+        label.set_xy(gWarn, xTag, close)
+        label.set_text(gWarn, "Weekly data missing: weekly levels are off")
+        label.set_textcolor(gWarn, cFg)
+        label.set_color(gWarn, color.new(#999999, 70))
+        label.set_tooltip(gWarn, "request.security(\"1W\") returned no data on this feed. Daily data is NOT used in its place.")
+    else
+        f_hideT(gWarn)
+//@@END
+
+// =====================================================================================
+// SECTION 9 · DASHBOARD AND COLOUR LEGEND
+// Map: dashboard top right, legend bottom left. Trade: its own dashboard bottom right.
+// =====================================================================================
+//@@MAP
+var table dash = table.new(position.top_right, 2, 4, bgcolor = color.new(chart.bg_color, 10), frame_color = color.new(#999999, 60), frame_width = 1, border_color = color.new(#999999, 85), border_width = 1)
+var table leg  = table.new(position.bottom_left, 2, 11, bgcolor = color.new(chart.bg_color, 10), frame_color = color.new(#999999, 60), frame_width = 1, border_color = color.new(#999999, 85), border_width = 1)
+var table dbgT = table.new(position.middle_right, 1, 21, bgcolor = color.new(chart.bg_color, 10), frame_color = color.new(#999999, 60), frame_width = 1)
+//@@END
+//@@TRADE
+var table dash = table.new(position.bottom_right, 2, 5, bgcolor = color.new(chart.bg_color, 10), frame_color = color.new(#999999, 60), frame_width = 1, border_color = color.new(#999999, 85), border_width = 1)
+//@@END
+
+f_row(table t, int r, string k, string v, color vc, string tip, string sz) =>
+    table.cell(t, 0, r, k, text_color = color.new(chart.fg_color, 30), text_size = sz, text_halign = text.align_left, tooltip = tip)
+    table.cell(t, 1, r, v, text_color = vc, text_size = sz, text_halign = text.align_left, tooltip = tip)
+    0
+
+if barstate.islast
+//@@MAP
+    table.clear(dash, 0, 0, 1, 3)
+//@@END
+//@@TRADE
+    table.clear(dash, 0, 0, 1, 4)
+//@@END
+    if iDash
+        // row 1 · bias
+        string arA = bA == 1 ? gUP : bA == -1 ? gDN : "-"
+        string arB = bB == 1 ? gUP : bB == -1 ? gDN : "-"
+        string biasTxt = biasState == 1 ? bAName + " " + arA + " " + gDOT + " " + bBName + " " + arB + " " + gAU + " BUY only" : biasState == -1 ? bAName + " " + arA + " " + gDOT + " " + bBName + " " + arB + " " + gAD + " SELL only" : "WAIT: " + bAName + " " + arA + " " + bBName + " " + arB
+        string biasTip = biasState == 1 ? "Both " + bAName + " and " + bBName + " external structure are up, so only BUY setups are allowed." : biasState == -1 ? "Both " + bAName + " and " + bBName + " external structure are down, so only SELL setups are allowed." : "The two bias timeframes disagree (or one is ranging). No setups until they agree. Minor CHoCHs never change this; only a close through the protected high/low does."
+        f_row(dash, 0, "Bias", biasTxt, biasState == 1 ? cBull : biasState == -1 ? cBear : cGrey, biasTip, szTbl)
+        // row 2 · time (all clock times in PHT; killzones follow New York summer time automatically)
+        string kzTxt = inRoll ? "Rollover hour: no trading" : inLon ? "London KZ " + gDOT + " ends " + f_hhmm(300 + phOff) + " PHT" : inNY ? "NY AM KZ " + gDOT + " ends " + f_hhmm(nyEndM + phOff) + " PHT" : (iUseLC and inLC) ? "London Close " + gDOT + " ends " + f_hhmm(720 + phOff) + " PHT" : "Next: " + (nyNow >= 300 and nyNow < 420 ? "NY AM " + f_hhmm(420 + phOff) : "London " + f_hhmm(120 + phOff)) + " PHT"
+        string nTxt = newsBlock ? " " + gDOT + " NEWS BLOCK now" : newsTxt != "" ? " " + gDOT + " News " + newsTxt : ""
+        f_row(dash, 1, "Time", kzTxt + nTxt, inKZ and not newsBlock ? cBull : cGrey, "Killzones: London 02:00-05:00 and NY AM 07:00-" + (nyEndM == 600 ? "10" : "09") + ":00 New York time (shown here in Philippine time). Orders are blocked " + str.tostring(iNewsBuf) + " minutes either side of each news time you typed.", szTbl)
+//@@MAP
+        // row 3 · what the map says now
+        float nd = na
+        string nz1 = ""
+        for z in obs
+            if z.state == Z_ACTIVE and (biasState == 0 or z.dir == biasState)
+                float dd = z.dir == 1 ? close - z.top : z.bot - close
+                if dd > 0 and (na(nd) or dd < nd)
+                    nd := dd
+                    nz1 := (z.dir == 1 ? "BUY" : "SELL") + " zone " + f_px(z.bot) + "-" + f_px(z.top)
+        string coach = (nz1 != "" ? "Nearest " + nz1 : "No untouched zone near price") + "\nEntries: add \"XAU SMC v2 Trade\" on a 1m or 5m chart"
+        f_row(dash, 2, "Setup", coach, cFg, "This map never trades. The Trade indicator (on 1m or 5m) checks bias, the first tap of a zone, the 1m/5m confirmation, killzone, news, room to liquidity, size and daily limits.", szTbl)
+        // row 5 · levels
+        string sTxt = ""
+        string rTxt = ""
+        for z in srz
+            if z.role == R_SUPPORT and (sTxt == "" or z.top > str.tonumber(sTxt)) and z.top < closeRef
+                sTxt := str.tostring(z.top)
+            if z.role == R_RESIST and z.bot > closeRef and (rTxt == "" or z.bot < str.tonumber(rTxt))
+                rTxt := str.tostring(z.bot)
+        string dTxt = ""
+        for L in lvls
+            if L.id == dolId
+                dTxt := "DOL " + (dolSide == 1 ? gAU : gAD) + " " + f_px(L.price)
+        string warn = (iUseW and na(wAtr) ? " " + gDOT + " W data missing" : "") + (not na(dBars) and dBars < 250 ? " " + gDOT + " D history short (" + str.tostring(int(dBars)) + ")" : "")
+        string lvTxt = (sTxt != "" ? "S " + f_px(str.tonumber(sTxt)) : nextSup) + " " + gDOT + " " + (rTxt != "" ? "R " + f_px(str.tonumber(rTxt)) : nextRes) + (dTxt != "" ? " " + gDOT + " " + dTxt : "") + warn
+        f_row(dash, 3, "Levels", lvTxt, cFg, "Nearest support (orange) and resistance (blue) areas, and the current draw-on-liquidity guess (a label, not a prediction).", szTbl)
+//@@END
+//@@TRADE
+        string coach = ""
+        if not trades
+            float nd = na
+            string nz1 = ""
+            for z in obs
+                if z.state == Z_ACTIVE
+                    float dd = z.dir == 1 ? close - z.top : z.bot - close
+                    if dd > 0 and (na(nd) or dd < nd)
+                        nd := dd
+                        nz1 := (z.dir == 1 ? "BUY" : "SELL") + " zone " + f_px(z.bot) + "-" + f_px(z.top)
+            coach := "The trade assistant works on 1m and 5m charts" + (nz1 != "" ? " " + gDOT + " nearest " + nz1 : "")
+        else if limitsHit
+            coach := "STOP for today: " + (consec >= iMaxLoss ? str.tostring(consec) + " losses in a row" : dayTr >= iMaxTr ? str.tostring(dayTr) + " trades taken" : "daily loss limit")
+        else if pbLive.size() > 0
+            PositionBox lp = pbLive.last()
+            coach := lp.state == PB_PENDING ? "Order pending: " + (lp.dir == 1 ? "BUY" : "SELL") + " limit " + f_px(lp.entry) + " (" + str.tostring(lp.barsPending) + "/" + str.tostring(iMaxPend) + " bars)" : "In trade: manage SL " + f_px(lp.sl) + " / TP " + f_px(lp.tp1)
+        else if su.state == 1
+            Zone z = f_findZone(obs, su.zid)
+            int left = int(math.max(0, math.ceil((su.winEnd - time) / 60000)))
+            string need = iEntry == EntryMode.limitIfvg ? "an inversion gap" : iEntry == EntryMode.limitFvg ? "a structure shift + gap" : "an inversion gap or a structure shift"
+            coach := (na(z) ? "Zone" : "OB " + f_px(z.bot) + "-" + f_px(z.top)) + " tapped " + gDOT + " watch " + chartName + " for " + need + " (" + str.tostring(left) + " min left)"
+        else if biasState == 0
+            coach := "Wait: " + bAName + " and " + bBName + " disagree"
+        else if not inKZ
+            coach := "Wait for the next killzone"
+        else
+            float nd = na
+            string nz1 = ""
+            for z in obs
+                if z.state == Z_ACTIVE and z.dir == biasState and z.minorStacked == 0
+                    float dd = z.dir == 1 ? close - z.top : z.bot - close
+                    if dd > 0 and (na(nd) or dd < nd)
+                        nd := dd
+                        nz1 := f_px(z.bot) + "-" + f_px(z.top)
+            coach := nz1 != "" ? "Wait for price to reach " + (biasState == 1 ? "BUY" : "SELL") + " zone " + nz1 : "Wait: " + zoneName + " sweep + break to make a zone"
+        if iLearn and coachNote != ""
+            coach := coach + "\nLast: " + coachNote
+        f_row(dash, 2, "Setup", coach, cFg, "The coach line says what the rules are waiting for. A signal needs: bias, a first tap of a good zone, a 1m/5m confirmation inside a killzone, no news, nearest liquidity >= " + str.tostring(iMinRR, "0.0") + "R, room to the next daily/weekly area, a stop you can afford at 0.01 lot, and daily limits OK.", szTbl)
+        // row 4 · last trade
+        f_row(dash, 3, "Last trade", lastTrade + (lastSkip != "" ? "\n" + lastSkip : ""), cFg, "The latest order and its result. SKIP lines explain setups the rules ignored.", szTbl)
+        // row 6 · statistics (per setup; missed and skipped setups are in the denominator)
+        int denom = stSetups - stSkipped
+        float perSetup = denom > 0 ? stSumNet / denom : 0.0
+        float perFill = stFilled > 0 ? stFillR / stFilled : 0.0
+        string stTxt = "Setups " + str.tostring(stSetups) + " " + gDOT + " fills " + str.tostring(stFilled) + " " + gDOT + " W" + str.tostring(stWins) + " L" + str.tostring(stLosses) + " " + gDOT + " " + (perSetup >= 0 ? "+" : "") + str.tostring(perSetup, "0.00") + "R/setup net"
+        f_row(dash, 4, "Stats", stTxt, cFg, "On the loaded history. Setups include skipped (" + str.tostring(stSkipped) + "), missed winners (" + str.tostring(stMissed) + ") and cancelled orders (" + str.tostring(stCancel) + "). Per fill (gross): " + str.tostring(perFill, "0.00") + "R. Net = after spread $" + str.tostring(iSpread, "0.00") + " and commission $" + str.tostring(iComm, "0.00") + "/lot. Not proof of an edge: 200+ setups are needed.", szTbl)
+
+//@@END
+//@@MAP
+    // colour legend
+    table.clear(leg, 0, 0, 1, 10)
+    if pLegend
+        array<color>  lc = array.from(cObFill, cFvgFill, cSupFill, cResFill, cLiqBand, cLiqBandD, cXBull, cIBear, color.new(cTpHue, 70), color.new(#999999, 70))
+        array<string> lt = array.from("Grey box = order block (green edge buy / red edge sell)", "Pink = fair value gap", "Orange = support area (daily)", "Blue = resistance area (daily)", "Yellow line + strip = liquidity / sweep pocket", "Thick yellow = DOL (next target guess)", "Solid line = major structure (BOS / CHoCH)", "Dashed = minor (iBOS / iCHoCH)", "Green / red box = trade plan (TP / SL)", "Grey dotted / SKIP = cancelled or ignored")
+        for i = 0 to 9
+            table.cell(leg, 0, i, "  ", bgcolor = lc.get(i), text_size = size.tiny)
+            table.cell(leg, 1, i, lt.get(i), text_color = color.new(chart.fg_color, 20), text_size = size.tiny, text_halign = text.align_left)
+        table.cell(leg, 0, 10, "", text_size = size.tiny)
+        table.cell(leg, 1, 10, "XAU SMC " + BUILD + " " + gDOT + " " + str.tostring(iPreset), text_color = color.new(chart.fg_color, 40), text_size = size.tiny, text_halign = text.align_left, tooltip = "Educational tool. There is no peer-reviewed evidence that order blocks, fair value gaps or liquidity sweeps beat randomly chosen zones; placebo tests found no difference, and on gold the London sweep of the Asian range reversed only about half the time. Forward-test on demo or with the smallest size. Not financial advice. Gold can move $10 or more in seconds around news. Always use a stop loss.")
+
+    // debug table: last 20 events (Pro or Custom with Debug mode on)
+    table.clear(dbgT, 0, 0, 0, 20)
+    if pDbgTable and dbgList.size() > 0
+        table.cell(dbgT, 0, 0, "Last events (NY time)", text_color = chart.fg_color, text_size = size.tiny)
+        for i = 0 to dbgList.size() - 1
+            table.cell(dbgT, 0, i + 1, dbgList.get(i), text_color = color.new(chart.fg_color, 20), text_size = size.tiny, text_halign = text.align_left)
+
+// =====================================================================================
+// SECTION 10 · ALERTS (one combined message per closed bar) AND DEBUG OUTPUTS
+// =====================================================================================
+//@@END
+
+// =====================================================================================
+// SECTION 10 · ALERTS (one combined message per closed bar) AND DEBUG OUTPUTS
+// =====================================================================================
+//@@MAP
+if isConf and biasState != prevBias
+    if iAlBias and bar_index > 0
+        alertMsg := f_alert(alertMsg, "XAU v2 | BIAS_CHANGE | " + bAName + " " + str.tostring(bA) + " / " + bBName + " " + str.tostring(bB) + " | " + (biasState == 1 ? "LONG_OK" : biasState == -1 ? "SHORT_OK" : "WAIT") + " | " + f_ph(time) + " PHT")
+    prevBias := biasState
+//@@END
+if barstate.isconfirmed and alertMsg != ""
+    alert(alertMsg + " | " + f_ph(time) + " PHT", alert.freq_once_per_bar_close)
+
+//@@MAP
+if iDump and dbgOn and barstate.isconfirmed and chartSec == zoneSec
+    log.info("BAR;" + str.format_time(time, "yyyy-MM-dd'T'HH:mm", TZ_NY) + ";" + str.tostring(open, "#.#####") + ";" + str.tostring(high, "#.#####") + ";" + str.tostring(low, "#.#####") + ";" + str.tostring(close, "#.#####"))
+
+// Data Window values for the acceptance tests (Debug mode only)
+float dbObT = na
+float dbObB = na
+float dbObL = na
+float dbLq  = na
+float dbSt  = na
+float dbSb  = na
+float dbRt  = na
+float dbRb  = na
+if iDebug
+    float bd = na
+    for z in obs
+        if z.state == Z_ACTIVE
+            float dd = math.min(math.abs(close - z.top), math.abs(close - z.bot))
+            if na(bd) or dd < bd
+                bd := dd
+                dbObT := z.top
+                dbObB := z.bot
+                dbObL := z.leftTime
+    float bl = na
+    for L in lvls
+        if L.state == LV_ARMED and not L.hidden
+            float dd = math.abs(close - L.price)
+            if na(bl) or dd < bl
+                bl := dd
+                dbLq := L.price
+    for z in srz
+        if z.role == R_SUPPORT and (na(dbSt) or z.top > dbSt)
+            dbSt := z.top
+            dbSb := z.bot
+        if z.role == R_RESIST and (na(dbRb) or z.bot < dbRb)
+            dbRt := z.top
+            dbRb := z.bot
+plot(iDebug ? dbObT : na, "Nearest OB top", display = display.data_window)
+plot(iDebug ? dbObB : na, "Nearest OB bottom", display = display.data_window)
+plot(iDebug ? dbObL : na, "Nearest OB left time (ms)", display = display.data_window)
+plot(iDebug ? dbSt : na, "Nearest support top", display = display.data_window)
+plot(iDebug ? dbSb : na, "Nearest support bottom", display = display.data_window)
+plot(iDebug ? dbRt : na, "Nearest resistance top", display = display.data_window)
+plot(iDebug ? dbRb : na, "Nearest resistance bottom", display = display.data_window)
+plot(iDebug ? dbLq : na, "Nearest liquidity level", display = display.data_window)
+plot(iDebug ? closeRef : na, "closeRef (zone-TF close)", display = display.data_window)
+plot(iDebug ? biasState : na, "biasState (+1 long, -1 short, 0 wait)", display = display.data_window)
+plot(iDebug ? dBars : na, "HTF0: daily bars seen", display = display.data_window)
+plot(iDebug ? wBars : na, "HTF0: weekly bars seen", display = display.data_window)
+plot(iDebug ? zAtr : na, "Zone-TF ATR(14)", display = display.data_window)
+//@@END
