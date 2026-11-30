@@ -11,10 +11,10 @@ Bar Replay tip: right-click the chart → Bar Replay → pick the date → step 
 
 | ID | Chart | Steps | Expected | Pass |
 |---|---|---|---|---|
-| T0-1 | M5, OANDA:XAUUSD | Paste `XAU_SMC_v3.pine`, Save, Add to chart | No red error. Name "XAU SMC v3.0-r2" in the legend. The Pine Editor should show no yellow warnings. If an error appears, send the **whole line with its number**. | ☐ |
+| T0-1 | M5, OANDA:XAUUSD | Paste `XAU_SMC_v3.pine`, Save, Add to chart | No red error. Name "XAU SMC v3.0-r3" in the legend. The Pine Editor should show no yellow warnings. If an error appears, send the **whole line with its number**. | ☐ |
 | T0-2 | M5 | Reload the chart (F5). Watch the loading time | Loads without "Calculation takes too long". If it does appear: set *Draw history only for the last N bars* (group 17) to 5000 and tell me | ☐ |
 | T0-3 | M15, 1H, 4H, 1D | Switch timeframes | No error on any timeframe. 4H/1D: no session boxes, no shading | ☐ |
-| T0-4 | M5 | Dashboard top right, panel top left, bar at the bottom | Simple preset: 11 dashboard rows; panel header `XAU SMC v3.0-r2 · Simple · Strict`, six ✔ feature rows, today's session times in PHT; bottom bar with 11 columns (Symbol … RR) | ☐ |
+| T0-4 | M5 | Dashboard top right, panel top left, bar at the bottom | Simple preset: 11 dashboard rows; panel header `XAU SMC v3.0-r3 · Simple · Strict`, six ✔ feature rows, today's session times in PHT; bottom bar with 11 columns (Symbol … RR) | ☐ |
 | T0-5 | M5 | Order blocks, range | Grey boxes tagged `Demand Zone · OB n/8` / `Supply Zone · OB n/8`; faint red `Premium Zone` above the EQ line and green `Discount Zone` below; `Liquidity Sweep · …` labels at sweep wicks; cyan `Market Shift` labels | ☐ |
 
 ## 1. Sessions and killzones (S-)
@@ -29,6 +29,7 @@ Bar Replay tip: right-click the chart → Bar Replay → pick the date → step 
 | S-7 | M5 and M15, same day | Hover the London tag on both charts | Same high / low to the cent on both charts | ☐ |
 | S-8 | 1H, then 4H and 1D | Boxes and shading | 1H: boxes + shading; 4H/1D: none | ☐ |
 | S-9 | M5, any Wed 05:55–07:00 | Background and markers | Darker grey rollover shading 05:55–07:05; no SETUP or signal markers inside it | ☐ |
+| S-11 | M5, during and after the London session | Purple / blue / orange session lines | `London high` / `London low` follow the session's high / low while it runs; `London open` (dotted) starts at the 16:00 candle (winter); `London close` (dashed) appears when the session ends; all four keep extending to the right until the next London session starts. Same for Asia and New York | ☐ |
 | S-10 | M5, Mon 1 Dec 2025 (the screenshot's date) | Hover the tags | Asia 08:00–17:00, London **16:00–01:00**, NY **21:00–06:00** | ☐ |
 
 ## 2. Previous day / week levels (D-)

@@ -10,7 +10,13 @@ it shows nothing, and the dashboard tells you why.
 > compiled-token limit). If TradingView shows a red
 > error, copy the **whole error line with its line number** and send it back. Do not edit the code yourself.
 
-Build tag: `v3.0-r2` (shown in the indicator name and in the top-left panel).
+Build tag: `v3.0-r3` (shown in the indicator name and in the top-left panel).
+
+**r3 changes:** fixed TradingView error CE10295 ("the main body of the script is too long"): every large block now runs
+inside a function and the values that change from bar to bar live in one state object, so the main body is about a third
+of r2's size (smaller than v2's, which TradingView accepted). Added **session lines**: for Asia, London and New York the
+high and low (solid), open (dotted) and close (dashed, added when the session ends) are drawn from the session's first
+candle and keep extending to the right until that session opens again (settings group 6).
 
 **r2 changes:** fixed TradingView error CE10235 (a function ended with an `if` block whose branches returned different
 types), fixed the CW10026 inline-title warnings and the `time()`-inside-a-ternary warnings, and added the visual pieces of
@@ -67,6 +73,7 @@ In **Log-all** mode the indicator sends **no alerts at all** (research mode).
 | Orange / blue box `D support ×3` | Support (below price) / resistance (above price) from H4, D and W swing points |
 | Yellow line `PDL 3,641.30` | Liquidity: PDH/PDL, PWH/PWL, Asia H/L, LDN H/L, NY H/L (killzone extremes), EQH/EQL, M15 range H/L, H1/H4 swings. `✔` + dotted = swept today. `· DOL` = the nearest target in the bias direction. |
 | Dotted / dashed / solid outline `ASIA` / `LONDON` / `NEW YORK` | Session boxes in each city's own time zone (they move by themselves with daylight saving). Hover the tag for the PHT times. |
+| Purple / blue / orange lines `Asia high 3,998.25`, `London low …`, `New York open …`, `… close …` | Session high / low (solid), open (dotted) and close (dashed) of the latest Asia, London and New York session, from the session's first candle to the current candle. Hover a tag for its meaning. |
 | Dotted yellow outline `Asian range` | 20:00–00:00 New York; its high/low become liquidity when it ends |
 | Grey background | London or NY AM killzone (the only signal windows). Red background = news block. Darker grey = rollover. |
 | `BOS` / `CHoCH` (solid), `iBOS` / `iCHoCH` (dashed) | M15 major / minor structure breaks by candle close |
@@ -160,7 +167,7 @@ pre-filled to 29 Jun 2027.
 **6 · Sessions & time** — `asiaSess` 0900-1800 (Tokyo time) · `lonSess` 0800-1700 (London) · `nySess` 0800-1700 (New
 York) · `kzAsia` 2000-0000 · `kzLondon` 0200-0500 · `kzNYAM` 0700-1000 · `kzNYAMEnd` 10:00 (09:00) · `useLondonClose`
 false, `kzLC` 1000-1200 · `rollBlock` 1655-1805 (all NY time) · `showSessBoxes` true · `sessColorMode` Neutral
-(Coloured) · `shadeKZ` true.
+(Coloured) · `shadeKZ` true · session high / low lines true · session open / close lines true.
 
 **7 · Levels** — `pdSource` Intraday 17:00 NY (Daily feed: used only if the D candle opens 17:00/18:00 NY) ·
 `useWeeklyLevels` true · `roundStep` 50 (10, 25, 100).
@@ -254,7 +261,7 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 |---|---|
 | `XAU_SMC_v3.pine` | The indicator (generated — edit `build/parts/` and re-run the assembler) |
 | `build/parts/*.pine` | Source in six parts: header & inputs, types, timeframe engine, main per-bar logic, trade engine, drawing & dashboard |
-| `build/tools/` | `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `shadowcheck.py` (redeclarations), `est.py` (size estimate), `split_parse.py` |
+| `build/tools/` | `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `shadowcheck.py` (redeclarations), `mainbody.py` (CE10295: size of the main body), `fnglobals.py` (global reassignment inside functions), `est.py` (size estimate), `split_parse.py` |
 | `reference/` | Python twin of the rules (time, news, no-trade zone, ladder & sizing, trade state machine, gates & score) |
 | `reference/tests/test_v3.py` | 45 tests for the numeric acceptance tests (TM1–TM12, N-, W-, D-, S-, Q-) |
 | `reference/tools/` | `shadow_stats.py` (allowed vs blocked expectancy from Pine Logs), `news_check.py` |

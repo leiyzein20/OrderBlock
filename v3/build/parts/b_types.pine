@@ -167,6 +167,16 @@ type SessBox
     box   bx
     label tag
     bool  done = false
+    float op
+    float cp
+    line  lnO
+    line  lnH
+    line  lnL
+    line  lnC
+    label lbO
+    label lbH
+    label lbL
+    label lbC
 
 // The signal window opened by the first tap of an order block.
 type Win
@@ -269,7 +279,64 @@ type Cand
     string mode
     string tip
 
+// All values that change from bar to bar live in ONE state object, so the logic can sit inside functions
+// (Pine functions cannot reassign global variables, but they can change the fields of an object).
+type St
+    int    obN = 0
+    int    lastMssDir = 0
+    int    lastMssT = 0
+    float  pdhV
+    float  pdlV
+    bool   wMissing = false
+    float  dH
+    float  dL
+    int    dHt
+    int    dLt
+    float  wH
+    float  wL
+    int    wHt
+    int    wLt
+    int    wSt
+    bool   chopOn = false
+    bool   ntzPrev = false
+    int    biasPrev = 0
+    int    nBad = 0
+    int    nPtr = 0
+    bool   postF = false
+    bool   postFkz = false
+    int    lastWarn = -1
+    int    lastStale = 0
+    int    dayTrades = 0
+    int    dayLosses = 0
+    float  dayPnL = 0.0
+    bool   limSent = false
+    int    candN = 0
+    int    trigSkips = 0
+    int    sA = 0
+    int    sB = 0
+    float  sAR = 0.0
+    float  sBR = 0.0
+    int    sFill = 0
+    int    sMiss = 0
+    float  sMfe = 0.0
+    float  sMae = 0.0
+    line   eqLn
+    label  eqLb
+    box    pzBx
+    box    dzBx
+    int    dolI = -1
+    string AL = ""
+    string sweepInfo = ""
+    bool   mssUp = false
+    bool   mssDn = false
+    bool   ifUp = false
+    bool   ifDn = false
+    float  ifTop
+    float  ifBot
+    int    sigDir = 0
+
 // ── Global state ────────────────────────────────────────────────────────────────────────────────────
+var St S = St.new()
 var array<Lvl>  LV   = array.new<Lvl>()      // liquidity registry
 var array<Swp>  SW   = array.new<Swp>()      // sweep log (latest 40)
 var array<OB>   OBS  = array.new<OB>()       // zone order blocks

@@ -24,18 +24,14 @@ f_lvTip(Lvl l) =>
     string what = l.grp == 1 ? "previous gold-day " + (l.side == 1 ? "high" : "low") : l.grp == 2 ? "previous week " + (l.side == 1 ? "high" : "low") : l.grp == 3 ? "Asian range (20:00-00:00 NY) " + (l.side == 1 ? "high" : "low") : l.grp == 4 ? "London killzone " + (l.side == 1 ? "high" : "low") : l.grp == 5 ? "NY AM killzone " + (l.side == 1 ? "high" : "low") : l.grp == 6 ? "equal " + (l.side == 1 ? "highs" : "lows") + " (" + str.tostring(l.touches) + " touches)" : l.grp == 7 ? zNm + " range " + (l.side == 1 ? "high" : "low") : f_tfName(l.grp == 8 ? "60" : "240") + " swing " + (l.side == 1 ? "high" : "low")
     l.name + " " + f_px(l.price) + " — " + what + " (tier T" + str.tostring(l.tier) + ").\n" + (l.side == 1 ? "Buy-side liquidity: stops sit above it." : "Sell-side liquidity: stops sit below it.") + "\n" + (l.swN > 0 ? "SWEPT at " + f_pht(l.swT) + " PHT" + (l.outc == 1 ? " and confirmed." : ".") : "ARMED (not swept yet). A sweep = a wick through it and a close back inside.") + "\nIt is something that must be swept before a setup, something that blocks the path (R:R gate) or a TP3 target — not a promise that price gets there."
 
-var line  eqLn = na
-var label eqLb = na
-var box   pzBx = na
-var box   dzBx = na
-int dolI = -1
 if refresh or barstate.islast
     float bd = 1e12
     for [k, l] in LV
         if bias != 0 and l.st == 0 and l.swN == 0 and l.tier <= 2 and bias * (l.price - close) > 0 and math.abs(l.price - close) < bd
             bd := math.abs(l.price - close)
-            dolI := k
-if refresh
+            S.dolI := k
+// redraw the zone layers (order blocks, gaps, S/R, liquidity, premium / discount, session lines)
+f_refresh() =>
     int tN = time_close
     array<float> PD = array.new<float>()
     array<int>   PG = array.new<int>()
@@ -109,7 +105,7 @@ if refresh
             bool sw = l.swN > 0
             int x2 = sw and not na(l.swT) ? l.swT + zMs : tN
             color lc = color.new(C_LIQ, sw ? 60 : 0)
-            string tx = l.name + " " + f_px(l.price) + (sw ? " " + G_OK : "") + (j == dolI ? " · DOL" : "")
+            string tx = l.name + " " + f_px(l.price) + (sw ? " " + G_OK : "") + (j == S.dolI ? " · DOL" : "")
             string ltip = f_lvTip(l)
             if na(l.ln)
                 l.ln := line.new(l.t, l.price, x2, l.price, xloc.bar_time, extend.none, lc, sw ? line.style_dotted : line.style_solid, 1)
@@ -131,25 +127,35 @@ if refresh
     // range middle (EQ) with the premium (upper) and discount (lower) halves of the locked range
     float eqv = (eZ.rgLo + eZ.rgHi) / 2
     if not na(eqv)
-        if na(eqLn)
-            eqLn := line.new(eZ.rgT, eqv, tN, eqv, xloc.bar_time, extend.none, color.new(C_GRY, 30), line.style_dotted, 1)
-            eqLb := label.new(tN, eqv, "", xloc.bar_time, yloc.price, C_NONE, label.style_label_left, color.new(C_GRY, 20), size.tiny, tooltip = "EQ = the 50% line of the locked " + zNm + " range. Below = discount (longs score DISCOUNT), above = premium (shorts score).")
-        eqLn.set_xy1(eZ.rgT, eqv)
-        eqLn.set_xy2(tN, eqv)
-        eqLb.set_xy(tN, eqv)
-        eqLb.set_text(zNm + " EQ " + f_px(eqv))
+        if na(S.eqLn)
+            S.eqLn := line.new(eZ.rgT, eqv, tN, eqv, xloc.bar_time, extend.none, color.new(C_GRY, 30), line.style_dotted, 1)
+            S.eqLb := label.new(tN, eqv, "", xloc.bar_time, yloc.price, C_NONE, label.style_label_left, color.new(C_GRY, 20), size.tiny, tooltip = "EQ = the 50% line of the locked " + zNm + " range. Below = discount (longs score DISCOUNT), above = premium (shorts score).")
+        S.eqLn.set_xy1(eZ.rgT, eqv)
+        S.eqLn.set_xy2(tN, eqv)
+        S.eqLb.set_xy(tN, eqv)
+        S.eqLb.set_text(zNm + " EQ " + f_px(eqv))
         if nRng >= 1
-            if na(pzBx)
-                pzBx := box.new(eZ.rgT, eZ.rgHi, tN, eqv, C_NONE, 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_BEAR, dark ? 92 : 90), "Premium Zone", size.tiny, color.new(C_BEAR, 30), text.align_center, text.align_top)
-                dzBx := box.new(eZ.rgT, eqv, tN, eZ.rgLo, C_NONE, 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_BULL, dark ? 92 : 90), "Discount Zone", size.tiny, color.new(C_BULL, 30), text.align_center, text.align_bottom)
-            pzBx.set_lefttop(eZ.rgT, eZ.rgHi)
-            pzBx.set_rightbottom(tN, eqv)
-            dzBx.set_lefttop(eZ.rgT, eqv)
-            dzBx.set_rightbottom(tN, eZ.rgLo)
-    // live session tooltips
+            if na(S.pzBx)
+                S.pzBx := box.new(eZ.rgT, eZ.rgHi, tN, eqv, C_NONE, 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_BEAR, dark ? 92 : 90), "Premium Zone", size.tiny, color.new(C_BEAR, 30), text.align_center, text.align_top)
+                S.dzBx := box.new(eZ.rgT, eqv, tN, eZ.rgLo, C_NONE, 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_BULL, dark ? 92 : 90), "Discount Zone", size.tiny, color.new(C_BULL, 30), text.align_center, text.align_bottom)
+            S.pzBx.set_lefttop(eZ.rgT, eZ.rgHi)
+            S.pzBx.set_rightbottom(tN, eqv)
+            S.dzBx.set_lefttop(eZ.rgT, eqv)
+            S.dzBx.set_rightbottom(tN, eZ.rgLo)
+    // live session tooltips and the session lines, extended to the current candle
     for [j, cb] in SCUR
-        if not na(cb) and not cb.done
-            cb.tag.set_tooltip(f_sessTip(j, cb.t0, cb.hi, cb.lo))
+        if not na(cb)
+            if not cb.done and not na(cb.tag)
+                cb.tag.set_tooltip(f_sessTip(j, cb.t0, cb.hi, cb.lo))
+            for ln in array.from(cb.lnO, cb.lnH, cb.lnL, cb.lnC)
+                if not na(ln)
+                    ln.set_x2(tN)
+            for lb in array.from(cb.lbO, cb.lbH, cb.lbL, cb.lbC)
+                if not na(lb)
+                    lb.set_x(tN)
+    true
+if refresh
+    f_refresh()
 
 // ── 10. Dashboard (top right) and legend (bottom left) ──────────────────────────────────────────────
 f_stTxt(int r) => r == 1 ? "Bullish" : r == -1 ? "Bearish" : r == 2 ? "Ranging" : r == 3 ? "Ranging (" + G_UP + ")" : r == -3 ? "Ranging (" + G_DN + ")" : "—"
@@ -179,11 +185,8 @@ f_winTxt(int k) =>
     int te = f_at(time, tz, WE.get(k))
     f_pht(ts) + "–" + f_pht(te <= ts ? te + DAY : te)
 var table GT = table.new(position.bottom_right, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1)
-if barstate.islast
-    DK.clear()
-    DV.clear()
-    DC.clear()
-    DTT.clear()
+// the live position, the candidate to show (live trade or today's latest) and the active signal window
+f_ctx() =>
     Pos live = na
     for p in POS
         if not p.isShadow
@@ -200,16 +203,24 @@ if barstate.islast
     for w in WIN
         if not na(w) and not w.done and time < w.endT
             aw := w
+    [live, cs, aw]
+
+// dashboard rows (top right)
+f_dashRows(Pos live, Cand cs, Win aw) =>
+    DK.clear()
+    DV.clear()
+    DC.clear()
+    DTT.clear()
     // rows 1-4: MTF directions from market structure
     f_dr("H4", f_stTxt(rH4), f_stCol(rH4), f_mtfTip(eH4, "H4", rH4))
     f_dr("H1", f_stTxt(rH1), f_stCol(rH1), f_mtfTip(eH1, "H1", rH1))
     f_dr(zNm, f_stTxt(rZ) + (na(eZ.chop) ? "" : " · CHOP " + str.tostring(eZ.chop, "0")), f_stCol(rZ), f_mtfTip(eZ, zNm, rZ) + "\n" + zNm + " can be Ranging by structure (allowed, scores 0 on ALIGN15) — choppy by CHOP is the no-trade zone.")
     f_dr("M5", isM5 ? f_stTxt(r5) + (e5.iT != 0 ? " (i" + (e5.iT == 1 ? G_UP : G_DN) + ")" : "") : isM15 ? "open M5" : "—", isM5 ? f_stCol(r5) : C_GRY, isM5 ? "M5 never sets the bias — it is the trigger. The small arrow is the M5 internal (minor) trend: 'Bearish (i" + G_UP + ")' = a minor upturn inside a minor downtrend, which is often what a long trigger looks like." : "The M5 row is computed on the M5 chart only. Open the M5 chart for the trigger.")
     f_dr("Bias", biasTxt, bias == 1 ? C_BULL : bias == -1 ? C_BEAR : C_GRY, "BUY only = H4 and H1 both Bullish by structure. SELL only = both Bearish. Anything else = WAIT (no trades in either direction)." + (htfChopWait ? " A choppy H4 / H1 (CHOP ≥ " + str.tostring(chopHi) + ") also means WAIT." : ""))
-    string ntzTip = "NO-TRADE blocks new signals when the " + zNm + " chart is choppy or the M5 chart is unusually quiet. It is evaluated on closed candles, so it cannot flicker inside a candle.\nNow: CHOP " + f_r1(nz(chopSel)) + " (on at " + str.tostring(chopHi) + ", off below " + str.tostring(chopHi - chopExitHyst) + ")" + (chopOn ? " ON" : "") + " · whipsaw flips " + str.tostring(whip15) + "/" + str.tostring(whipFlips) + " · EQ crosses " + str.tostring(eqx15) + "/" + str.tostring(eqCrossMax) + (isM5 ? " · M5 ATR ratio " + str.tostring(atrRatio, "0.00") + (deadVol ? " (dead)" : "") : " · dead-vol check runs on M5") + (useADX ? " · ADX " + f_r1(nz(eZ.adx)) : "") + (useER ? " · ER " + str.tostring(nz(eZ.er), "0.00") : "") + "\nThis protects you from whipsaws; it is not a forecast."
+    string ntzTip = "NO-TRADE blocks new signals when the " + zNm + " chart is choppy or the M5 chart is unusually quiet. It is evaluated on closed candles, so it cannot flicker inside a candle.\nNow: CHOP " + f_r1(nz(chopSel)) + " (on at " + str.tostring(chopHi) + ", off below " + str.tostring(chopHi - chopExitHyst) + ")" + (S.chopOn ? " ON" : "") + " · whipsaw flips " + str.tostring(whip15) + "/" + str.tostring(whipFlips) + " · EQ crosses " + str.tostring(eqx15) + "/" + str.tostring(eqCrossMax) + (isM5 ? " · M5 ATR ratio " + str.tostring(atrRatio, "0.00") + (deadVol ? " (dead)" : "") : " · dead-vol check runs on M5") + (useADX ? " · ADX " + f_r1(nz(eZ.adx)) : "") + (useER ? " · ER " + str.tostring(nz(eZ.er), "0.00") : "") + "\nThis protects you from whipsaws; it is not a forecast."
     f_dr("No-trade", warm ? "warming up" : ntz ? "NO-TRADE: " + ntzWhy : "OK" + (shockVol ? " ⚡ news-like bar" : ""), warm ? C_GRY : ntz ? C_AMB : C_BULL, ntzTip)
     string nTip = newsBlock ? "NEWS BLOCK: " + NWN.get(nIdx) + " (tier " + (NWTi.get(nIdx) == 3 ? "FOMC" : str.tostring(NWTi.get(nIdx))) + ") at " + f_pht(NWT.get(nIdx)) + " PHT (" + str.format_time(NWT.get(nIdx), "HH:mm", NY) + " New York)" + (NWQ.get(nIdx) ? " (unconfirmed)" : "") + ". No new trades " + f_pht(NWF.get(nIdx)) + "–" + f_pht(NWTo.get(nIdx)) + " PHT.\nSpreads often jump several dollars at the release; a $4 stop can be hit by spread alone.\nIf you are in a trade, the stop is NOT moved for you." : newsSoon ? "Next: " + NWN.get(nNext) + " at " + f_pht(NWT.get(nNext)) + " PHT" + (NWQ.get(nNext) ? " (unconfirmed)" : "") + ". Block " + f_pht(NWF.get(nNext)) + "–" + f_pht(NWTo.get(nNext)) + " PHT." : "Pine has no live economic calendar. This list is typed in the settings (New York time)."
-    f_dr("News", newsTxt, newsCol, nTip + "\nList valid to " + validTo + (nBad > 0 ? ". " + str.tostring(nBad) + " lines could not be read — check their format: YYYY-MM-DD HH:MM NAME TIER [?]." : "."))
+    f_dr("News", newsTxt, newsCol, nTip + "\nList valid to " + validTo + (S.nBad > 0 ? ". " + str.tostring(S.nBad) + " lines could not be read — check their format: YYYY-MM-DD HH:MM NAME TIER [?]." : "."))
     int lkS = f_kzStart(4)
     int nkS = f_kzStart(5)
     string sessTxt = inRoll ? "Rollover — no trades" : kzNow > 0 ? f_kzName(kzNow) + " · ends " + f_pht(f_kzEnd(kzNow == 1 ? 4 : kzNow == 2 ? 5 : 6)) + " PHT" : "Next: " + (lkS < nkS ? "London KZ " + f_pht(lkS) : "NY AM KZ " + f_pht(nkS)) + " PHT"
@@ -251,14 +262,14 @@ if barstate.islast
             for j = 0 to 8
                 gTx += gn.get(j) + (str.substring(cs.bits, j, j + 1) == "1" ? G_OK : G_NO) + " "
         f_dr("Gates", gTx, color(na), "TR trend · ST structure · LQ liquidity sweep · PO first touch · TG M5 trigger · CH not choppy · RR room · TM killzone/news/rollover · SZ size and daily limits. The first " + G_NO + " names the SKIP.")
-        string lvTx = "PDH " + (na(pdhV) ? "—" : f_px(pdhV)) + " · PDL " + (na(pdlV) ? "—" : f_px(pdlV)) + (dolI >= 0 ? " · DOL " + (bias == 1 ? G_UP : G_DN) + " " + f_px(LV.get(dolI).price) : "") + (pdSource == PdSrc.daily and not dFeedOK ? " · D bar ≠ gold day → intraday PDH/PDL" : "") + (useWeeklyLevels and wMissing ? " · W missing" : "")
-        string stTx = "Setups " + str.tostring(sA + sB) + " · allowed " + str.tostring(sA) + " (" + f_sg(sA > 0 ? sAR / sA : 0.0, "0.0") + "R) · blocked " + str.tostring(sB) + " (" + f_sg(sB > 0 ? sBR / sB : 0.0, "0.0") + "R)"
+        string lvTx = "PDH " + (na(S.pdhV) ? "—" : f_px(S.pdhV)) + " · PDL " + (na(S.pdlV) ? "—" : f_px(S.pdlV)) + (S.dolI >= 0 ? " · DOL " + (bias == 1 ? G_UP : G_DN) + " " + f_px(LV.get(S.dolI).price) : "") + (pdSource == PdSrc.daily and not dFeedOK ? " · D bar ≠ gold day → intraday PDH/PDL" : "") + (useWeeklyLevels and S.wMissing ? " · W missing" : "")
+        string stTx = "Setups " + str.tostring(S.sA + S.sB) + " · allowed " + str.tostring(S.sA) + " (" + f_sg(S.sA > 0 ? S.sAR / S.sA : 0.0, "0.0") + "R) · blocked " + str.tostring(S.sB) + " (" + f_sg(S.sB > 0 ? S.sBR / S.sB : 0.0, "0.0") + "R)"
         string gStat = ""
         array<string> gc = array.from("BIAS", "STRUCT", "LIQ", "POI", "TRIG", "CHOP", "RR", "TIME", "SIZE")
         for j = 0 to 8
             if GBn.get(j) > 0
                 gStat += "\n  blocked by " + gc.get(j) + ": " + str.tostring(GBn.get(j)) + " (" + f_sg(GBr.get(j) / GBn.get(j), "0.00") + "R)"
-        f_dr(pI == 2 ? "Stats" : "Levels", pI == 2 ? stTx : lvTx, color(na), "D bar opens " + dOpenNY + " NY (gold day = 17:00-17:00 NY)." + (pI == 2 ? "\n" + lvTx : "\n" + stTx) + "\nExpectancy per setup in R net of spread, from the simulation of every candidate (allowed and blocked). Fills " + str.tostring(sFill) + " · missed winners " + str.tostring(sMiss) + " · windows with no trigger " + str.tostring(trigSkips) + (sFill > 0 ? " · avg MFE " + str.tostring(sMfe / sFill, "0.0") + "R / MAE " + str.tostring(sMae / sFill, "0.0") + "R" : "") + gStat)
+        f_dr(pI == 2 ? "Stats" : "Levels", pI == 2 ? stTx : lvTx, color(na), "D bar opens " + dOpenNY + " NY (gold day = 17:00-17:00 NY)." + (pI == 2 ? "\n" + lvTx : "\n" + stTx) + "\nExpectancy per setup in R net of spread, from the simulation of every candidate (allowed and blocked). Fills " + str.tostring(S.sFill) + " · missed winners " + str.tostring(S.sMiss) + " · windows with no trigger " + str.tostring(S.trigSkips) + (S.sFill > 0 ? " · avg MFE " + str.tostring(S.sMfe / S.sFill, "0.0") + "R / MAE " + str.tostring(S.sMae / S.sFill, "0.0") + "R" : "") + gStat)
     else
         f_dr("Trade", hasC ? "E " + f_px(cs.entry) + " · SL " + f_px(cs.sl) + " · TP2 " + f_px(cs.tp2) : "—", color(na), "Entry, stop and TP2 (the exit at 0.01 lot). TP1 / TP3 are on the chart as reference lines.")
         f_dr("RR · risk", hasC ? "1:" + str.tostring(cs.dir * (cs.tp2 - cs.entry) / cs.R, "0.0") + " · " + str.tostring(cs.lots, "0.00") + " = $" + f_pa(cs.lots * ozPerLot * (cs.R + spreadUSD)) + " = " + str.tostring(cs.riskPct, "0.0") + "% " + cs.riskSt : rkTx, rkC, eqTip)
@@ -268,6 +279,11 @@ if barstate.islast
             color c = DC.get(j)
             DT.cell(0, j, key, text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
             DT.cell(1, j, DV.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = na(c) ? color.new(chart.bg_color, 10) : color.new(c, 70), tooltip = DTT.get(j))
+    true
+
+// feature panel (top left), summary bar (bottom), legend (bottom left), debug table (bottom right)
+f_panels(Pos live, Cand cs, Win aw) =>
+    bool hasC = not na(cs) and not na(cs.tp2)
     // feature panel (top left): what is switched on, and today's session times in PHT
     if showPanel
         string hdr = "XAU SMC " + BUILD + " · " + (pI == 0 ? "Simple" : pI == 1 ? "Standard" : pI == 2 ? "Pro" : "Custom") + " · " + (logAll ? "Log-all" : "Strict")
@@ -290,12 +306,12 @@ if barstate.islast
         for sw in SW
             if sw.gd == gdK
                 ls := sw
-        bool msToday = lastMssDir != 0 and f_gd(lastMssT) == gdK
+        bool msToday = S.lastMssDir != 0 and f_gd(S.lastMssT) == gdK
         string sgTx = not na(live) and not na(cs) ? f_dirTxt(live.dir) + " " + cs.grade : not na(aw) ? "SETUP " + f_dirTxt(aw.dir) : not na(cs) ? (cs.allowed ? f_dirTxt(cs.dir) + " " + cs.grade : "SKIP " + cs.ff) : bias == 0 ? "WAIT" : "—"
         color sgC = not na(live) ? (live.dir == 1 ? C_BULL : C_BEAR) : not na(aw) ? C_AMB : not na(cs) and cs.allowed ? (cs.dir == 1 ? C_BULL : C_BEAR) : C_GRY
         array<string> hd = array.from("Symbol", "Trend", "Structure", "Liquidity", "Market Shift", "Signal", "Entry", "TP1", "TP2", "SL", "RR")
-        array<string> vl = array.from(syminfo.ticker, bias == 1 ? G_UP + " Bullish" : bias == -1 ? G_DN + " Bearish" : "WAIT", SWQ.size() == 2 ? SWQ.get(0) + " → " + SWQ.get(1) : "—", na(ls) ? "Waiting" : G_OK + " Swept " + ls.name, msToday ? "Confirmed " + (lastMssDir == 1 ? G_UP : G_DN) : "—", sgTx, hasC ? f_px(cs.entry) : "—", hasC ? f_px(cs.tp1) : "—", hasC ? f_px(cs.tp2) : "—", hasC ? f_px(cs.sl) : "—", hasC ? "1 : " + str.tostring(cs.dir * (cs.tp2 - cs.entry) / cs.R, "0.0") : "—")
-        array<color> vc = array.from(C_FG, bias == 1 ? C_BULL : bias == -1 ? C_BEAR : C_GRY, C_FG, na(ls) ? C_GRY : C_BULL, msToday ? (lastMssDir == 1 ? C_BULL : C_BEAR) : C_GRY, sgC, C_FG, C_BULL, C_BULL, C_BEAR, C_FG)
+        array<string> vl = array.from(syminfo.ticker, bias == 1 ? G_UP + " Bullish" : bias == -1 ? G_DN + " Bearish" : "WAIT", SWQ.size() == 2 ? SWQ.get(0) + " → " + SWQ.get(1) : "—", na(ls) ? "Waiting" : G_OK + " Swept " + ls.name, msToday ? "Confirmed " + (S.lastMssDir == 1 ? G_UP : G_DN) : "—", sgTx, hasC ? f_px(cs.entry) : "—", hasC ? f_px(cs.tp1) : "—", hasC ? f_px(cs.tp2) : "—", hasC ? f_px(cs.sl) : "—", hasC ? "1 : " + str.tostring(cs.dir * (cs.tp2 - cs.entry) / cs.R, "0.0") : "—")
+        array<color> vc = array.from(C_FG, bias == 1 ? C_BULL : bias == -1 ? C_BEAR : C_GRY, C_FG, na(ls) ? C_GRY : C_BULL, msToday ? (S.lastMssDir == 1 ? C_BULL : C_BEAR) : C_GRY, sgC, C_FG, C_BULL, C_BULL, C_BEAR, C_FG)
         for [j, h] in hd
             ST.cell(j, 0, h, text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
             ST.cell(j, 1, vl.get(j), text_color = vc.get(j), text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = j == 5 and not na(cs) ? cs.tip : "")
@@ -310,14 +326,20 @@ if barstate.islast
         string eng = ""
         for e in ENG
             eng += f_tfName(e.tf) + ":" + str.tostring(e.n) + " "
-        array<string> dv = array.from(eng, str.tostring(LV.size()) + " / " + str.tostring(SW.size()), str.tostring(OBS.size()) + " / " + str.tostring(ZF.size()), str.tostring(POS.size()) + " open · " + str.tostring(DONE.size()) + " kept", str.tostring(NWT.size()) + " events · ptr " + str.tostring(nPtr) + " · bad " + str.tostring(nBad), "A " + str.tostring(sA) + " B " + str.tostring(sB), "chop " + f_r1(nz(chopSel)) + " whip " + str.tostring(whip15) + " eqx " + str.tostring(eqx15), "x " + str.tostring(eZ.x) + " i " + str.tostring(eZ.iT) + " atr " + f_pa(nz(eZ.atrV)), na(eH1) ? "—" : "x " + str.tostring(eH1.x) + " chop " + f_r1(nz(eH1.chop)), na(eH4) ? "—" : "x " + str.tostring(eH4.x) + " chop " + f_r1(nz(eH4.chop)), str.tostring(candN), BUILD)
+        array<string> dv = array.from(eng, str.tostring(LV.size()) + " / " + str.tostring(SW.size()), str.tostring(OBS.size()) + " / " + str.tostring(ZF.size()), str.tostring(POS.size()) + " open · " + str.tostring(DONE.size()) + " kept", str.tostring(NWT.size()) + " events · ptr " + str.tostring(S.nPtr) + " · bad " + str.tostring(S.nBad), "A " + str.tostring(S.sA) + " B " + str.tostring(S.sB), "chop " + f_r1(nz(chopSel)) + " whip " + str.tostring(whip15) + " eqx " + str.tostring(eqx15), "x " + str.tostring(eZ.x) + " i " + str.tostring(eZ.iT) + " atr " + f_pa(nz(eZ.atrV)), na(eH1) ? "—" : "x " + str.tostring(eH1.x) + " chop " + f_r1(nz(eH1.chop)), na(eH4) ? "—" : "x " + str.tostring(eH4.x) + " chop " + f_r1(nz(eH4.chop)), str.tostring(S.candN), BUILD)
         for [j, s] in dk
             GT.cell(0, j, s, text_color = C_FG, text_size = size.tiny)
             GT.cell(1, j, dv.get(j), text_color = C_FG, text_size = size.tiny)
+    true
+
+if barstate.islast
+    [live, cs, aw] = f_ctx()
+    f_dashRows(live, cs, aw)
+    f_panels(live, cs, aw)
 
 // ── 11. Alerts (one combined message per closed bar; none in Log-all) and Data Window values ────────
-if conf and str.length(AL) > 0 and not logAll
-    alert(AL, alert.freq_once_per_bar_close)
+if conf and str.length(S.AL) > 0 and not logAll
+    alert(S.AL, alert.freq_once_per_bar_close)
 
 Cand dwc = CANDS.size() > 0 ? CANDS.last() : na
 plot(rH4, "x4 (H4 row)", display = display.data_window)
@@ -327,8 +349,8 @@ plot(r5, "x5 (M5 row)", display = display.data_window)
 plot(chopSel, "chop15", display = display.data_window)
 plot(ntz ? 1 : 0, "ntz", display = display.data_window)
 plot(nNext >= 0 ? NWF.get(nNext) : na, "next news blockFrom", display = display.data_window)
-plot(pdhV, "PDH", display = display.data_window)
-plot(pdlV, "PDL", display = display.data_window)
+plot(S.pdhV, "PDH", display = display.data_window)
+plot(S.pdlV, "PDL", display = display.data_window)
 plot(na(dwc) ? na : dwc.entry, "cand entry", display = display.data_window)
 plot(na(dwc) ? na : dwc.sl, "cand SL", display = display.data_window)
 plot(na(dwc) ? na : dwc.tp1, "cand TP1", display = display.data_window)
