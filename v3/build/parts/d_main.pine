@@ -471,7 +471,7 @@ f_zoneA() =>
             S.sweepInfo := l.name + " " + f_pa(l.price) + " swept"
             //@@MAP
             if inCalc and nLsw > 0 and showSweepLbl
-                LSW.push(label.new(zt, f_slot(zt, l.side == 1 ? zh : zl, l.side), "Liquidity Sweep · " + l.name + (liqTagMode == "Name + price" ? " " + f_px(l.price) : ""), xloc.bar_time, yloc.price, C_NONE, l.side == 1 ? label.style_label_down : label.style_label_up, color.new(C_LIQ, 0), TL, tooltip = l.name + " " + f_px(l.price) + " was swept by this " + zNm + " candle: a wick through the level and a close back inside (" + f_pht(zt) + " PHT, " + f_kzName(f_kz(zt)) + "). A sweep is a precondition for a setup, not a signal."))
+                LSW.push(label.new(zt, f_slot(zt, l.side == 1 ? zh : zl, l.side), "Liquidity Sweep · " + l.name + (liqTagMode == "Name + price" ? " " + f_px(l.price) : ""), xloc.bar_time, yloc.price, C_NONE, l.side == 1 ? label.style_label_down : label.style_label_up, color.new(C_LIQ, 0), TL, tooltip = l.name + " " + f_px(l.price) + " was swept by this " + zNm + " candle: a wick through the level and a close back inside (" + f_pht(zt) + " PHT, " + f_kzName(f_kz(zt)) + "). A sweep is a precondition for a setup, not a signal.", force_overlay = true))
                 if LSW.size() > nLsw
                     LSW.shift().delete()
             //@@END
@@ -572,7 +572,7 @@ f_zoneC() =>
                 string tx = sd == 1 ? (p.lvl > prev ? "HH" : "LH") : (p.lvl < prev ? "LL" : "HL")
                 //@@MAP
                 if (swingMode == "Minor" or swingMode == "Both") and nSwg > 0 and inCalc
-                    SWL.push(label.new(p.t, f_slot(p.t, p.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 55), size.tiny, tooltip = "Minor (internal) swing " + (sd == 1 ? "high " : "low ") + f_px(p.lvl) + ", compared with the previous minor swing. Minor swings time entries; they do not change the trend."))
+                    SWL.push(label.new(p.t, f_slot(p.t, p.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 55), size.tiny, tooltip = "Minor (internal) swing " + (sd == 1 ? "high " : "low ") + f_px(p.lvl) + ", compared with the previous minor swing. Minor swings time entries; they do not change the trend.", force_overlay = true))
                     if SWL.size() > nSwg
                         SWL.shift().delete()
                 //@@END
@@ -616,7 +616,7 @@ f_zoneC() =>
                 SWQ.shift()
             //@@MAP
             if (swingMode == "Major" or swingMode == "Both") and nSwg > 0 and inCalc and not na(pv)
-                XSL.push(label.new(xp.t, f_slot(xp.t, xp.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, C_FG, TL, tooltip = tx + " — major swing " + (sd == 1 ? "high " : "low ") + f_px(xp.lvl) + " (" + zNm + ", " + f_pht(xp.t) + " PHT), compared with the previous major " + (sd == 1 ? "high " : "low ") + f_px(pv) + ".\nMajor high = the top of the last rally before the pullback; major (protected) low = the low that launched the break. Only a body close beyond the protected level changes the trend."))
+                XSL.push(label.new(xp.t, f_slot(xp.t, xp.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, C_FG, TL, tooltip = tx + " — major swing " + (sd == 1 ? "high " : "low ") + f_px(xp.lvl) + " (" + zNm + ", " + f_pht(xp.t) + " PHT), compared with the previous major " + (sd == 1 ? "high " : "low ") + f_px(pv) + ".\nMajor high = the top of the last rally before the pullback; major (protected) low = the low that launched the break. Only a body close beyond the protected level changes the trend.", force_overlay = true))
                 if XSL.size() > nSwg
                     XSL.shift().delete()
             //@@END
@@ -631,7 +631,7 @@ f_zoneC() =>
         S.lastMssT := zt
         //@@MAP
         if inCalc and nMsh > 0
-            MSL.push(label.new(zt, f_slot(zt, eZ.eMss == 1 ? zl : zh, -eZ.eMss), "Market Shift", xloc.bar_time, yloc.price, color.new(#00BCD4, 82), eZ.eMss == 1 ? label.style_label_up : label.style_label_down, #00BCD4, TL, tooltip = zNm + " market structure shift " + (eZ.eMss == 1 ? "UP" : "DOWN") + ": a change of character whose break leg left a fair value gap of at least " + str.tostring(mssFvgATR) + " x ATR (" + f_pht(zt) + " PHT)."))
+            MSL.push(label.new(zt, f_slot(zt, eZ.eMss == 1 ? zl : zh, -eZ.eMss), "Market Shift", xloc.bar_time, yloc.price, color.new(#00BCD4, 82), eZ.eMss == 1 ? label.style_label_up : label.style_label_down, #00BCD4, TL, tooltip = zNm + " market structure shift " + (eZ.eMss == 1 ? "UP" : "DOWN") + ": a change of character whose break leg left a fair value gap of at least " + str.tostring(mssFvgATR) + " x ATR (" + f_pht(zt) + " PHT).", force_overlay = true))
             if MSL.size() > nMsh
                 MSL.shift().delete()
         //@@END
@@ -651,9 +651,9 @@ f_zoneC() =>
                 color lc = sd == 1 ? C_BULL : C_BEAR
                 array<line>  al = k == 0 ? STL : ITL
                 array<label> ab = k == 0 ? STB : ITB
-                al.push(line.new(t0, lv, zt, lv, xloc.bar_time, extend.none, color.new(lc, k == 0 ? 0 : 30), f_ls(k == 0 ? bosSty : ibosSty), k == 0 ? bosW : 1))
+                al.push(line.new(t0, lv, zt, lv, xloc.bar_time, extend.none, color.new(lc, k == 0 ? 0 : 30), f_ls(k == 0 ? bosSty : ibosSty), k == 0 ? bosW : 1, force_overlay = true))
                 string stip = ac == 1 ? "BOS: a candle body closed beyond the major " + (sd == 1 ? "high" : "low") + " — the major trend continues." : ac == 2 ? "CHoCH: a candle body closed beyond the protected " + (sd == 1 ? "high" : "low") + " — the major trend changed." : ac == 3 ? "iBOS: a minor (internal) break in the direction of the minor trend." : sd != eZ.x and eZ.x != 0 ? "minor CHoCH: pullback warning — the minor trend turned, the major trend has NOT changed." : "iCHoCH: the minor trend turned in the direction of the major trend."
-                ab.push(label.new(eZ.gT(mid), f_slot(eZ.gT(mid), lv, sd), ac == 1 ? "BOS" : ac == 2 ? "CHoCH" : ac == 3 ? "iBOS" : "iCHoCH", xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, lc, k == 0 ? TL : size.tiny, tooltip = stip + " Level " + f_px(lv) + " (" + zNm + ")."))
+                ab.push(label.new(eZ.gT(mid), f_slot(eZ.gT(mid), lv, sd), ac == 1 ? "BOS" : ac == 2 ? "CHoCH" : ac == 3 ? "iBOS" : "iCHoCH", xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, lc, k == 0 ? TL : size.tiny, tooltip = stip + " Level " + f_px(lv) + " (" + zNm + ").", force_overlay = true))
                 if al.size() > nKeepS
                     al.shift().delete()
                     ab.shift().delete()
@@ -867,11 +867,11 @@ color newsCol = newsBlock ? C_BEAR : newsSoon ? C_AMB : newsStale ? C_AMB : C_GR
 
 //@@MAP
 // background shading: rollover (darker grey) and killzones (grey)
-bgcolor(ltfC and inRoll ? color.new(C_GRY, dark ? 93 : 91) : ltfC and shadeKZ and kzNow > 0 ? color.new(C_GRY, dark ? 95 : 93) : na, title = "Killzone / rollover shading")
+bgcolor(ltfC and inRoll ? color.new(C_GRY, dark ? 93 : 91) : ltfC and shadeKZ and kzNow > 0 ? color.new(C_GRY, dark ? 95 : 93) : na, title = "Killzone / rollover shading", force_overlay = true)
 //@@END
 //@@SIG
 // background shading: news blocks (red)
-bgcolor(ltfC and newsBlock and shadeNews ? color.new(#F23645, dark ? 92 : 90) : na, title = "News block shading")
+bgcolor(ltfC and newsBlock and shadeNews ? color.new(#F23645, dark ? 92 : 90) : na, title = "News block shading", force_overlay = true)
 //@@END
 
 //@@MAP
@@ -896,8 +896,8 @@ f_delSL(SessBox b) =>
         label.delete(b.lbC)
     true
 // one session line (from the session's first candle to the current candle) and its right-edge tag
-f_sLine(int t0, float y, color c, string st, int w) => line.new(t0, y, time_close, y, xloc.bar_time, extend.none, c, st, w)
-f_sTag(float y, string tx, color c, string tip) => sessTagMode == "Off" ? label(na) : label.new(time_close, y, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, c, TL, tooltip = tip)
+f_sLine(int t0, float y, color c, string st, int w) => line.new(t0, y, time_close, y, xloc.bar_time, extend.none, c, st, w, force_overlay = true)
+f_sTag(float y, string tx, color c, string tip) => sessTagMode == "Off" ? label(na) : label.new(time_close, y, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, c, TL, tooltip = tip, force_overlay = true)
 // tag text of session k (0 Asia, 1 London, 2 New York) for its high (w 0), low (1), open (2) or close (3)
 f_stx(int k, int w, float px) =>
     string ws = w == 0 ? "high" : w == 1 ? "low" : w == 2 ? "open" : "close"
@@ -927,8 +927,8 @@ f_sessions() =>
                 color fill = k == 3 ? C_NONE : color.new(hue, neutral ? (dark ? 96 : 95) : (dark ? 94 : 92))
                 color brd = color.new(hue, k == 3 ? (dark ? 60 : 50) : neutral ? (dark ? 75 : 65) : (dark ? 60 : 50))
                 string bs = k == 0 or k == 3 ? line.style_dotted : k == 1 ? line.style_dashed : line.style_solid
-                nb.bx := box.new(time, high, time_close, low, brd, 1, bs, extend.none, xloc.bar_time, fill)
-                nb.tag := label.new(time, high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "Asian range", xloc.bar_time, yloc.price, C_NONE, label.style_label_upper_left, color.new(C_FG, 40), TL)
+                nb.bx := box.new(time, high, time_close, low, brd, 1, bs, extend.none, xloc.bar_time, fill, force_overlay = true)
+                nb.tag := label.new(time, high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "Asian range", xloc.bar_time, yloc.price, C_NONE, label.style_label_upper_left, color.new(C_FG, 40), TL, force_overlay = true)
             if wantLn
                 // the previous session of the same kind hands over its lines to this one
                 f_delSL(cb)
@@ -985,4 +985,49 @@ f_sessions() =>
     true
 if conf and ltfC and (showSessBoxes or showSessLines) and inCalc
     f_sessions()
+
+// weekly session table data: open / high / low / close of Asia, London and New York per gold day (Mon-Fri).
+// index = (day x 3 + session) x 4 + field (0 open, 1 high, 2 low, 3 close). WKA = this week, WKB = last week.
+var array<float> WKA = array.new<float>(60, na)
+var array<float> WKB = array.new<float>(60, na)
+var array<int>   WKD = array.new<int>(5, na)
+var array<int>   WKE = array.new<int>(5, na)
+var array<int>   WKR = array.new<int>(3, -1)
+var array<bool>  WKW = array.new<bool>(3, false)
+int  gDow  = dayofweek(time + 7 * HOUR, NY)
+bool newWk = bar_index > 0 and (gwK != gwK[1] or gDow < gDow[1])
+f_week() =>
+    if newWk
+        for k = 0 to 59
+            WKB.set(k, WKA.get(k))
+            WKA.set(k, na)
+        for d = 0 to 4
+            WKE.set(d, WKD.get(d))
+            WKD.set(d, na)
+        for k = 0 to 2
+            WKR.set(k, -1)
+    int wRow = gDow - 2
+    bool wd = wRow >= 0 and wRow <= 4
+    if wd and na(WKD.get(math.max(wRow, 0)))
+        WKD.set(wRow, time + 7 * HOUR)
+    for k = 0 to 2
+        bool now = k == 0 ? inAsiaS : k == 1 ? inLonS : inNyS
+        if now and not WKW.get(k) and wd
+            int b = (wRow * 3 + k) * 4
+            WKA.set(b, open)
+            WKA.set(b + 1, high)
+            WKA.set(b + 2, low)
+            WKA.set(b + 3, close)
+            WKR.set(k, wRow)
+        else if now and WKR.get(k) >= 0
+            int b = (WKR.get(k) * 3 + k) * 4
+            WKA.set(b + 1, math.max(WKA.get(b + 1), high))
+            WKA.set(b + 2, math.min(WKA.get(b + 2), low))
+            WKA.set(b + 3, close)
+        if not now
+            WKR.set(k, -1)
+        WKW.set(k, now)
+    true
+if conf and ltfC and wkTable
+    f_week()
 //@@END

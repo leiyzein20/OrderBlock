@@ -11,14 +11,14 @@
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
 //@@MAP
-indicator("XAU SMC v3.0-r8 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r9 · Map", "XAU v3 Map", overlay = false, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 //@@END
 //@@SIG
-indicator("XAU SMC v3.0-r8 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r9 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 //@@END
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r8"
+const string BUILD = "v3.0-r9"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -195,6 +195,10 @@ bool   shadeKZ        = input.bool(true, "Shade killzones", group = G6)
 bool   showSessLines  = input.bool(true, "Session high / low lines (Asia, London, New York)", group = G6, tooltip = "Draws each session's high and low from the session's first candle and keeps extending them to the right until that session opens again, so you can track the area after it closes.")
 bool   sessLineOC     = input.bool(true, "Also the session open and close lines", group = G6, tooltip = "Open = the first candle's open (dotted). Close = the last candle's close (dashed), drawn when the session ends.")
 bool   sessTodayOnly  = input.bool(true, "Show only today's sessions (hide yesterday's)", group = G6, tooltip = "ON: at the gold-day roll (17:00 New York = 06:00 PHT in winter, 05:00 in summer) the previous day's session boxes and session lines are removed, so you only see today's Asia, London and New York. OFF: earlier days stay on the chart (how many: the preset, or 'Session days shown' in Custom).")
+bool   wkTable        = input.bool(true, "Weekly session table (own pane under the chart): show / week", group = G6, inline = "wk")
+string wkSel          = input.string("This week", "", options = ["This week", "Last week"], group = G6, inline = "wk", tooltip = "Open, high, low and close of the Asia, London and New York sessions for each gold day Monday to Friday, plus a Week row. It is drawn in this indicator's own pane under the price chart, so nothing else can cover it. Everything else of the Map is drawn on the price chart as usual. Needs a chart of 1 hour or less.")
+bool   wkRng          = input.bool(false, "Weekly table: add each session's range (high - low)", group = G6)
+string wkPosS         = input.string("Top center", "Weekly table position in its pane", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G6)
 //@@END
 
 // 7 · Levels
