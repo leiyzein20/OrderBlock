@@ -20,8 +20,28 @@ have room. Both scripts run the same engine code (same zones, same levels, same 
 > functions, main-body size and compiled size. If TradingView shows a red error, copy the **whole error line with its
 > line number** and send it back, saying which of the two scripts it came from. Do not edit the code yourself.
 
-Build tag: `v3.0-r11` for Map and Signals (Sessions is unchanged at `v3.0-r10`). Shown in the indicator names, the
+Build tag: `v3.0-r12` for Map and Signals (Sessions is unchanged at `v3.0-r10`). Shown in the indicator names, the
 Map's feature panel and the alerts' logs.
+
+**r12:** strategy review and fixes.
+* **Why Entry / TP1 / TP2 / RR were empty.** (1) When a setup failed the R:R gate (the nearest opposing liquidity — a
+  session high/low, PDH/PDL, equal highs, a $50 round number — is closer than 2R, which is common on gold), the TP ladder
+  was not computed, so the panels showed `—` for everything. The ladder is now always computed; the setup is still
+  blocked (`SKIP RR`) but you see its entry, stop, targets and R:R. (2) The panels showed only a setup from **today's**
+  gold day. Now, when there is no trade and no setup today, they show a **PLAN** for the nearest fresh M15 order block in
+  the trend direction (entry = the zone, stop beyond its far edge, TP1 = 1R, TP2 = 2R, TP3 = next liquidity), or else the
+  **LAST** setup with its day and time. PLAN is amber and is **not a signal** (hover it). (3) Entries are computed only on
+  the **M5** chart (the strategy's trade chart); on M15 the panels show the PLAN and SETUP, never an entry.
+* **Order blocks expire at the gold-day end** (17:00 New York), as Course 2 Rulebook 8 says (`Order blocks expire after`
+  = 1 gold day; it was 5). A setup can no longer come from an old block of a previous day.
+* **Used zones are removed** (Map group 19, *Remove used order blocks and gaps*, on): an order block disappears after its
+  first touch once its 4-candle signal window has passed (only the first touch is traded), when a candle closes through
+  it, or at the gold-day end; a fair value gap disappears once a candle closes beyond its middle (CE lost), price fills it
+  completely, or a candle closes through it.
+* Reviewed against the strategy and Course 2 and found matching: order block definition (RB8), first-tap rule, signal
+  window (4 M15 candles, capped at the killzone end), liquidity gate (external sweep at the block's origin or before the
+  tap, same gold day), M5 MSS / IFVG trigger, the nine gates in order, the R:R gate (nearest T1/T2 level incl. $50 round
+  numbers ≥ 2R, RB9D), score and grades, stop (M5 extreme since the tap ± $0.40, shorts + spread, min $1.50).
 
 **r11:** every box has its own **mode, fill, border and text colour** (Map, new group 19 · Boxes): demand zone, supply
 zone, fair value gap, support, resistance, premium zone, discount zone, Asia / London / New York session boxes, Asian
@@ -253,7 +273,7 @@ OB_DISTAL, FVG_FAR_EDGE) · `slBuffer` 0.40 · `minStop` 1.50.
 **13 · Layers (Custom only)** — order blocks, gaps, S/R areas and liquidity lines per side; range outline; ghost boxes; `maxSessionsShown` (1–10 days); full dashboard; legend.
 
 **14 · Advanced (Course 2 defaults)** — `intLen` 2 · `penMax` 1.0 · `acceptBuf` 0.5 · `reclaimBarsLevel` 2 · `confirmBars`
-5 · `dispMin` 0.5 · equal highs/lows tolerance 0.10 × ATR200 (min $0.20) · S/R swing length 3 · order blocks expire after 5
+5 · `dispMin` 0.5 · equal highs/lows tolerance 0.10 × ATR200 (min $0.20) · S/R swing length 3 · order blocks expire after 1
 gold days.
 
 **15 · Position box & display** — `projBars` 10 · `keepClosed` 3 (Pro 10) · `boxText` Compact (Full adds R:R in the box)
@@ -297,6 +317,9 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 ## 10. FAQ
 
 * **Why no signal?** Read the dashboard from top to bottom: Bias (must be BUY only / SELL only) → No-trade (must be OK)
+* **Entry / TP1 / TP2 / RR show `—` or PLAN.** No setup today yet. Entries exist only on the **M5** chart after an order
+  block's first touch and an M5 MSS / IFVG close. Until then the panels show the PLAN (amber, not a signal) or the LAST
+  setup with its day and time.
   → News → Session (must be in a killzone) → Signal (the coach line names the missing piece or the SKIP reason).
   Most days end with no trade. That is the design.
 * **Why AMBER on every signal?** At $159 the 0.01-lot minimum already risks more than 1%. Stops ≤ $4.48 are allowed (3%).
@@ -319,8 +342,8 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 * **Support/resistance** is a light version of Course 2 RB7: H4/D/W swing points (length 3) become areas (≤ 0.6 ATR
   deep) that merge when they overlap and count touches; colour by side of price. KeyLevelScore is not computed.
 * **ZoneStrength "liquidity" point** = a sweep at the order block's origin (Course 2 uses inducement).
-* **Order blocks** expire after 5 gold days (input) or when closed through.
-* **Shadow outcomes** of candidates blocked by the R:R gate use R targets (1R/2R/3R) because their ladder is invalid.
+* **Order blocks** expire at the end of their gold day (input, Course 2 RB8) or when closed through.
+* **Setups blocked by the R:R gate** keep their full ladder (shown in the panels and used by the shadow statistics).
 * **SKIP tags and SKIP alerts** are shown only for setups that passed gates 1–5 (otherwise every bias mismatch would
   alert). Every candidate is still logged.
 * **Weekend rule** (RB11): covered by the killzone gate (no killzone is open on Friday afternoon or Sunday evening).

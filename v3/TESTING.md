@@ -12,10 +12,10 @@ Bar Replay tip: right-click the chart → Bar Replay → pick the date → step 
 
 | ID | Chart | Steps | Expected | Pass |
 |---|---|---|---|---|
-| T0-1 | M5, OANDA:XAUUSD | Paste `XAU_SMC_v3_Map.pine` into a new indicator, Save, Add to chart; then the same with `XAU_SMC_v3_Signals.pine` | No red error in either. Names "XAU SMC v3.0-r11 · Map" and "XAU SMC v3.0-r11 · Signals" in the legend. No yellow warnings and no red runtime error (a red ⚠ next to the indicator name). If an error appears, send the **whole line with its number** and say which script. | ☐ |
+| T0-1 | M5, OANDA:XAUUSD | Paste `XAU_SMC_v3_Map.pine` into a new indicator, Save, Add to chart; then the same with `XAU_SMC_v3_Signals.pine` | No red error in either. Names "XAU SMC v3.0-r12 · Map" and "XAU SMC v3.0-r12 · Signals" in the legend. No yellow warnings and no red runtime error (a red ⚠ next to the indicator name). If an error appears, send the **whole line with its number** and say which script. | ☐ |
 | T0-2 | M5 | Reload the chart (F5). Watch the loading time | Loads without "Calculation takes too long". If it does appear: set *Draw history only for the last N bars* (group 17) to 5000 and tell me | ☐ |
 | T0-3 | M15, 1H, 4H, 1D | Switch timeframes | No error on any timeframe. 4H/1D: no session boxes, no shading | ☐ |
-| T0-4 | M5 | Panels | Map: market dashboard top right (H4, H1, M15, M5, Bias, No-trade, Session, Watch, Levels), feature panel bottom right (header `XAU SMC v3.0-r11 · Map · Simple`, today's session times in PHT), legend bottom left. Signals: trade panel middle right (Simple: News, Signal, Trade, RR · risk), summary bar at the bottom (11 columns Symbol … RR). Nothing overlaps on a desktop-width chart. | ☐ |
+| T0-4 | M5 | Panels | Map: market dashboard top right (H4, H1, M15, M5, Bias, No-trade, Session, Watch, Levels), feature panel bottom right (header `XAU SMC v3.0-r12 · Map · Simple`, today's session times in PHT), legend bottom left. Signals: trade panel middle right (Simple: News, Signal, Trade, RR · risk), summary bar at the bottom (11 columns Symbol … RR). Nothing overlaps on a desktop-width chart. | ☐ |
 | T0-5 | M5 | Order blocks, range | Grey boxes tagged `Demand Zone · OB n/8` / `Supply Zone · OB n/8`; faint red `Premium Zone` above the EQ line and green `Discount Zone` below; `Liquidity Sweep · …` labels at sweep wicks; cyan `Market Shift` labels | ☐ |
 | T0-6 | M5, a busy day (Asia, London and NY lines, PDH/PDL, sweeps) | Right edge of the chart and the sweep candles | No two tags print on top of each other; tags that were close are stacked with a small gap while their lines stay at the exact price. A swept level has one *Liquidity Sweep · PDL 3,641.30* label (below a swept low / above a swept high) and no second tag | ☐ |
 | T0-8 | M5 | Paste `XAU_SMC_v3_Sessions.pine` into a new indicator, Save, Add to chart | A new pane opens under the chart with a table: header ASIA / LONDON / NEW YORK with today's PHT times; rows Mon … Fri (with dates) + Week; columns Open · High · Low · Close. Today's row tinted with an amber day name. The week's highest High of each session green, lowest Low red. Nothing from the other two scripts covers it. On 4H: "Open a chart of 1 hour or less". | ☐ |
@@ -107,6 +107,10 @@ Bar Replay tip: right-click the chart → Bar Replay → pick the date → step 
 | Q-9 | Python | `test_q9_shadow_stats`; then `python -m v3.reference.tools.shadow_stats LOG` on your exported Pine Logs | allowed +0.50R (n 4), blocked −0.33R (n 6) | ☐ |
 | Q-11 | M5 alert history | A bar with two events | One message with both events joined by ` // `, each with its `[SEVERITY]` | ☐ |
 | Q-12 | M15 | Same day as an M5 signal | SETUP marker + `[ENTRY] SETUP … prov x/5 … open M5`; no position box; Signal row `Open M5 for the trigger` | ☐ |
+| Q-20 | M5, a day with H4 and H1 agreeing, before any setup | Summary bar and trade panel | Signal `PLAN BUY` (amber) with Entry = a zone `3,640.10–3,649.00`, TP1, TP2, SL and `1 : 2.0 plan`; hover explains it is not a signal. On M15 the same PLAN shows | ☐ |
+| Q-21 | M5, a setup blocked by `SKIP RR` | Summary bar | Signal `SKIP RR`, and Entry / TP1 / TP2 / SL / RR are filled in (not `—`) | ☐ |
+| Q-22 | M5, the morning after a setup (no setup yet today) | Summary bar | `LAST BUY B` (or `LAST SKIP …`) with yesterday's numbers; trade panel Signal row shows the day and time | ☐ |
+| Q-23 | M5, an order block touched in London | Map | The block shows `· tapped` for 4 M15 candles after the touch, then disappears. An FVG disappears once a candle closes beyond its middle or price fills it. At 06:00 PHT (05:00 summer) all of yesterday's order blocks are gone. Group 19 *Remove used order blocks and gaps* OFF brings the touched ones back | ☐ |
 
 ## 7. Trade management (TM)
 

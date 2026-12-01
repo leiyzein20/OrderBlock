@@ -442,6 +442,8 @@ f_zoneA() =>
             else
                 if f.st == 0 and (f.dir == 1 ? zl <= f.top : zh >= f.bot)
                     f.st := 1
+                if f.dir == 1 ? zl <= f.bot : zh >= f.top
+                    f.full := true
                 if f.st == 1 and (f.dir == 1 ? zc < (f.top + f.bot) / 2 : zc > (f.top + f.bot) / 2)
                     f.st := 2
     for k = 0 to 1
@@ -498,14 +500,11 @@ f_zoneB() =>
     float zl = eZ.gL(zi)
     float zc = eZ.gC(zi)
     float za = nz(eZ.atrV)
-    // order blocks: invalidate / expire the old ones
+    // order blocks: a zone close through the far edge invalidates (expiry: at the gold-day roll, below)
     for o in OBS
         if o.st <= 1
             if o.dir == 1 ? zc < o.bot : zc > o.top
                 o.st := 2
-                o.tEnd := zt
-            else if time - o.tc > obMaxDays * DAY
-                o.st := 3
                 o.tEnd := zt
     // order blocks: this candle's break plus breaks that waited one candle for their gap
     array<int> req = array.copy(PQ)
@@ -532,6 +531,7 @@ f_zoneB() =>
                     S.obN += 1
                     OB o = OB.new(S.obN, d, top, bot, eZ.gT(fi), eZ.gT(la), time_close, bk)
                     o.gd := gdK
+                    o.gdn := S.gdIdx
                     Swp s0 = f_findSweep(d, o, time)
                     o.zs := f_zs(d, top, bot, la, b, bk <= 2, not na(s0))
                     OBS.push(o)
@@ -716,6 +716,17 @@ f_m5Trig() =>
     true
 //@@END
 
+// gold-day roll: count the day and expire order blocks (Course 2 RB8: an order block lives until its gold day ends)
+f_obExpire() =>
+    S.gdIdx += 1
+    for o in OBS
+        if o.st <= 1 and S.gdIdx - o.gdn >= obMaxDays
+            o.st := 3
+            o.tEnd := time
+    true
+if conf and newGD
+    f_obExpire()
+
 if conf
     f_feedAll()
     f_dayRoll()
@@ -737,6 +748,18 @@ if conf and not na(chopSel)
 int  whip15   = WHIP.size() > 0 ? int(WHIP.sum()) : 0
 int  eqx15    = EQX.size() > 0 ? int(EQX.sum()) : 0
 bool warm     = eZ.n < 150 or bar_index < atrSlow or na(chopSel)
+//@@MAP
+// first touch of each order block (the Signals script opens its signal window on this same touch); used to hide
+// spent blocks on the map
+f_mapTaps() =>
+    for o in OBS
+        if o.st == 0 and o.tc <= time and (o.dir == 1 ? low <= o.top : high >= o.bot)
+            o.st := 1
+            o.tapT := time
+    true
+if conf and not warm
+    f_mapTaps()
+//@@END
 bool deadVol  = isM5 and atrRatio < atrDeadRatio
 bool shockVol = isM5 and atrRatio > atrShockRatio
 bool adxLow   = useADX and not na(eZ.adx) and eZ.adx < adxMin

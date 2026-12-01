@@ -11,14 +11,14 @@
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
 //@@MAP
-indicator("XAU SMC v3.0-r11 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r12 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 //@@END
 //@@SIG
-indicator("XAU SMC v3.0-r11 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r12 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 //@@END
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r11"
+const string BUILD = "v3.0-r12"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -220,10 +220,8 @@ bool shadeNews       = input.bool(true, "Shade news blocks / colour", group = G8
 color newsShCol      = input.color(#F236451A, "", group = G8, inline = "nsh")
 //@@END
 
-// 9 · Entries & stop
-//@@SIG
+// 9 · Entries & stop (the signal window is shared: the Map hides a touched order block once it has passed)
 int       signalWindow  = input.int(4, "Signal window (M15 candles after the first tap)", minval = 2, maxval = 8, group = G9, tooltip = "4 M15 candles = 12 M5 candles, capped at the end of the killzone.")
-//@@END
 float     mssFvgATR     = input.float(0.25, "MSS gap at least (x M5 ATR)", minval = 0.1, maxval = 0.5, step = 0.05, group = G9)
 //@@SIG
 float     ltfFvgMinATR  = input.float(0.25, "M5 gap for IFVG / limits at least (x ATR)", minval = 0.1, maxval = 0.5, step = 0.05, group = G9)
@@ -293,7 +291,7 @@ int   confirmBars      = input.int(5, "Bars to confirm a sweep", minval = 3, max
 float dispMin          = input.float(0.5, "Move away to confirm a sweep (x ATR)", minval = 0.3, maxval = 1.0, step = 0.05, group = G14)
 float eqTolATR         = input.float(0.10, "Equal highs/lows tolerance (x ATR200, min $0.20)", minval = 0.02, maxval = 0.5, step = 0.01, group = G14)
 int   srPivLen         = input.int(3, "S/R swing length on H4 / D / W", minval = 2, maxval = 6, group = G14)
-int   obMaxDays        = input.int(5, "Order blocks expire after (gold days)", minval = 1, maxval = 20, group = G14)
+int   obMaxDays        = input.int(1, "Order blocks expire after (gold days)", minval = 1, maxval = 20, group = G14, tooltip = "1 = Course 2 rule: an order block expires at the end of the gold day it was made (17:00 New York = 06:00 PHT in winter, 05:00 in summer). Raise it to keep blocks for more days.")
 
 // 15 · Position box & display
 //@@SIG
@@ -378,6 +376,7 @@ float   lblGap      = input.float(0.25, "Minimum gap between labels (x M15 ATR, 
 string  dashPosS    = input.string("Top right", "Market dashboard position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 string  panelPosS   = input.string("Bottom right", "Feature panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 string  legendPosS  = input.string("Bottom left", "Colour legend position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
+bool    hideUsed    = input.bool(true, "Remove used order blocks and gaps", group = G19, tooltip = "ON: an order block disappears once its first touch is used up (after its 4-candle signal window), when a candle closes through it, or at the gold-day end (Course 2: only the first touch is traded and blocks expire at 17:00 New York). A fair value gap disappears once a candle closes beyond its middle (CE lost), price fills it completely, or a candle closes through it. OFF: order blocks stay until closed through or expired, gaps until closed through.")
 // 19 · Boxes: mode (Fill + border / Fill only / Border only / Hidden), then fill, border and text colour.
 // The opacity of each colour is the slider at the bottom of its colour box.
 string  bxDmM       = input.string("Fill + border", "Demand zone (bullish order block)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bdm")

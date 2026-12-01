@@ -48,7 +48,7 @@ def ladder(d, en, sl, levels, p=P, rooms=(), round_numbers=True):
         out.nearR, out.nearName, out.nearPx = rr(near[0]), near[1], near[0]
     if out.nearR < p["minRR"] and (p["gateMode"] == "STRICT_NEAREST" or out.nearR < p["tp1R"] or nxt is None):
         out.code = RR
-        return out
+    # the ladder is always computed (r12), so a setup blocked by the R:R gate still shows its levels
     tp1 = en + d * p["tp1R"] * R
     tp2 = en + d * p["tp2R"] * R
     if p["tpMode"] == "LIQUIDITY":
@@ -65,7 +65,7 @@ def ladder(d, en, sl, levels, p=P, rooms=(), round_numbers=True):
         tp3 = c3[0] - d * p["tpBuffer"]
         tag = c3[1]
     out.tp1, out.tp2, out.tp3, out.tag = tp1, tp2, tp3, tag
-    if not (d * (tp1 - en) > 0 and d * (tp2 - tp1) > 0 and d * (tp3 - tp2) > 0):
+    if out.code == OK and not (d * (tp1 - en) > 0 and d * (tp2 - tp1) > 0 and d * (tp3 - tp2) > 0):
         out.code = LADDER
     out.rrNet = (d * (tp2 - en) - p["spreadUSD"]) / (R + p["spreadUSD"])
     if out.code == OK and p["minNetRR"] > 0 and out.rrNet < p["minNetRR"]:

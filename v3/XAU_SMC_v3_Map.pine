@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r11 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r12 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r11"
+const string BUILD = "v3.0-r12"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -171,7 +171,8 @@ bool  useWeeklyLevels = input.bool(true, "Previous week high / low (PWH / PWL)",
 int   roundStep       = input.int(50, "Round number step $", options = [10, 25, 50, 100], group = G7, tooltip = "Round numbers count as liquidity (T2) for the room check and TP3.")
 
 
-// 9 · Entries & stop
+// 9 · Entries & stop (the signal window is shared: the Map hides a touched order block once it has passed)
+int       signalWindow  = input.int(4, "Signal window (M15 candles after the first tap)", minval = 2, maxval = 8, group = G9, tooltip = "4 M15 candles = 12 M5 candles, capped at the end of the killzone.")
 float     mssFvgATR     = input.float(0.25, "MSS gap at least (x M5 ATR)", minval = 0.1, maxval = 0.5, step = 0.05, group = G9)
 FvgPick   fvgPick       = input.enum(FvgPick.latest, "Which gap for LIMIT_FVG_CE", group = G9)
 
@@ -195,7 +196,7 @@ int   confirmBars      = input.int(5, "Bars to confirm a sweep", minval = 3, max
 float dispMin          = input.float(0.5, "Move away to confirm a sweep (x ATR)", minval = 0.3, maxval = 1.0, step = 0.05, group = G14)
 float eqTolATR         = input.float(0.10, "Equal highs/lows tolerance (x ATR200, min $0.20)", minval = 0.02, maxval = 0.5, step = 0.01, group = G14)
 int   srPivLen         = input.int(3, "S/R swing length on H4 / D / W", minval = 2, maxval = 6, group = G14)
-int   obMaxDays        = input.int(5, "Order blocks expire after (gold days)", minval = 1, maxval = 20, group = G14)
+int   obMaxDays        = input.int(1, "Order blocks expire after (gold days)", minval = 1, maxval = 20, group = G14, tooltip = "1 = Course 2 rule: an order block expires at the end of the gold day it was made (17:00 New York = 06:00 PHT in winter, 05:00 in summer). Raise it to keep blocks for more days.")
 
 // 15 · Position box & display
 TxtSize  textSize     = input.enum(TxtSize.small, "Text size", group = G15)
@@ -245,6 +246,7 @@ float   lblGap      = input.float(0.25, "Minimum gap between labels (x M15 ATR, 
 string  dashPosS    = input.string("Top right", "Market dashboard position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 string  panelPosS   = input.string("Bottom right", "Feature panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 string  legendPosS  = input.string("Bottom left", "Colour legend position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
+bool    hideUsed    = input.bool(true, "Remove used order blocks and gaps", group = G19, tooltip = "ON: an order block disappears once its first touch is used up (after its 4-candle signal window), when a candle closes through it, or at the gold-day end (Course 2: only the first touch is traded and blocks expire at 17:00 New York). A fair value gap disappears once a candle closes beyond its middle (CE lost), price fills it completely, or a candle closes through it. OFF: order blocks stay until closed through or expired, gaps until closed through.")
 // 19 · Boxes: mode (Fill + border / Fill only / Border only / Hidden), then fill, border and text colour.
 // The opacity of each colour is the slider at the bottom of its colour box.
 string  bxDmM       = input.string("Fill + border", "Demand zone (bullish order block)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bdm")
@@ -503,6 +505,7 @@ type OB
     int   tapT
     int   tEnd
     int   gd
+    int   gdn          // gold-day number at creation (expiry)
     bool  traded = false
     box   bx
 
@@ -514,6 +517,7 @@ type Fvg
     int   t
     int   bi
     int   st = 0
+    bool  full = false     // price reached the far edge (the gap is completely filled)
     int   tEnd
     box   bx
 
@@ -541,6 +545,7 @@ type SessBox
 // (Pine functions cannot reassign global variables, but they can change the fields of an object).
 type St
     int    obN = 0
+    int    gdIdx = 0       // gold-day counter (+1 at every 17:00 NY roll)
     int    lastMssDir = 0
     int    lastMssT = 0
     float  lastXH
@@ -1505,6 +1510,8 @@ f_zoneA() =>
             else
                 if f.st == 0 and (f.dir == 1 ? zl <= f.top : zh >= f.bot)
                     f.st := 1
+                if f.dir == 1 ? zl <= f.bot : zh >= f.top
+                    f.full := true
                 if f.st == 1 and (f.dir == 1 ? zc < (f.top + f.bot) / 2 : zc > (f.top + f.bot) / 2)
                     f.st := 2
     for k = 0 to 1
@@ -1555,14 +1562,11 @@ f_zoneB() =>
     float zl = eZ.gL(zi)
     float zc = eZ.gC(zi)
     float za = nz(eZ.atrV)
-    // order blocks: invalidate / expire the old ones
+    // order blocks: a zone close through the far edge invalidates (expiry: at the gold-day roll, below)
     for o in OBS
         if o.st <= 1
             if o.dir == 1 ? zc < o.bot : zc > o.top
                 o.st := 2
-                o.tEnd := zt
-            else if time - o.tc > obMaxDays * DAY
-                o.st := 3
                 o.tEnd := zt
     // order blocks: this candle's break plus breaks that waited one candle for their gap
     array<int> req = array.copy(PQ)
@@ -1589,6 +1593,7 @@ f_zoneB() =>
                     S.obN += 1
                     OB o = OB.new(S.obN, d, top, bot, eZ.gT(fi), eZ.gT(la), time_close, bk)
                     o.gd := gdK
+                    o.gdn := S.gdIdx
                     Swp s0 = f_findSweep(d, o, time)
                     o.zs := f_zs(d, top, bot, la, b, bk <= 2, not na(s0))
                     OBS.push(o)
@@ -1738,6 +1743,17 @@ f_htfPiv() =>
     true
 
 
+// gold-day roll: count the day and expire order blocks (Course 2 RB8: an order block lives until its gold day ends)
+f_obExpire() =>
+    S.gdIdx += 1
+    for o in OBS
+        if o.st <= 1 and S.gdIdx - o.gdn >= obMaxDays
+            o.st := 3
+            o.tEnd := time
+    true
+if conf and newGD
+    f_obExpire()
+
 if conf
     f_feedAll()
     f_dayRoll()
@@ -1756,6 +1772,16 @@ if conf and not na(chopSel)
 int  whip15   = WHIP.size() > 0 ? int(WHIP.sum()) : 0
 int  eqx15    = EQX.size() > 0 ? int(EQX.sum()) : 0
 bool warm     = eZ.n < 150 or bar_index < atrSlow or na(chopSel)
+// first touch of each order block (the Signals script opens its signal window on this same touch); used to hide
+// spent blocks on the map
+f_mapTaps() =>
+    for o in OBS
+        if o.st == 0 and o.tc <= time and (o.dir == 1 ? low <= o.top : high >= o.bot)
+            o.st := 1
+            o.tapT := time
+    true
+if conf and not warm
+    f_mapTaps()
 bool deadVol  = isM5 and atrRatio < atrDeadRatio
 bool shockVol = isM5 and atrRatio > atrShockRatio
 bool adxLow   = useADX and not na(eZ.adx) and eZ.adx < adxMin
@@ -1965,11 +1991,15 @@ f_refresh() =>
     int tN = time_close
     array<float> PD = array.new<float>()
     array<int>   PG = array.new<int>()
+    // used zones are not drawn: an order block after its first touch once the signal window has passed, closed
+    // through or expired; a gap once a candle closed beyond its middle, price filled it, or a candle closed through it
     for o in OBS
-        PD.push(o.st <= 1 ? math.abs(close - (o.top + o.bot) / 2) : na)
+        bool obOk = o.st == 0 or (o.st == 1 and (not hideUsed or time < o.tapT + signalWindow * zMs))
+        PD.push(obOk ? math.abs(close - (o.top + o.bot) / 2) : na)
         PG.push(o.dir == 1 ? 0 : 1)
     for f in ZF
-        PD.push(f.st < 3 ? math.abs(close - (f.top + f.bot) / 2) : na)
+        bool fvOk = hideUsed ? f.st <= 1 and not f.full : f.st < 3
+        PD.push(fvOk ? math.abs(close - (f.top + f.bot) / 2) : na)
         PG.push(f.dir == 1 ? 2 : 3)
     for e in SRE
         for z in e.srz

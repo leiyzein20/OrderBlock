@@ -60,48 +60,48 @@ f_ladder(int d, float en, float sl) =>
             nearPx := px.get(iNear)
         if nearR < minRR and (gateMode == GateMode.strictNearest or nearR < tp1R or iNext < 0)
             code := 1
+        // the ladder is always computed, so a setup blocked by the R:R gate still shows its entry, stop and targets
+        tp1 := en + d * tp1R * R
+        tp2 := en + d * tp2R * R
+        if tpMode == TpMode.liquidity
+            if gateMode == GateMode.tp1Snap and nearR < minRR and iNear >= 0
+                tp1 := px.get(iNear) - d * tpBuffer
+            if iNext >= 0
+                tp2 := px.get(iNext) - d * tpBuffer
+        float r2 = d * (tp2 - en) / R
+        int i3 = -1
+        float b3 = 1e9
+        for k = 0 to math.max(m - 1, 0)
+            float rr = m > 0 ? (d * (px.get(k) - en) - tpBuffer) / R : 1e9
+            if rr >= r2 + tp3MinGapR and rr <= tp3MaxR and rr < b3
+                b3 := rr
+                i3 := k
+        if i3 < 0 or tpMode == TpMode.rOnly
+            tp3 := en + d * math.max(tp3FallbackR, r2 + 1.0) * R
         else
-            tp1 := en + d * tp1R * R
-            tp2 := en + d * tp2R * R
-            if tpMode == TpMode.liquidity
-                if gateMode == GateMode.tp1Snap and nearR < minRR and iNear >= 0
-                    tp1 := px.get(iNear) - d * tpBuffer
-                if iNext >= 0
-                    tp2 := px.get(iNext) - d * tpBuffer
-            float r2 = d * (tp2 - en) / R
-            int i3 = -1
-            float b3 = 1e9
-            for k = 0 to math.max(m - 1, 0)
-                float rr = m > 0 ? (d * (px.get(k) - en) - tpBuffer) / R : 1e9
-                if rr >= r2 + tp3MinGapR and rr <= tp3MaxR and rr < b3
-                    b3 := rr
-                    i3 := k
-            if i3 < 0 or tpMode == TpMode.rOnly
-                tp3 := en + d * math.max(tp3FallbackR, r2 + 1.0) * R
-            else
-                tp3 := px.get(i3) - d * tpBuffer
-                tag := nm.get(i3)
-            if not (d * (tp1 - en) > 0 and d * (tp2 - tp1) > 0 and d * (tp3 - tp2) > 0)
-                code := 2
-            rrNet := (d * (tp2 - en) - spreadUSD) / (R + spreadUSD)
-            if code == 0 and minNetRR > 0 and rrNet < minNetRR
-                code := 1
-            // room filter (RB1): nearest opposing daily / weekly area must be >= roomMinR
-            if code == 0
-                float best = 1e9
-                string bn = ""
-                for e in SRE
-                    if e.sec >= 86400
-                        for z in e.srz
-                            float edge = d == 1 ? z.bot : z.top
-                            float rr = d * (edge - en) / R
-                            if rr > 0 and rr < best
-                                best := rr
-                                bn := z.tf + (d == 1 ? " resistance " : " support ") + f_px(edge)
-                if best < roomMinR
-                    code := 4
-                    nearR := best
-                    nearNm := bn
+            tp3 := px.get(i3) - d * tpBuffer
+            tag := nm.get(i3)
+        if code == 0 and not (d * (tp1 - en) > 0 and d * (tp2 - tp1) > 0 and d * (tp3 - tp2) > 0)
+            code := 2
+        rrNet := (d * (tp2 - en) - spreadUSD) / (R + spreadUSD)
+        if code == 0 and minNetRR > 0 and rrNet < minNetRR
+            code := 1
+        // room filter (RB1): nearest opposing daily / weekly area must be >= roomMinR
+        if code == 0
+            float best = 1e9
+            string bn = ""
+            for e in SRE
+                if e.sec >= 86400
+                    for z in e.srz
+                        float edge = d == 1 ? z.bot : z.top
+                        float rr = d * (edge - en) / R
+                        if rr > 0 and rr < best
+                            best := rr
+                            bn := z.tf + (d == 1 ? " resistance " : " support ") + f_px(edge)
+            if best < roomMinR
+                code := 4
+                nearR := best
+                nearNm := bn
     [code, tp1, tp2, tp3, tag, nearR, nearNm, nearPx, rrNet]
 
 // Size at the 0.01-lot minimum (never rounded up) and the exit plan

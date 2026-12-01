@@ -231,6 +231,13 @@ def test_tm4_rr_skip_short():
     assert r.code == L.RR and r.nearName == "NY L" and round(r.nearR, 2) == 1.30
 
 
+def test_tm4b_rr_skip_still_has_levels():
+    # r12: a setup blocked by the R:R gate keeps its ladder, so the panel can show entry / SL / TP / RR
+    r = L.ladder(-1, 3662.50, 3666.50, [(3657.10, "NY L")])
+    assert r.code == L.RR
+    assert round(r.tp1, 2) == 3658.50 and round(r.tp2, 2) == 3654.50 and r.tp3 < r.tp2
+
+
 def test_tm5_size_skip():
     s = L.size(8.00)
     assert round(s.riskPctMin, 2) == 5.21 and s.status == "SKIP"

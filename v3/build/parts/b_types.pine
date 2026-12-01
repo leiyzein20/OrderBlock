@@ -151,6 +151,7 @@ type OB
     int   tapT
     int   tEnd
     int   gd
+    int   gdn          // gold-day number at creation (expiry)
     bool  traded = false
     box   bx
 
@@ -162,6 +163,7 @@ type Fvg
     int   t
     int   bi
     int   st = 0
+    bool  full = false     // price reached the far edge (the gap is completely filled)
     int   tEnd
     box   bx
 
@@ -293,6 +295,7 @@ type Cand
 // (Pine functions cannot reassign global variables, but they can change the fields of an object).
 type St
     int    obN = 0
+    int    gdIdx = 0       // gold-day counter (+1 at every 17:00 NY roll)
     int    lastMssDir = 0
     int    lastMssT = 0
     float  lastXH
