@@ -11,14 +11,14 @@
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
 //@@MAP
-indicator("XAU SMC v3.0-r7 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r8 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 //@@END
 //@@SIG
-indicator("XAU SMC v3.0-r7 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r8 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 //@@END
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r7"
+const string BUILD = "v3.0-r8"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -194,6 +194,7 @@ SessCol sessColorMode = input.enum(SessCol.neutral, "", group = G6, inline = "sb
 bool   shadeKZ        = input.bool(true, "Shade killzones", group = G6)
 bool   showSessLines  = input.bool(true, "Session high / low lines (Asia, London, New York)", group = G6, tooltip = "Draws each session's high and low from the session's first candle and keeps extending them to the right until that session opens again, so you can track the area after it closes.")
 bool   sessLineOC     = input.bool(true, "Also the session open and close lines", group = G6, tooltip = "Open = the first candle's open (dotted). Close = the last candle's close (dashed), drawn when the session ends.")
+bool   sessTodayOnly  = input.bool(true, "Show only today's sessions (hide yesterday's)", group = G6, tooltip = "ON: at the gold-day roll (17:00 New York = 06:00 PHT in winter, 05:00 in summer) the previous day's session boxes and session lines are removed, so you only see today's Asia, London and New York. OFF: earlier days stay on the chart (how many: the preset, or 'Session days shown' in Custom).")
 //@@END
 
 // 7 · Levels
@@ -268,9 +269,6 @@ int  cOB      = input.int(2, "Order blocks per side", minval = 0, maxval = 4, gr
 int  cFVG     = input.int(2, "Fair value gaps per side", minval = 0, maxval = 4, group = G13, active = isCustom)
 int  cSR      = input.int(2, "Support / resistance areas per side", minval = 0, maxval = 4, group = G13, active = isCustom)
 int  cLiq     = input.int(4, "Liquidity levels per side", minval = 0, maxval = 8, group = G13, active = isCustom)
-int  cXS      = input.int(4, "Major structure labels (BOS / CHoCH)", minval = 0, maxval = 8, group = G13, active = isCustom)
-int  cIS      = input.int(2, "Minor structure labels (iBOS / iCHoCH)", minval = 0, maxval = 8, group = G13, active = isCustom)
-int  cSwg     = input.int(6, "Swing labels (HH / HL / LH / LL)", minval = 0, maxval = 12, group = G13, active = isCustom)
 int  cRange   = input.int(1, "Range: 0 = EQ line, 1 = + premium / discount zones", minval = 0, maxval = 1, group = G13, active = isCustom)
 //@@END
 //@@SIG
@@ -360,6 +358,12 @@ bool    showSweepLbl = input.bool(true, "Liquidity Sweep labels", group = G18, t
 string  bosSty      = input.string("Solid", "Major structure (BOS / CHoCH): style / width", options = ["Solid", "Dashed", "Dotted"], group = G18, inline = "bos")
 int     bosW        = input.int(1, "", minval = 1, maxval = 4, group = G18, inline = "bos")
 string  ibosSty     = input.string("Dashed", "Minor structure (iBOS / iCHoCH) style", options = ["Solid", "Dashed", "Dotted"], group = G18)
+bool    showXS      = input.bool(true, "Major structure BOS / CHoCH: show / how many to keep", group = G18, inline = "xs")
+int     keepXS      = input.int(10, "", minval = 1, maxval = 50, group = G18, inline = "xs")
+bool    showIS      = input.bool(true, "Minor structure iBOS / iCHoCH: show / how many to keep", group = G18, inline = "is")
+int     keepIS      = input.int(8, "", minval = 1, maxval = 50, group = G18, inline = "is")
+string  swingMode   = input.string("Major", "Swing labels HH / HL / LH / LL: which / how many", options = ["Major", "Minor", "Both", "Off"], group = G18, inline = "sw")
+int     keepSwg     = input.int(16, "", minval = 1, maxval = 60, group = G18, inline = "sw", tooltip = "Major (Course 2): the major high = the top of the last rally before the pullback, the major low = the protected low that launched the break. HH / LH and HL / LL compare each with the previous major swing. Minor: every small 2-candle swing (noisy). These labels do not depend on the display preset.")
 TxtSize lblSize     = input.enum(TxtSize.tiny, "Chart label size", group = G18)
 float   lblGap      = input.float(0.25, "Minimum gap between labels (x M15 ATR, 0 = off)", minval = 0.0, maxval = 2.0, step = 0.05, group = G18, tooltip = "Labels closer than this are moved apart so their words do not overlap; the lines stay at their exact price. Raise it if you zoom out a lot.")
 string  dashPosS    = input.string("Top right", "Market dashboard position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
@@ -375,9 +379,9 @@ int  nOB     = f_p(1, 2, 3, cOB)
 int  nFVG    = f_p(1, 2, 3, cFVG)
 int  nSR     = f_p(1, 2, 3, cSR)
 int  nLiq    = f_p(3, 4, 6, cLiq)
-int  nXS     = f_p(2, 4, 6, cXS)
-int  nIS     = f_p(0, 2, 4, cIS)
-int  nSwg    = f_p(4, 6, 8, cSwg)
+int  nXS     = showXS ? keepXS : 0
+int  nIS     = showIS ? keepIS : 0
+int  nSwg    = swingMode == "Off" ? 0 : keepSwg
 int  nRng    = f_p(1, 1, 1, cRange)
 int  nDays   = f_p(1, 3, 10, maxSessionsShown)
 //@@END

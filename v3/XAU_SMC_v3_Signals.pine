@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r7 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r8 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r7"
+const string BUILD = "v3.0-r8"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -405,6 +405,8 @@ type Tf
     bool   eLock = false
     Piv    nPH
     Piv    nPL
+    Piv    xH          // major (external) swing high confirmed on this candle
+    Piv    xL          // major (external) swing low confirmed on this candle
     array<SRz> srz
 
 // A liquidity level (Course 2 RB4) running the SWEEP v2 state machine (RB5) on closed zone candles.
@@ -583,6 +585,8 @@ type St
     int    obN = 0
     int    lastMssDir = 0
     int    lastMssT = 0
+    float  lastXH
+    float  lastXL
     float  pdhV
     float  pdlV
     bool   wMissing = false
@@ -757,6 +761,8 @@ method structure(Tf e, int i) =>
     e.eLock := false
     e.iFlip := false
     e.nPH := na
+    e.xH := na
+    e.xL := na
     e.nPL := na
     float c = e.cc
     float atr = nz(e.atrV)
@@ -860,6 +866,10 @@ method structure(Tf e, int i) =>
                 e.pmThr.push(mssFvgATR * atr)
             e.x := -xd
             e.prot := nprot
+            if xd == 1
+                e.xH := nprot
+            else
+                e.xL := nprot
             e.cand := Piv.new(ctr, e.curT, i)
             e.locked := false
             e.idm := na
@@ -879,6 +889,12 @@ method structure(Tf e, int i) =>
                 e.eXlvl := e.maj.lvl
                 e.eXt0 := e.maj.t
                 e.eXbi := e.maj.bi
+                if xd == 1
+                    e.xH := e.maj
+                    e.xL := nprot
+                else
+                    e.xL := e.maj
+                    e.xH := nprot
                 e.prot := nprot
                 e.cand := Piv.new(ext, e.curT, i)
                 e.locked := false
@@ -896,6 +912,10 @@ method structure(Tf e, int i) =>
             e.eXbi := lv.bi
             e.x := nd
             e.prot := e.extreme(-nd, lv.bi, i)
+            if nd == 1
+                e.xL := e.prot
+            else
+                e.xH := e.prot
             e.cand := Piv.new(e.gx(i, nd), e.curT, i)
             e.rr := false
             e.locked := false
@@ -910,6 +930,10 @@ method structure(Tf e, int i) =>
             e.x := nd
             e.boot := true
             e.prot := e.extreme(-nd, b0.bi, i)
+            if nd == 1
+                e.xL := e.prot
+            else
+                e.xH := e.prot
             e.cand := Piv.new(e.gx(i, nd), e.curT, i)
             e.locked := false
             e.idm := na
@@ -1604,9 +1628,6 @@ f_zoneC() =>
             if zp.size() > 0
                 float prev = zp.last().lvl
                 string tx = sd == 1 ? (p.lvl > prev ? "HH" : "LH") : (p.lvl < prev ? "LL" : "HL")
-                SWQ.push(tx)
-                if SWQ.size() > 2
-                    SWQ.shift()
             bool done = false
             for l in LV
                 if not done and l.grp == 6 and l.side == sd and l.st == 0 and l.swN == 0 and math.abs(p.lvl - l.price) <= tol + 1e-9
@@ -1631,6 +1652,20 @@ f_zoneC() =>
             zp.push(p)
             if zp.size() > 20
                 zp.shift()
+    // major (external) swings confirmed on this candle (Course 2 RB2): HH / LH and HL / LL against the previous major swing
+    for k = 0 to 1
+        int sd = k == 0 ? 1 : -1
+        Piv xp = sd == 1 ? eZ.xH : eZ.xL
+        if not na(xp)
+            float pv = sd == 1 ? S.lastXH : S.lastXL
+            string tx = na(pv) ? (sd == 1 ? "H" : "L") : sd == 1 ? (xp.lvl > pv ? "HH" : "LH") : (xp.lvl < pv ? "LL" : "HL")
+            if sd == 1
+                S.lastXH := xp.lvl
+            else
+                S.lastXL := xp.lvl
+            SWQ.push(tx)
+            if SWQ.size() > 2
+                SWQ.shift()
     // range high / low of the locked zone range become structural liquidity
     if eZ.eLock and not na(eZ.rgHi)
         f_dropGrp(7, 0)

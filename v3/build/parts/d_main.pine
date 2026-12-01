@@ -570,12 +570,9 @@ f_zoneC() =>
             if zp.size() > 0
                 float prev = zp.last().lvl
                 string tx = sd == 1 ? (p.lvl > prev ? "HH" : "LH") : (p.lvl < prev ? "LL" : "HL")
-                SWQ.push(tx)
-                if SWQ.size() > 2
-                    SWQ.shift()
                 //@@MAP
-                if nSwg > 0 and inCalc
-                    SWL.push(label.new(p.t, f_slot(p.t, p.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 30), TL))
+                if (swingMode == "Minor" or swingMode == "Both") and nSwg > 0 and inCalc
+                    SWL.push(label.new(p.t, f_slot(p.t, p.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 55), size.tiny, tooltip = "Minor (internal) swing " + (sd == 1 ? "high " : "low ") + f_px(p.lvl) + ", compared with the previous minor swing. Minor swings time entries; they do not change the trend."))
                     if SWL.size() > nSwg
                         SWL.shift().delete()
                 //@@END
@@ -603,6 +600,26 @@ f_zoneC() =>
             zp.push(p)
             if zp.size() > 20
                 zp.shift()
+    // major (external) swings confirmed on this candle (Course 2 RB2): HH / LH and HL / LL against the previous major swing
+    for k = 0 to 1
+        int sd = k == 0 ? 1 : -1
+        Piv xp = sd == 1 ? eZ.xH : eZ.xL
+        if not na(xp)
+            float pv = sd == 1 ? S.lastXH : S.lastXL
+            string tx = na(pv) ? (sd == 1 ? "H" : "L") : sd == 1 ? (xp.lvl > pv ? "HH" : "LH") : (xp.lvl < pv ? "LL" : "HL")
+            if sd == 1
+                S.lastXH := xp.lvl
+            else
+                S.lastXL := xp.lvl
+            SWQ.push(tx)
+            if SWQ.size() > 2
+                SWQ.shift()
+            //@@MAP
+            if (swingMode == "Major" or swingMode == "Both") and nSwg > 0 and inCalc and not na(pv)
+                XSL.push(label.new(xp.t, f_slot(xp.t, xp.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, C_FG, TL, tooltip = tx + " — major swing " + (sd == 1 ? "high " : "low ") + f_px(xp.lvl) + " (" + zNm + ", " + f_pht(xp.t) + " PHT), compared with the previous major " + (sd == 1 ? "high " : "low ") + f_px(pv) + ".\nMajor high = the top of the last rally before the pullback; major (protected) low = the low that launched the break. Only a body close beyond the protected level changes the trend."))
+                if XSL.size() > nSwg
+                    XSL.shift().delete()
+            //@@END
     // range high / low of the locked zone range become structural liquidity
     if eZ.eLock and not na(eZ.rgHi)
         f_dropGrp(7, 0)
@@ -635,7 +652,8 @@ f_zoneC() =>
                 array<line>  al = k == 0 ? STL : ITL
                 array<label> ab = k == 0 ? STB : ITB
                 al.push(line.new(t0, lv, zt, lv, xloc.bar_time, extend.none, color.new(lc, k == 0 ? 0 : 30), f_ls(k == 0 ? bosSty : ibosSty), k == 0 ? bosW : 1))
-                ab.push(label.new(eZ.gT(mid), f_slot(eZ.gT(mid), lv, sd), ac == 1 ? "BOS" : ac == 2 ? "CHoCH" : ac == 3 ? "iBOS" : "iCHoCH", xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, lc, TL))
+                string stip = ac == 1 ? "BOS: a candle body closed beyond the major " + (sd == 1 ? "high" : "low") + " — the major trend continues." : ac == 2 ? "CHoCH: a candle body closed beyond the protected " + (sd == 1 ? "high" : "low") + " — the major trend changed." : ac == 3 ? "iBOS: a minor (internal) break in the direction of the minor trend." : sd != eZ.x and eZ.x != 0 ? "minor CHoCH: pullback warning — the minor trend turned, the major trend has NOT changed." : "iCHoCH: the minor trend turned in the direction of the major trend."
+                ab.push(label.new(eZ.gT(mid), f_slot(eZ.gT(mid), lv, sd), ac == 1 ? "BOS" : ac == 2 ? "CHoCH" : ac == 3 ? "iBOS" : "iCHoCH", xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, lc, k == 0 ? TL : size.tiny, tooltip = stip + " Level " + f_px(lv) + " (" + zNm + ")."))
                 if al.size() > nKeepS
                     al.shift().delete()
                     ab.shift().delete()
@@ -885,6 +903,14 @@ f_stx(int k, int w, float px) =>
     string ws = w == 0 ? "high" : w == 1 ? "low" : w == 2 ? "open" : "close"
     sessTagMode == "Short" ? (k == 0 ? "AS " : k == 1 ? "LDN " : "NY ") + str.upper(str.substring(ws, 0, 1)) : (k == 0 ? "Asia " : k == 1 ? "London " : "New York ") + ws + " " + f_px(px)
 f_sessions() =>
+    if sessTodayOnly and newGD
+        for b in SBX
+            box.delete(b.bx)
+            label.delete(b.tag)
+            f_delSL(b)
+        SBX.clear()
+        for k = 0 to 3
+            SCUR.set(k, na)
     for k = 0 to 3
         bool inS = k == 0 ? inAsiaS : k == 1 ? inLonS : k == 2 ? inNyS : inAR
         SessBox cb = SCUR.get(k)

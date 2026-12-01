@@ -70,6 +70,8 @@ method structure(Tf e, int i) =>
     e.eLock := false
     e.iFlip := false
     e.nPH := na
+    e.xH := na
+    e.xL := na
     e.nPL := na
     float c = e.cc
     float atr = nz(e.atrV)
@@ -173,6 +175,10 @@ method structure(Tf e, int i) =>
                 e.pmThr.push(mssFvgATR * atr)
             e.x := -xd
             e.prot := nprot
+            if xd == 1
+                e.xH := nprot
+            else
+                e.xL := nprot
             e.cand := Piv.new(ctr, e.curT, i)
             e.locked := false
             e.idm := na
@@ -192,6 +198,12 @@ method structure(Tf e, int i) =>
                 e.eXlvl := e.maj.lvl
                 e.eXt0 := e.maj.t
                 e.eXbi := e.maj.bi
+                if xd == 1
+                    e.xH := e.maj
+                    e.xL := nprot
+                else
+                    e.xL := e.maj
+                    e.xH := nprot
                 e.prot := nprot
                 e.cand := Piv.new(ext, e.curT, i)
                 e.locked := false
@@ -209,6 +221,10 @@ method structure(Tf e, int i) =>
             e.eXbi := lv.bi
             e.x := nd
             e.prot := e.extreme(-nd, lv.bi, i)
+            if nd == 1
+                e.xL := e.prot
+            else
+                e.xH := e.prot
             e.cand := Piv.new(e.gx(i, nd), e.curT, i)
             e.rr := false
             e.locked := false
@@ -223,6 +239,10 @@ method structure(Tf e, int i) =>
             e.x := nd
             e.boot := true
             e.prot := e.extreme(-nd, b0.bi, i)
+            if nd == 1
+                e.xL := e.prot
+            else
+                e.xH := e.prot
             e.cand := Piv.new(e.gx(i, nd), e.curT, i)
             e.locked := false
             e.idm := na

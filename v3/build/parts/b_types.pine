@@ -89,6 +89,8 @@ type Tf
     bool   eLock = false
     Piv    nPH
     Piv    nPL
+    Piv    xH          // major (external) swing high confirmed on this candle
+    Piv    xL          // major (external) swing low confirmed on this candle
     array<SRz> srz
 
 // A liquidity level (Course 2 RB4) running the SWEEP v2 state machine (RB5) on closed zone candles.
@@ -289,6 +291,8 @@ type St
     int    obN = 0
     int    lastMssDir = 0
     int    lastMssT = 0
+    float  lastXH
+    float  lastXL
     float  pdhV
     float  pdlV
     bool   wMissing = false
@@ -364,7 +368,8 @@ var array<line>  STL = array.new<line>()     // structure lines (major)
 var array<label> STB = array.new<label>()
 var array<line>  ITL = array.new<line>()     // structure lines (minor)
 var array<label> ITB = array.new<label>()
-var array<label> SWL = array.new<label>()    // swing labels HH/HL/LH/LL
+var array<label> SWL = array.new<label>()    // minor (internal) swing labels
+var array<label> XSL = array.new<label>()    // major (external) swing labels HH/HL/LH/LL
 //@@END
 //@@SIG
 var array<label> MRK = array.new<label>()    // signal / SETUP markers
