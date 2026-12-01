@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r6 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r7 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r6"
+const string BUILD = "v3.0-r7"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -113,6 +113,7 @@ const string G14 = "14 · Structure, liquidity and S/R (advanced)"
 const string G15 = "15 · Position box & display"
 const string G16 = "16 · Alerts"
 const string G17 = "17 · Debug"
+const string G18 = "18 · Line styles, labels & panel positions"
 
 
 // 1 · Quick settings
@@ -206,7 +207,7 @@ TradeCol tradeColours = input.enum(TradeCol.tv, "Trade-box colours", group = G15
 bool     asciiGlyphs  = input.bool(false, "Plain ASCII symbols (if ✔ ▲ show as boxes)", group = G15)
 bool     learningMode = input.bool(true, "Learning mode (coach text in the dashboard)", group = G15)
 bool     showDash     = input.bool(true, "Show dashboard (top right)", group = G15)
-bool     showPanel    = input.bool(true, "Show feature panel and session times (top left)", group = G15)
+bool     showPanel    = input.bool(true, "Show feature panel and session times", group = G15, tooltip = "Its position is set in group 18 (default: bottom right).")
 
 
 // 17 · Debug
@@ -215,6 +216,30 @@ int  debugFrom          = input.time(timestamp("2026-01-01T00:00:00"), "Debug fr
 int  debugTo            = input.time(timestamp("2030-01-01T00:00:00"), "Debug to", group = G17)
 bool dumpBars           = input.bool(false, "Dump zone-TF candles to Pine Logs", group = G17)
 int  calcBars           = input.int(0, "Draw history only for the last N bars (0 = all)", minval = 0, maxval = 50000, step = 500, group = G17, tooltip = "Engines, candidates and statistics always run on all bars. This only limits drawings on old history, to speed up loading.")
+
+// 18 · Line styles, labels and panel positions (display only)
+color   asiaCol     = input.color(#B39DDB, "Session lines: Asia / London / New York colour", group = G18, inline = "sc")
+color   lonCol      = input.color(#64B5F6, "", group = G18, inline = "sc")
+color   nyCol       = input.color(#FFB74D, "", group = G18, inline = "sc")
+string  sessHLSty   = input.string("Solid", "Session high / low: style / width", options = ["Solid", "Dashed", "Dotted"], group = G18, inline = "shl")
+int     sessHLW     = input.int(1, "", minval = 1, maxval = 4, group = G18, inline = "shl")
+string  sessOCSty   = input.string("Dotted", "Session open / close: style / width", options = ["Solid", "Dashed", "Dotted"], group = G18, inline = "soc")
+int     sessOCW     = input.int(1, "", minval = 1, maxval = 4, group = G18, inline = "soc")
+string  sessTagMode = input.string("Name + price", "Session line tags", options = ["Name + price", "Short", "Off"], group = G18, tooltip = "Name + price: 'London high 3,998.25'. Short: 'LDN H'. Off: lines only (hover nothing, the price axis still shows the level).")
+color   liqCol      = input.color(#F0E442, "Liquidity lines: colour / style / width", group = G18, inline = "lq")
+string  liqSty      = input.string("Solid", "", options = ["Solid", "Dashed", "Dotted"], group = G18, inline = "lq")
+int     liqW        = input.int(1, "", minval = 1, maxval = 4, group = G18, inline = "lq")
+string  sweptSty    = input.string("Dotted", "Swept liquidity line style", options = ["Solid", "Dashed", "Dotted"], group = G18)
+string  liqTagMode  = input.string("Name + price", "Liquidity line tags", options = ["Name + price", "Short", "Off"], group = G18, tooltip = "Name + price: 'PDL 3,641.30'. Short: 'PDL'. A swept level has no tag of its own: its 'Liquidity Sweep' label says which level was swept.")
+bool    showSweepLbl = input.bool(true, "Liquidity Sweep labels", group = G18, tooltip = "Drawn beyond the wick that swept the level: below a swept low, above a swept high, and moved away from other labels.")
+string  bosSty      = input.string("Solid", "Major structure (BOS / CHoCH): style / width", options = ["Solid", "Dashed", "Dotted"], group = G18, inline = "bos")
+int     bosW        = input.int(1, "", minval = 1, maxval = 4, group = G18, inline = "bos")
+string  ibosSty     = input.string("Dashed", "Minor structure (iBOS / iCHoCH) style", options = ["Solid", "Dashed", "Dotted"], group = G18)
+TxtSize lblSize     = input.enum(TxtSize.tiny, "Chart label size", group = G18)
+float   lblGap      = input.float(0.25, "Minimum gap between labels (x M15 ATR, 0 = off)", minval = 0.0, maxval = 2.0, step = 0.05, group = G18, tooltip = "Labels closer than this are moved apart so their words do not overlap; the lines stay at their exact price. Raise it if you zoom out a lot.")
+string  dashPosS    = input.string("Top right", "Market dashboard position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
+string  panelPosS   = input.string("Bottom right", "Feature panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
+string  legendPosS  = input.string("Bottom left", "Colour legend position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 
 // ── Preset resolution (display only — never logic) ───────────────────────────────────────────────────
 int pI = preset == Preset.simpleP ? 0 : preset == Preset.standard ? 1 : preset == Preset.pro ? 2 : 3
@@ -244,10 +269,13 @@ color C_GRY  = #999999
 color C_FVG  = #FF69B4
 color C_SUP  = #E69F00
 color C_RES  = dark ? #56B4E9 : #0072B2
-color C_LIQ  = dark ? #F0E442 : #A89A00
+color C_LIQ  = liqCol
 color C_AMB  = #FFB300
 color C_NONE = color.new(#000000, 100)
 string TS    = textSize == TxtSize.tiny ? size.tiny : textSize == TxtSize.normal ? size.normal : size.small
+f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
+string TL    = lblSize == TxtSize.tiny ? size.tiny : lblSize == TxtSize.normal ? size.normal : size.small
+f_ls(string st) => st == "Dashed" ? line.style_dashed : st == "Dotted" ? line.style_dotted : line.style_solid
 string G_OK  = asciiGlyphs ? "+" : "✔"
 string G_NO  = asciiGlyphs ? "x" : "✖"
 string G_UP  = asciiGlyphs ? "^" : "▲"
@@ -1225,6 +1253,33 @@ S.ifBot := na
 S.sigDir := 0
 S.dolI := -1
 
+// Event labels (sweeps, swings, market shift, BOS / CHoCH) keep a small register of where earlier labels sit.
+// A new label near them (same side, within 6 zone candles, closer than the label gap) is moved further away
+// from its candle, so words never print on top of each other.
+var array<int>   EVT = array.new<int>()
+var array<float> EVY = array.new<float>()
+var array<int>   EVS = array.new<int>()
+// y for a new label at time t; side s = +1 text above the point, -1 text below
+f_slot(int t, float y, int s) =>
+    float gap = lblGap * nz(eZ.atrV)
+    float yy = y
+    if gap > 0
+        for pass = 0 to 7
+            bool moved = false
+            for [k, t0] in EVT
+                if EVS.get(k) == s and math.abs(t - t0) <= 6 * zMs and math.abs(yy - EVY.get(k)) < gap
+                    yy := EVY.get(k) + s * gap
+                    moved := true
+            if not moved
+                break
+    EVT.push(t)
+    EVY.push(yy)
+    EVS.push(s)
+    if EVT.size() > 60
+        EVT.shift()
+        EVY.shift()
+        EVS.shift()
+    yy
 // 1) feed every timeframe engine (single call site)
 f_feedAll() =>
     for e in ENG
@@ -1365,8 +1420,8 @@ f_zoneA() =>
             if SW.size() > 40
                 SW.shift()
             S.sweepInfo := l.name + " " + f_pa(l.price) + " swept"
-            if inCalc and nLsw > 0
-                LSW.push(label.new(zt, l.side == 1 ? zh : zl, "Liquidity Sweep · " + l.name, xloc.bar_time, yloc.price, C_NONE, l.side == 1 ? label.style_label_down : label.style_label_up, color.new(C_LIQ, 0), size.tiny, tooltip = l.name + " " + f_px(l.price) + " was swept by this " + zNm + " candle: a wick through the level and a close back inside (" + f_pht(zt) + " PHT, " + f_kzName(f_kz(zt)) + "). A sweep is a precondition for a setup, not a signal."))
+            if inCalc and nLsw > 0 and showSweepLbl
+                LSW.push(label.new(zt, f_slot(zt, l.side == 1 ? zh : zl, l.side), "Liquidity Sweep · " + l.name + (liqTagMode == "Name + price" ? " " + f_px(l.price) : ""), xloc.bar_time, yloc.price, C_NONE, l.side == 1 ? label.style_label_down : label.style_label_up, color.new(C_LIQ, 0), TL, tooltip = l.name + " " + f_px(l.price) + " was swept by this " + zNm + " candle: a wick through the level and a close back inside (" + f_pht(zt) + " PHT, " + f_kzName(f_kz(zt)) + "). A sweep is a precondition for a setup, not a signal."))
                 if LSW.size() > nLsw
                     LSW.shift().delete()
         else if ev == 5 and not na(l.swp)
@@ -1464,7 +1519,7 @@ f_zoneC() =>
                 if SWQ.size() > 2
                     SWQ.shift()
                 if nSwg > 0 and inCalc
-                    SWL.push(label.new(p.t, p.lvl, tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 30), size.tiny))
+                    SWL.push(label.new(p.t, f_slot(p.t, p.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 30), TL))
                     if SWL.size() > nSwg
                         SWL.shift().delete()
             bool done = false
@@ -1501,10 +1556,10 @@ f_zoneC() =>
         S.lastMssDir := eZ.eMss
         S.lastMssT := zt
         if inCalc and nMsh > 0
-            MSL.push(label.new(zt, eZ.eMss == 1 ? zl : zh, "Market Shift", xloc.bar_time, yloc.price, color.new(#00BCD4, 82), eZ.eMss == 1 ? label.style_label_up : label.style_label_down, #00BCD4, size.tiny, tooltip = zNm + " market structure shift " + (eZ.eMss == 1 ? "UP" : "DOWN") + ": a change of character whose break leg left a fair value gap of at least " + str.tostring(mssFvgATR) + " x ATR (" + f_pht(zt) + " PHT)."))
+            MSL.push(label.new(zt, f_slot(zt, eZ.eMss == 1 ? zl : zh, -eZ.eMss), "Market Shift", xloc.bar_time, yloc.price, color.new(#00BCD4, 82), eZ.eMss == 1 ? label.style_label_up : label.style_label_down, #00BCD4, TL, tooltip = zNm + " market structure shift " + (eZ.eMss == 1 ? "UP" : "DOWN") + ": a change of character whose break leg left a fair value gap of at least " + str.tostring(mssFvgATR) + " x ATR (" + f_pht(zt) + " PHT)."))
             if MSL.size() > nMsh
                 MSL.shift().delete()
-    // structure lines (external solid, internal dashed)
+    // structure lines (styles from group 18)
     if inCalc
         for k = 0 to 1
             int code = k == 0 ? eZ.eX : eZ.eI
@@ -1519,8 +1574,8 @@ f_zoneC() =>
                 color lc = sd == 1 ? C_BULL : C_BEAR
                 array<line>  al = k == 0 ? STL : ITL
                 array<label> ab = k == 0 ? STB : ITB
-                al.push(line.new(t0, lv, zt, lv, xloc.bar_time, extend.none, color.new(lc, k == 0 ? 0 : 30), k == 0 ? line.style_solid : line.style_dashed, 1))
-                ab.push(label.new(eZ.gT(mid), lv, ac == 1 ? "BOS" : ac == 2 ? "CHoCH" : ac == 3 ? "iBOS" : "iCHoCH", xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, lc, size.tiny))
+                al.push(line.new(t0, lv, zt, lv, xloc.bar_time, extend.none, color.new(lc, k == 0 ? 0 : 30), f_ls(k == 0 ? bosSty : ibosSty), k == 0 ? bosW : 1))
+                ab.push(label.new(eZ.gT(mid), f_slot(eZ.gT(mid), lv, sd), ac == 1 ? "BOS" : ac == 2 ? "CHoCH" : ac == 3 ? "iBOS" : "iCHoCH", xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, lc, TL))
                 if al.size() > nKeepS
                     al.shift().delete()
                     ab.shift().delete()
@@ -1607,14 +1662,18 @@ f_delSL(SessBox b) =>
         label.delete(b.lbC)
     true
 // one session line (from the session's first candle to the current candle) and its right-edge tag
-f_sLine(int t0, float y, color c, string st) => line.new(t0, y, time_close, y, xloc.bar_time, extend.none, c, st, 1)
-f_sTag(float y, string tx, color c, string tip) => label.new(time_close, y, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, c, size.tiny, tooltip = tip)
+f_sLine(int t0, float y, color c, string st, int w) => line.new(t0, y, time_close, y, xloc.bar_time, extend.none, c, st, w)
+f_sTag(float y, string tx, color c, string tip) => sessTagMode == "Off" ? label(na) : label.new(time_close, y, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, c, TL, tooltip = tip)
+// tag text of session k (0 Asia, 1 London, 2 New York) for its high (w 0), low (1), open (2) or close (3)
+f_stx(int k, int w, float px) =>
+    string ws = w == 0 ? "high" : w == 1 ? "low" : w == 2 ? "open" : "close"
+    sessTagMode == "Short" ? (k == 0 ? "AS " : k == 1 ? "LDN " : "NY ") + str.upper(str.substring(ws, 0, 1)) : (k == 0 ? "Asia " : k == 1 ? "London " : "New York ") + ws + " " + f_px(px)
 f_sessions() =>
     for k = 0 to 3
         bool inS = k == 0 ? inAsiaS : k == 1 ? inLonS : k == 2 ? inNyS : inAR
         SessBox cb = SCUR.get(k)
         bool wantLn = showSessLines and k < 3
-        color lcol = k == 0 ? #B39DDB : k == 1 ? #64B5F6 : #FFB74D
+        color lcol = k == 0 ? asiaCol : k == 1 ? lonCol : nyCol
         string nm = k == 0 ? "Asia" : k == 1 ? "London" : "New York"
         if inS and (na(cb) or cb.done)
             SessBox nb = SessBox.new(k, time, high, low)
@@ -1627,18 +1686,18 @@ f_sessions() =>
                 color brd = color.new(hue, k == 3 ? (dark ? 60 : 50) : neutral ? (dark ? 75 : 65) : (dark ? 60 : 50))
                 string bs = k == 0 or k == 3 ? line.style_dotted : k == 1 ? line.style_dashed : line.style_solid
                 nb.bx := box.new(time, high, time_close, low, brd, 1, bs, extend.none, xloc.bar_time, fill)
-                nb.tag := label.new(time, high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "Asian range", xloc.bar_time, yloc.price, C_NONE, label.style_label_upper_left, color.new(C_FG, 40), size.tiny)
+                nb.tag := label.new(time, high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "Asian range", xloc.bar_time, yloc.price, C_NONE, label.style_label_upper_left, color.new(C_FG, 40), TL)
             if wantLn
                 // the previous session of the same kind hands over its lines to this one
                 f_delSL(cb)
                 string tip = nm + " session lines: high and low (solid), open (dotted) and close (dashed, added when the session ends). They start at the session's first candle and extend to the right until this session opens again."
-                nb.lnH := f_sLine(time, high, lcol, line.style_solid)
-                nb.lnL := f_sLine(time, low, lcol, line.style_solid)
-                nb.lbH := f_sTag(high, nm + " high " + f_px(high), lcol, tip)
-                nb.lbL := f_sTag(low, nm + " low " + f_px(low), lcol, tip)
+                nb.lnH := f_sLine(time, high, lcol, f_ls(sessHLSty), sessHLW)
+                nb.lnL := f_sLine(time, low, lcol, f_ls(sessHLSty), sessHLW)
+                nb.lbH := f_sTag(high, f_stx(k, 0, high), lcol, tip)
+                nb.lbL := f_sTag(low, f_stx(k, 1, low), lcol, tip)
                 if sessLineOC
-                    nb.lnO := f_sLine(time, open, color.new(lcol, 30), line.style_dotted)
-                    nb.lbO := f_sTag(open, nm + " open " + f_px(open), color.new(lcol, 30), tip)
+                    nb.lnO := f_sLine(time, open, color.new(lcol, 30), f_ls(sessOCSty), sessOCW)
+                    nb.lbO := f_sTag(open, f_stx(k, 2, open), color.new(lcol, 30), tip)
             SBX.push(nb)
             SCUR.set(k, nb)
             int cnt = 0
@@ -1665,19 +1724,21 @@ f_sessions() =>
                 cb.lnH.set_y1(cb.hi)
                 cb.lnL.set_xy2(time_close, cb.lo)
                 cb.lnL.set_y1(cb.lo)
-                cb.lbH.set_xy(time_close, cb.hi)
-                cb.lbH.set_text(nm + " high " + f_px(cb.hi))
-                cb.lbL.set_xy(time_close, cb.lo)
-                cb.lbL.set_text(nm + " low " + f_px(cb.lo))
+                if not na(cb.lbH)
+                    cb.lbH.set_xy(time_close, cb.hi)
+                    cb.lbH.set_text(f_stx(k, 0, cb.hi))
+                    cb.lbL.set_xy(time_close, cb.lo)
+                    cb.lbL.set_text(f_stx(k, 1, cb.lo))
                 if not na(cb.lnO)
                     cb.lnO.set_x2(time_close)
-                    cb.lbO.set_x(time_close)
+                    if not na(cb.lbO)
+                        cb.lbO.set_x(time_close)
         else if not na(cb) and not cb.done
             if not na(cb.tag)
                 cb.tag.set_tooltip(f_sessTip(k, cb.t0, cb.hi, cb.lo))
             if not na(cb.lnH) and sessLineOC
-                cb.lnC := f_sLine(cb.t0, cb.cp, color.new(lcol, 30), line.style_dashed)
-                cb.lbC := f_sTag(cb.cp, nm + " close " + f_px(cb.cp), color.new(lcol, 30), nm + " session close: the last candle's close.")
+                cb.lnC := f_sLine(cb.t0, cb.cp, color.new(lcol, 30), f_ls(sessOCSty), sessOCW)
+                cb.lbC := f_sTag(cb.cp, f_stx(k, 3, cb.cp), color.new(lcol, 30), nm + " session close: the last candle's close.")
             cb.done := true
     true
 if conf and ltfC and (showSessBoxes or showSessLines) and inCalc
@@ -1716,6 +1777,36 @@ if refresh or barstate.islast
         if bias != 0 and l.st == 0 and l.swN == 0 and l.tier <= 2 and bias * (l.price - close) > 0 and math.abs(l.price - close) < bd
             bd := math.abs(l.price - close)
             S.dolI := k
+// Move tags that sit at the same right edge apart. Tags are sorted by price; a tag closer than the gap to the one
+// below it is pushed up; each pushed group is then centred on its true prices. Only the tag moves, never the line.
+f_spread(array<label> lbs, array<float> ps) =>
+    float gap = lblGap * nz(eZ.atrV)
+    int n = ps.size()
+    if gap > 0 and n > 1
+        array<int> ix = ps.sort_indices(order.ascending)
+        array<float> ys = array.new<float>(n, 0.0)
+        float lastY = na
+        float prevEnd = -1e12
+        int st = 0
+        for k = 0 to n
+            bool newC = k == n or (k > 0 and ps.get(ix.get(k)) >= lastY + gap)
+            if k > 0 and newC
+                float sh = 0.0
+                for j = st to k - 1
+                    sh += ys.get(j) - ps.get(ix.get(j))
+                sh := math.max(0.0, math.min(sh / (k - st), ys.get(st) - (prevEnd + gap)))
+                for j = st to k - 1
+                    ys.set(j, ys.get(j) - sh)
+                prevEnd := ys.get(k - 1)
+                st := k
+            if k < n
+                float p = ps.get(ix.get(k))
+                float y = k == 0 or newC ? p : lastY + gap
+                ys.set(k, y)
+                lastY := y
+        for k = 0 to n - 1
+            lbs.get(ix.get(k)).set_y(ys.get(k))
+    true
 // redraw the zone layers (order blocks, gaps, S/R, liquidity, premium / discount, session lines)
 f_refresh() =>
     int tN = time_close
@@ -1744,7 +1835,7 @@ f_refresh() =>
         string tx = (o.dir == 1 ? "Demand Zone" : "Supply Zone") + " · OB " + str.tostring(o.zs) + "/8" + (o.st == 1 ? " · tapped" : "")
         if SH.get(k)
             if na(o.bx)
-                o.bx := box.new(o.t, o.top, tN, o.bot, color.new(o.dir == 1 ? C_BULL : C_BEAR, 20), 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_GRY, o.st == 1 ? 88 : 80), tx, size.tiny, color.new(C_FG, 30), text.align_right, text.align_top)
+                o.bx := box.new(o.t, o.top, tN, o.bot, color.new(o.dir == 1 ? C_BULL : C_BEAR, 20), 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_GRY, o.st == 1 ? 88 : 80), tx, TL, color.new(C_FG, 30), text.align_right, text.align_top)
             else
                 o.bx.set_right(tN)
                 o.bx.set_text(tx)
@@ -1757,7 +1848,7 @@ f_refresh() =>
     for f in ZF
         if SH.get(k)
             if na(f.bx)
-                f.bx := box.new(f.t, f.top, tN, f.bot, color.new(C_FVG, 60), 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_FVG, 85), "FVG", size.tiny, color.new(C_FVG, 20), text.align_right, text.align_center)
+                f.bx := box.new(f.t, f.top, tN, f.bot, color.new(C_FVG, 60), 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_FVG, 85), "FVG", TL, color.new(C_FVG, 20), text.align_right, text.align_center)
             else
                 f.bx.set_right(tN)
         else if not na(f.bx)
@@ -1772,7 +1863,7 @@ f_refresh() =>
             string tx = z.tf + (sup ? " support" : " resistance") + " ×" + str.tostring(z.touches)
             if SH.get(k)
                 if na(z.bx)
-                    z.bx := box.new(z.t, z.top, tN, z.bot, color.new(zc, 70), 1, line.style_solid, extend.none, xloc.bar_time, color.new(zc, 90), tx, size.tiny, color.new(zc, 30), text.align_left, text.align_center)
+                    z.bx := box.new(z.t, z.top, tN, z.bot, color.new(zc, 70), 1, line.style_solid, extend.none, xloc.bar_time, color.new(zc, 90), tx, TL, color.new(zc, 30), text.align_left, text.align_center)
                 else
                     z.bx.set_top(z.top)
                     z.bx.set_bottom(z.bot)
@@ -1785,26 +1876,35 @@ f_refresh() =>
                 z.bx.delete()
                 z.bx := na
             k += 1
-    // yellow liquidity lines (swept ones dotted and faded)
+    // liquidity lines (colour / style / width from group 18). A swept level keeps its line (faded, swept style) but no
+    // tag of its own: its "Liquidity Sweep" label already names it.
     for [j, l] in LV
         if SH.get(k)
             bool sw = l.swN > 0
             int x2 = sw and not na(l.swT) ? l.swT + zMs : tN
             color lc = color.new(C_LIQ, sw ? 60 : 0)
-            string tx = l.name + " " + f_px(l.price) + (sw ? " " + G_OK : "") + (j == S.dolI ? " · DOL" : "")
-            string ltip = f_lvTip(l)
+            string lst = f_ls(sw ? sweptSty : liqSty)
             if na(l.ln)
-                l.ln := line.new(l.t, l.price, x2, l.price, xloc.bar_time, extend.none, lc, sw ? line.style_dotted : line.style_solid, 1)
-                l.lb := label.new(x2, l.price, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, lc, size.tiny, tooltip = ltip)
+                l.ln := line.new(l.t, l.price, x2, l.price, xloc.bar_time, extend.none, lc, lst, liqW)
             else
                 l.ln.set_xy1(l.t, l.price)
                 l.ln.set_xy2(x2, l.price)
                 l.ln.set_color(lc)
-                l.ln.set_style(sw ? line.style_dotted : line.style_solid)
-                l.lb.set_xy(x2, l.price)
-                l.lb.set_text(tx)
-                l.lb.set_textcolor(lc)
-                l.lb.set_tooltip(ltip)
+                l.ln.set_style(lst)
+                l.ln.set_width(liqW)
+            if not sw and liqTagMode != "Off"
+                string tx = l.name + (liqTagMode == "Name + price" ? " " + f_px(l.price) : "") + (j == S.dolI ? " · DOL" : "")
+                string ltip = f_lvTip(l)
+                if na(l.lb)
+                    l.lb := label.new(x2, l.price, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, lc, TL, tooltip = ltip)
+                else
+                    l.lb.set_xy(x2, l.price)
+                    l.lb.set_text(tx)
+                    l.lb.set_textcolor(lc)
+                    l.lb.set_tooltip(ltip)
+            else if not na(l.lb)
+                l.lb.delete()
+                l.lb := na
         else
             f_delLvl(l)
             l.ln := na
@@ -1815,7 +1915,7 @@ f_refresh() =>
     if not na(eqv)
         if na(S.eqLn)
             S.eqLn := line.new(eZ.rgT, eqv, tN, eqv, xloc.bar_time, extend.none, color.new(C_GRY, 30), line.style_dotted, 1)
-            S.eqLb := label.new(tN, eqv, "", xloc.bar_time, yloc.price, C_NONE, label.style_label_left, color.new(C_GRY, 20), size.tiny, tooltip = "EQ = the 50% line of the locked " + zNm + " range. Below = discount (longs score DISCOUNT), above = premium (shorts score).")
+            S.eqLb := label.new(tN, eqv, "", xloc.bar_time, yloc.price, C_NONE, label.style_label_left, color.new(C_GRY, 20), TL, tooltip = "EQ = the 50% line of the locked " + zNm + " range. Below = discount (longs score DISCOUNT), above = premium (shorts score).")
         S.eqLn.set_xy1(eZ.rgT, eqv)
         S.eqLn.set_xy2(tN, eqv)
         S.eqLb.set_xy(tN, eqv)
@@ -1839,6 +1939,25 @@ f_refresh() =>
             for lb in array.from(cb.lbO, cb.lbH, cb.lbL, cb.lbC)
                 if not na(lb)
                     lb.set_x(tN)
+    // keep the right-edge tags apart: liquidity, session lines and EQ (the lines stay at their exact price)
+    array<label> RL = array.new<label>()
+    array<float> RP = array.new<float>()
+    for l in LV
+        if not na(l.lb)
+            RL.push(l.lb)
+            RP.push(l.price)
+    for cb in SCUR
+        if not na(cb)
+            array<float> pss = array.from(cb.op, cb.hi, cb.lo, cb.cp)
+            for [q, lb] in array.from(cb.lbO, cb.lbH, cb.lbL, cb.lbC)
+                if not na(lb) and not na(pss.get(q))
+                    RL.push(lb)
+                    RP.push(pss.get(q))
+    float eqm = (eZ.rgLo + eZ.rgHi) / 2
+    if not na(S.eqLb) and not na(eqm)
+        RL.push(S.eqLb)
+        RP.push(eqm)
+    f_spread(RL, RP)
     true
 if refresh
     f_refresh()
@@ -1875,9 +1994,9 @@ f_mtfTip(Tf e, string nm, int r) =>
     if not na(e)
         s := nm + " STRUCTURE: " + f_stTxt(r) + (r == 0 ? " — not enough closed " + nm + " candles yet (warming up)." : e.x == 0 ? " — the range reset (no major break for 150 candles and 4 crosses of the middle)." : " — the last major break was " + (e.x == 1 ? "UP" : "DOWN") + (na(e.prot) ? "." : " and the protected " + (e.x == 1 ? "low " : "high ") + f_px(e.prot.lvl) + " has not been closed through.")) + "\nBias needs H4 AND H1 to agree. Now: " + biasTxt + "\nCHOP(" + str.tostring(chopLen) + ") " + nm + " = " + f_r1(nz(e.chop)) + (nz(e.chop) >= chopHi ? " (choppy)" : " (below " + str.tostring(chopHi) + " = not choppy)") + (e.x != 0 and e.emaSide == -e.x ? "\nNote: close is " + (e.x == 1 ? "below" : "above") + " EMA" + str.tostring(emaLenTag) + " (weak, info only)." : "")
     s
-var table DT = table.new(position.top_right, 2, TROWS, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
-var table LT = table.new(position.bottom_left, 1, 11, frame_color = color.new(C_GRY, 70), frame_width = 1)
-var table FT = table.new(position.top_left, 2, 9, frame_color = color.new(C_GRY, 70), frame_width = 1)
+var table DT = table.new(f_pos(dashPosS), 2, TROWS, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+var table LT = table.new(f_pos(legendPosS), 1, 11, frame_color = color.new(C_GRY, 70), frame_width = 1)
+var table FT = table.new(f_pos(panelPosS), 2, 10, frame_color = color.new(C_GRY, 70), frame_width = 1)
 // today's window of session k (0 Asia, 1 London, 2 New York, 4 London KZ, 5 NY AM KZ) in PHT
 f_winTxt(int k) =>
     string tz = k == 0 ? TKY : k == 1 ? LDN : NY
@@ -1914,17 +2033,17 @@ f_mapPanels() =>
     if showPanel
         string hdr = "XAU SMC " + BUILD + " · " + (pI == 0 ? "Simple" : pI == 1 ? "Standard" : pI == 2 ? "Pro" : "Custom") + " · Map"
         FT.cell(0, 0, "♛", text_color = C_AMB, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
-        array<bool>   fOn = array.from(true, true, true, showSessBoxes and ltfC, showSessLines and ltfC, false)
-        array<string> fNm = array.from("Liquidity sweep detection : ON", "Market structure (" + zNm + ") : ON", "Smart money zones : ON", "Session boxes : " + (showSessBoxes and ltfC ? "ON" : "OFF"), "Session lines : " + (showSessLines and ltfC ? "ON" : "OFF"), "Signals, TP / SL, alerts : add XAU SMC v3 · Signals")
+        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Entries, TP / SL boxes, the trade panel and alerts come from the XAU SMC v3 · Signals script. Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
+        array<bool>   fOn = array.from(true, true, true, showSessBoxes and ltfC, showSessLines and ltfC)
+        array<string> fNm = array.from("Liquidity sweeps : ON", "Market structure (" + zNm + ") : ON", "Smart money zones : ON", "Session boxes : " + (showSessBoxes and ltfC ? "ON" : "OFF"), "Session lines : " + (showSessLines and ltfC ? "ON" : "OFF"))
         for [j, fon] in fOn
             FT.cell(0, j + 1, fon ? G_OK : G_NO, text_color = fon ? C_BULL : C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
             FT.cell(1, j + 1, fNm.get(j), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
         if ltfC
-            FT.cell(0, 7, "PHT", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-            FT.cell(1, 7, "Asia " + f_winTxt(0) + " · London " + f_winTxt(1) + " · New York " + f_winTxt(2), text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Session boxes, computed today from Tokyo, London and New York time (they move by themselves when the UK / US change clocks).")
-            FT.cell(0, 8, "KZ", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-            FT.cell(1, 8, "London KZ " + f_winTxt(4) + " · NY AM KZ " + f_winTxt(5) + " (signal windows)", text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Killzones are defined in New York time: London 02:00-05:00 and NY AM 07:00-10:00. Signals are allowed only inside them.")
+            array<string> wn = array.from("Asia " + f_winTxt(0), "London " + f_winTxt(1), "New York " + f_winTxt(2), "KZ " + f_winTxt(4) + " · " + f_winTxt(5))
+            for [j, w] in wn
+                FT.cell(0, j + 6, j == 0 ? "PHT" : "", text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
+                FT.cell(1, j + 6, w, text_color = C_FG, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = j < 3 ? "Session box times today, computed from Tokyo, London and New York time (they move by themselves when the UK / US change clocks)." : "Killzones (signal windows): London 02:00-05:00 and NY AM 07:00-10:00 New York time.")
     if showLeg
         array<string> lg = array.from("▮ grey = demand / supply zone (" + zNm + " OB)", "▮ pink = fair value gap", "▮ orange / blue = support / resistance", "— yellow = liquidity · ✔ = swept", "▮ red / green band = premium / discount", "▭ dotted / dashed / solid = Asia / LDN / NY", "░ grey = killzone · red = news block", "▮ green / red box = TP2 / SL of a trade", "▭ grey dotted = blocked setup (Log-all)", "amber = AMBER risk or NO-TRADE")
         for [j, s] in lg

@@ -300,6 +300,35 @@ S.ifBot := na
 S.sigDir := 0
 S.dolI := -1
 
+//@@MAP
+// Event labels (sweeps, swings, market shift, BOS / CHoCH) keep a small register of where earlier labels sit.
+// A new label near them (same side, within 6 zone candles, closer than the label gap) is moved further away
+// from its candle, so words never print on top of each other.
+var array<int>   EVT = array.new<int>()
+var array<float> EVY = array.new<float>()
+var array<int>   EVS = array.new<int>()
+// y for a new label at time t; side s = +1 text above the point, -1 text below
+f_slot(int t, float y, int s) =>
+    float gap = lblGap * nz(eZ.atrV)
+    float yy = y
+    if gap > 0
+        for pass = 0 to 7
+            bool moved = false
+            for [k, t0] in EVT
+                if EVS.get(k) == s and math.abs(t - t0) <= 6 * zMs and math.abs(yy - EVY.get(k)) < gap
+                    yy := EVY.get(k) + s * gap
+                    moved := true
+            if not moved
+                break
+    EVT.push(t)
+    EVY.push(yy)
+    EVS.push(s)
+    if EVT.size() > 60
+        EVT.shift()
+        EVY.shift()
+        EVS.shift()
+    yy
+//@@END
 // 1) feed every timeframe engine (single call site)
 f_feedAll() =>
     for e in ENG
@@ -441,8 +470,8 @@ f_zoneA() =>
                 SW.shift()
             S.sweepInfo := l.name + " " + f_pa(l.price) + " swept"
             //@@MAP
-            if inCalc and nLsw > 0
-                LSW.push(label.new(zt, l.side == 1 ? zh : zl, "Liquidity Sweep · " + l.name, xloc.bar_time, yloc.price, C_NONE, l.side == 1 ? label.style_label_down : label.style_label_up, color.new(C_LIQ, 0), size.tiny, tooltip = l.name + " " + f_px(l.price) + " was swept by this " + zNm + " candle: a wick through the level and a close back inside (" + f_pht(zt) + " PHT, " + f_kzName(f_kz(zt)) + "). A sweep is a precondition for a setup, not a signal."))
+            if inCalc and nLsw > 0 and showSweepLbl
+                LSW.push(label.new(zt, f_slot(zt, l.side == 1 ? zh : zl, l.side), "Liquidity Sweep · " + l.name + (liqTagMode == "Name + price" ? " " + f_px(l.price) : ""), xloc.bar_time, yloc.price, C_NONE, l.side == 1 ? label.style_label_down : label.style_label_up, color.new(C_LIQ, 0), TL, tooltip = l.name + " " + f_px(l.price) + " was swept by this " + zNm + " candle: a wick through the level and a close back inside (" + f_pht(zt) + " PHT, " + f_kzName(f_kz(zt)) + "). A sweep is a precondition for a setup, not a signal."))
                 if LSW.size() > nLsw
                     LSW.shift().delete()
             //@@END
@@ -546,7 +575,7 @@ f_zoneC() =>
                     SWQ.shift()
                 //@@MAP
                 if nSwg > 0 and inCalc
-                    SWL.push(label.new(p.t, p.lvl, tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 30), size.tiny))
+                    SWL.push(label.new(p.t, f_slot(p.t, p.lvl, sd), tx, xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 30), TL))
                     if SWL.size() > nSwg
                         SWL.shift().delete()
                 //@@END
@@ -585,12 +614,12 @@ f_zoneC() =>
         S.lastMssT := zt
         //@@MAP
         if inCalc and nMsh > 0
-            MSL.push(label.new(zt, eZ.eMss == 1 ? zl : zh, "Market Shift", xloc.bar_time, yloc.price, color.new(#00BCD4, 82), eZ.eMss == 1 ? label.style_label_up : label.style_label_down, #00BCD4, size.tiny, tooltip = zNm + " market structure shift " + (eZ.eMss == 1 ? "UP" : "DOWN") + ": a change of character whose break leg left a fair value gap of at least " + str.tostring(mssFvgATR) + " x ATR (" + f_pht(zt) + " PHT)."))
+            MSL.push(label.new(zt, f_slot(zt, eZ.eMss == 1 ? zl : zh, -eZ.eMss), "Market Shift", xloc.bar_time, yloc.price, color.new(#00BCD4, 82), eZ.eMss == 1 ? label.style_label_up : label.style_label_down, #00BCD4, TL, tooltip = zNm + " market structure shift " + (eZ.eMss == 1 ? "UP" : "DOWN") + ": a change of character whose break leg left a fair value gap of at least " + str.tostring(mssFvgATR) + " x ATR (" + f_pht(zt) + " PHT)."))
             if MSL.size() > nMsh
                 MSL.shift().delete()
         //@@END
     //@@MAP
-    // structure lines (external solid, internal dashed)
+    // structure lines (styles from group 18)
     if inCalc
         for k = 0 to 1
             int code = k == 0 ? eZ.eX : eZ.eI
@@ -605,8 +634,8 @@ f_zoneC() =>
                 color lc = sd == 1 ? C_BULL : C_BEAR
                 array<line>  al = k == 0 ? STL : ITL
                 array<label> ab = k == 0 ? STB : ITB
-                al.push(line.new(t0, lv, zt, lv, xloc.bar_time, extend.none, color.new(lc, k == 0 ? 0 : 30), k == 0 ? line.style_solid : line.style_dashed, 1))
-                ab.push(label.new(eZ.gT(mid), lv, ac == 1 ? "BOS" : ac == 2 ? "CHoCH" : ac == 3 ? "iBOS" : "iCHoCH", xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, lc, size.tiny))
+                al.push(line.new(t0, lv, zt, lv, xloc.bar_time, extend.none, color.new(lc, k == 0 ? 0 : 30), f_ls(k == 0 ? bosSty : ibosSty), k == 0 ? bosW : 1))
+                ab.push(label.new(eZ.gT(mid), f_slot(eZ.gT(mid), lv, sd), ac == 1 ? "BOS" : ac == 2 ? "CHoCH" : ac == 3 ? "iBOS" : "iCHoCH", xloc.bar_time, yloc.price, C_NONE, sd == 1 ? label.style_label_down : label.style_label_up, lc, TL))
                 if al.size() > nKeepS
                     al.shift().delete()
                     ab.shift().delete()
@@ -849,14 +878,18 @@ f_delSL(SessBox b) =>
         label.delete(b.lbC)
     true
 // one session line (from the session's first candle to the current candle) and its right-edge tag
-f_sLine(int t0, float y, color c, string st) => line.new(t0, y, time_close, y, xloc.bar_time, extend.none, c, st, 1)
-f_sTag(float y, string tx, color c, string tip) => label.new(time_close, y, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, c, size.tiny, tooltip = tip)
+f_sLine(int t0, float y, color c, string st, int w) => line.new(t0, y, time_close, y, xloc.bar_time, extend.none, c, st, w)
+f_sTag(float y, string tx, color c, string tip) => sessTagMode == "Off" ? label(na) : label.new(time_close, y, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, c, TL, tooltip = tip)
+// tag text of session k (0 Asia, 1 London, 2 New York) for its high (w 0), low (1), open (2) or close (3)
+f_stx(int k, int w, float px) =>
+    string ws = w == 0 ? "high" : w == 1 ? "low" : w == 2 ? "open" : "close"
+    sessTagMode == "Short" ? (k == 0 ? "AS " : k == 1 ? "LDN " : "NY ") + str.upper(str.substring(ws, 0, 1)) : (k == 0 ? "Asia " : k == 1 ? "London " : "New York ") + ws + " " + f_px(px)
 f_sessions() =>
     for k = 0 to 3
         bool inS = k == 0 ? inAsiaS : k == 1 ? inLonS : k == 2 ? inNyS : inAR
         SessBox cb = SCUR.get(k)
         bool wantLn = showSessLines and k < 3
-        color lcol = k == 0 ? #B39DDB : k == 1 ? #64B5F6 : #FFB74D
+        color lcol = k == 0 ? asiaCol : k == 1 ? lonCol : nyCol
         string nm = k == 0 ? "Asia" : k == 1 ? "London" : "New York"
         if inS and (na(cb) or cb.done)
             SessBox nb = SessBox.new(k, time, high, low)
@@ -869,18 +902,18 @@ f_sessions() =>
                 color brd = color.new(hue, k == 3 ? (dark ? 60 : 50) : neutral ? (dark ? 75 : 65) : (dark ? 60 : 50))
                 string bs = k == 0 or k == 3 ? line.style_dotted : k == 1 ? line.style_dashed : line.style_solid
                 nb.bx := box.new(time, high, time_close, low, brd, 1, bs, extend.none, xloc.bar_time, fill)
-                nb.tag := label.new(time, high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "Asian range", xloc.bar_time, yloc.price, C_NONE, label.style_label_upper_left, color.new(C_FG, 40), size.tiny)
+                nb.tag := label.new(time, high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "Asian range", xloc.bar_time, yloc.price, C_NONE, label.style_label_upper_left, color.new(C_FG, 40), TL)
             if wantLn
                 // the previous session of the same kind hands over its lines to this one
                 f_delSL(cb)
                 string tip = nm + " session lines: high and low (solid), open (dotted) and close (dashed, added when the session ends). They start at the session's first candle and extend to the right until this session opens again."
-                nb.lnH := f_sLine(time, high, lcol, line.style_solid)
-                nb.lnL := f_sLine(time, low, lcol, line.style_solid)
-                nb.lbH := f_sTag(high, nm + " high " + f_px(high), lcol, tip)
-                nb.lbL := f_sTag(low, nm + " low " + f_px(low), lcol, tip)
+                nb.lnH := f_sLine(time, high, lcol, f_ls(sessHLSty), sessHLW)
+                nb.lnL := f_sLine(time, low, lcol, f_ls(sessHLSty), sessHLW)
+                nb.lbH := f_sTag(high, f_stx(k, 0, high), lcol, tip)
+                nb.lbL := f_sTag(low, f_stx(k, 1, low), lcol, tip)
                 if sessLineOC
-                    nb.lnO := f_sLine(time, open, color.new(lcol, 30), line.style_dotted)
-                    nb.lbO := f_sTag(open, nm + " open " + f_px(open), color.new(lcol, 30), tip)
+                    nb.lnO := f_sLine(time, open, color.new(lcol, 30), f_ls(sessOCSty), sessOCW)
+                    nb.lbO := f_sTag(open, f_stx(k, 2, open), color.new(lcol, 30), tip)
             SBX.push(nb)
             SCUR.set(k, nb)
             int cnt = 0
@@ -907,19 +940,21 @@ f_sessions() =>
                 cb.lnH.set_y1(cb.hi)
                 cb.lnL.set_xy2(time_close, cb.lo)
                 cb.lnL.set_y1(cb.lo)
-                cb.lbH.set_xy(time_close, cb.hi)
-                cb.lbH.set_text(nm + " high " + f_px(cb.hi))
-                cb.lbL.set_xy(time_close, cb.lo)
-                cb.lbL.set_text(nm + " low " + f_px(cb.lo))
+                if not na(cb.lbH)
+                    cb.lbH.set_xy(time_close, cb.hi)
+                    cb.lbH.set_text(f_stx(k, 0, cb.hi))
+                    cb.lbL.set_xy(time_close, cb.lo)
+                    cb.lbL.set_text(f_stx(k, 1, cb.lo))
                 if not na(cb.lnO)
                     cb.lnO.set_x2(time_close)
-                    cb.lbO.set_x(time_close)
+                    if not na(cb.lbO)
+                        cb.lbO.set_x(time_close)
         else if not na(cb) and not cb.done
             if not na(cb.tag)
                 cb.tag.set_tooltip(f_sessTip(k, cb.t0, cb.hi, cb.lo))
             if not na(cb.lnH) and sessLineOC
-                cb.lnC := f_sLine(cb.t0, cb.cp, color.new(lcol, 30), line.style_dashed)
-                cb.lbC := f_sTag(cb.cp, nm + " close " + f_px(cb.cp), color.new(lcol, 30), nm + " session close: the last candle's close.")
+                cb.lnC := f_sLine(cb.t0, cb.cp, color.new(lcol, 30), f_ls(sessOCSty), sessOCW)
+                cb.lbC := f_sTag(cb.cp, f_stx(k, 3, cb.cp), color.new(lcol, 30), nm + " session close: the last candle's close.")
             cb.done := true
     true
 if conf and ltfC and (showSessBoxes or showSessLines) and inCalc

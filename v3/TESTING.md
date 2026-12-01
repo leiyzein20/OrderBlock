@@ -12,11 +12,13 @@ Bar Replay tip: right-click the chart → Bar Replay → pick the date → step 
 
 | ID | Chart | Steps | Expected | Pass |
 |---|---|---|---|---|
-| T0-1 | M5, OANDA:XAUUSD | Paste `XAU_SMC_v3_Map.pine` into a new indicator, Save, Add to chart; then the same with `XAU_SMC_v3_Signals.pine` | No red error in either. Names "XAU SMC v3.0-r6 · Map" and "XAU SMC v3.0-r6 · Signals" in the legend. No yellow warnings and no red runtime error (a red ⚠ next to the indicator name). If an error appears, send the **whole line with its number** and say which script. | ☐ |
+| T0-1 | M5, OANDA:XAUUSD | Paste `XAU_SMC_v3_Map.pine` into a new indicator, Save, Add to chart; then the same with `XAU_SMC_v3_Signals.pine` | No red error in either. Names "XAU SMC v3.0-r7 · Map" and "XAU SMC v3.0-r7 · Signals" in the legend. No yellow warnings and no red runtime error (a red ⚠ next to the indicator name). If an error appears, send the **whole line with its number** and say which script. | ☐ |
 | T0-2 | M5 | Reload the chart (F5). Watch the loading time | Loads without "Calculation takes too long". If it does appear: set *Draw history only for the last N bars* (group 17) to 5000 and tell me | ☐ |
 | T0-3 | M15, 1H, 4H, 1D | Switch timeframes | No error on any timeframe. 4H/1D: no session boxes, no shading | ☐ |
-| T0-4 | M5 | Panels | Map: market dashboard top right (H4, H1, M15, M5, Bias, No-trade, Session, Watch, Levels), feature panel top left (header `XAU SMC v3.0-r6 · Map · Simple`, today's session times in PHT), legend bottom left. Signals: trade panel bottom right (Simple: News, Signal, Trade, RR · risk), summary bar at the bottom (11 columns Symbol … RR). Nothing overlaps on a desktop-width chart. | ☐ |
+| T0-4 | M5 | Panels | Map: market dashboard top right (H4, H1, M15, M5, Bias, No-trade, Session, Watch, Levels), feature panel bottom right (header `XAU SMC v3.0-r7 · Map · Simple`, today's session times in PHT), legend bottom left. Signals: trade panel middle right (Simple: News, Signal, Trade, RR · risk), summary bar at the bottom (11 columns Symbol … RR). Nothing overlaps on a desktop-width chart. | ☐ |
 | T0-5 | M5 | Order blocks, range | Grey boxes tagged `Demand Zone · OB n/8` / `Supply Zone · OB n/8`; faint red `Premium Zone` above the EQ line and green `Discount Zone` below; `Liquidity Sweep · …` labels at sweep wicks; cyan `Market Shift` labels | ☐ |
+| T0-6 | M5, a busy day (Asia, London and NY lines, PDH/PDL, sweeps) | Right edge of the chart and the sweep candles | No two tags print on top of each other; tags that were close are stacked with a small gap while their lines stay at the exact price. A swept level has one *Liquidity Sweep · PDL 3,641.30* label (below a swept low / above a swept high) and no second tag | ☐ |
+| T0-7 | M5 | Settings → 18: change Asia colour, session high/low style to Dashed width 2, liquidity style Dotted, tags Short, label gap 0.5; then panel positions | The lines and tags change accordingly (`AS H`, `PDL`); labels spread further apart; each panel moves to the chosen corner | ☐ |
 
 ## 1. Sessions and killzones (S-)
 

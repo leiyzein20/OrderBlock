@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r6 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r7 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r6"
+const string BUILD = "v3.0-r7"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -113,6 +113,7 @@ const string G14 = "14 · Structure, liquidity and S/R (advanced)"
 const string G15 = "15 · Position box & display"
 const string G16 = "16 · Alerts"
 const string G17 = "17 · Debug"
+const string G18 = "18 · Line styles, labels & panel positions"
 
 const string N0 = "# XAU SMC v3 news list — New York time — YYYY-MM-DD HH:MM NAME TIER(1|2|F) [?=unconfirmed]\n2026-12-01 10:00 ISM+JOLTS 2\n2026-12-03 10:00 ISM_SVC 2 ?\n2026-12-04 08:30 NFP 1\n2026-12-09 14:00 FOMC F\n2026-12-10 08:30 CPI 1\n2026-12-15 08:30 PPI 2\n2026-12-23 08:30 PCE+GDP 2\n"
 const string N1 = "2027-01-04 10:00 ISM_MFG 2 ?\n2027-01-05 10:00 JOLTS 2\n2027-01-06 10:00 ISM_SVC 2 ?\n2027-01-08 08:30 NFP 1\n2027-01-13 08:30 CPI 1\n2027-01-14 08:30 PPI 2\n2027-01-15 08:30 RETAIL 2\n2027-01-27 14:00 FOMC F ?\n2027-01-28 08:30 PCE+GDP 2\n"
@@ -259,6 +260,8 @@ bool     asciiGlyphs  = input.bool(false, "Plain ASCII symbols (if ✔ ▲ show 
 bool     learningMode = input.bool(true, "Learning mode (coach text in the dashboard)", group = G15)
 bool     showDash     = input.bool(true, "Show dashboard (top right)", group = G15)
 bool     showSummary  = input.bool(true, "Show Smart Money summary bar (bottom)", group = G15, tooltip = "One line: trend, structure, liquidity, market shift, signal, entry, TP1, TP2, SL and R:R of the current or latest setup.")
+string   tradePosS    = input.string("Middle right", "Trade panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G15)
+string   summaryPosS  = input.string("Bottom center", "Summary bar position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G15)
 
 // 16 · Alerts (create ONE alert on the M5 chart: "Any alert() function call")
 bool alSetup  = input.bool(true, "SETUP (order block tapped)", group = G16)
@@ -278,6 +281,7 @@ int  debugTo            = input.time(timestamp("2030-01-01T00:00:00"), "Debug to
 bool dumpBars           = input.bool(false, "Dump zone-TF candles to Pine Logs", group = G17)
 int  calcBars           = input.int(0, "Draw history only for the last N bars (0 = all)", minval = 0, maxval = 50000, step = 500, group = G17, tooltip = "Engines, candidates and statistics always run on all bars. This only limits drawings on old history, to speed up loading.")
 bool debugBypassV3Gates = input.bool(false, "Bypass LIQ and CHOP gates (Course 2 fixtures only)", group = G17)
+
 
 // ── Preset resolution (display only — never logic) ───────────────────────────────────────────────────
 int pI = preset == Preset.simpleP ? 0 : preset == Preset.standard ? 1 : preset == Preset.pro ? 2 : 3
@@ -304,6 +308,7 @@ color C_LIQ  = dark ? #F0E442 : #A89A00
 color C_AMB  = #FFB300
 color C_NONE = color.new(#000000, 100)
 string TS    = textSize == TxtSize.tiny ? size.tiny : textSize == TxtSize.normal ? size.normal : size.small
+f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
 string G_OK  = asciiGlyphs ? "+" : "✔"
 string G_NO  = asciiGlyphs ? "x" : "✖"
 string G_UP  = asciiGlyphs ? "^" : "▲"
@@ -2394,8 +2399,8 @@ f_render(table t) =>
     DC.clear()
     DTT.clear()
     true
-var table TT = table.new(position.bottom_right, 2, TROWS, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
-var table ST = table.new(position.bottom_center, 11, 2, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+var table TT = table.new(f_pos(tradePosS), 2, TROWS, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
+var table ST = table.new(f_pos(summaryPosS), 11, 2, frame_color = color.new(C_GRY, 70), frame_width = 1, border_color = color.new(C_GRY, 85), border_width = 1)
 var table GT = table.new(position.middle_left, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1)
 // trade panel (Signals, bottom right): news, signal and the trade plan
 f_sigRows(Pos live, Cand cs, Win aw) =>

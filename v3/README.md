@@ -19,8 +19,15 @@ have room. Both scripts run the same engine code (same zones, same levels, same 
 > functions, main-body size and compiled size. If TradingView shows a red error, copy the **whole error line with its
 > line number** and send it back, saying which of the two scripts it came from. Do not edit the code yourself.
 
-Build tag: `v3.0-r6` (shown in both indicator names, the Map's top-left panel and the alerts' logs).
+Build tag: `v3.0-r7` (shown in both indicator names, the Map's top-left panel and the alerts' logs).
 
+**r7:** your line and label controls (Map, settings group 18): colour / style (solid, dashed, dotted) / width of the
+Asia, London and New York lines, the liquidity lines, swept lines and BOS / CHoCH lines; tag text (name + price, short,
+off); chart label size. **No overlapping words:** tags at the right edge are spaced apart automatically (the lines stay
+at their exact price), sweep / swing / market-shift / BOS labels move away from each other, and a swept level shows only
+its *Liquidity Sweep* label (below a swept low, above a swept high). The feature panel moved to the **bottom right**
+(narrower); every panel position is a setting, and the Signals trade panel moved to the **middle right** so they do not
+collide.
 **r6:** fixed the runtime error in `f_render` (the dashboard / trade panel cleared 16 rows of a 12-row table); a new
 `tablecheck.py` checks every table index. **r5:** split into Map + Signals (fixes CE10117 "too many tokens: 105,791"); engine arrays are created on first use.
 **r4:** fixed CE10198 / CW10013 (a local array named `S` hid the state object `S`). **r3:** fixed CE10295 (main body
@@ -95,12 +102,12 @@ In **Log-all** mode the indicator sends **no alerts at all** (research mode).
 
 * **Top right — market dashboard (Map):** H4 · H1 · M15 · M5 (direction from market structure) · Bias · No-trade ·
   Session · Watch (what the market still needs) · Levels (PDH / PDL / DOL).
-* **Bottom right — trade panel (Signals):** News · Signal (what to do now) · Entry · SL · TP1·TP2·TP3 · RR · Lots·risk ·
+* **Middle right — trade panel (Signals):** News · Signal (what to do now) · Entry · SL · TP1·TP2·TP3 · RR · Lots·risk ·
   Gates · Stats. Simple preset: News · Signal · Trade · RR·risk.
 * **Bottom — Smart Money summary bar (Signals):** Symbol · Trend (H4+H1 bias) · Structure (last two M15 swings, e.g.
   `LH → LL`) · Liquidity (`✔ Swept PDL` today, or `Waiting`) · Market Shift (`Confirmed ▼` today) · Signal (`SELL B`,
   `SETUP SELL`, `SKIP RR`, `WAIT`) · Entry · TP1 · TP2 · SL · RR. Hover *Signal* for the full checklist.
-* **Top left — feature panel (Map):** what is on, and today's Asia / London / New York session times and the two
+* **Bottom right — feature panel (Map):** what is on, and today's Asia / London / New York session times and the two
   killzones **computed in PHT** (the reference picture's session times were one hour off in winter).
 * **Bottom left — colour legend (Map,** Simple and Standard presets).
 
@@ -206,6 +213,14 @@ gold days.
 `learningMode` true · show dashboard · show feature panel (top left) · show summary bar (bottom).
 
 **16 · Alerts** — SETUP, ENTRY/PENDING, management, SKIP, daily limit, news (on); NO-TRADE, bias change, sweep confirmed (off).
+
+**18 · Line styles, labels & panel positions (Map)** — session line colours (Asia `#B39DDB`, London `#64B5F6`, New York
+`#FFB74D`) · session high / low style Solid, width 1 · session open / close style Dotted, width 1 · session line tags
+Name + price (Short: `LDN H`; Off) · liquidity line colour `#F0E442`, style Solid, width 1 · swept liquidity style Dotted
+· liquidity tags Name + price (Short: `PDL`; Off) · Liquidity Sweep labels on · major structure style Solid, width 1 ·
+minor structure style Dashed · chart label size Tiny · minimum gap between labels 0.25 × M15 ATR (0 = off) · market
+dashboard Top right · feature panel Bottom right · colour legend Bottom left. Signals, group 15: trade panel Middle right ·
+summary bar Bottom center. All positions: top / middle / bottom × left / center / right.
 
 **17 · Debug** — `debugMode` false (Pine Logs: `NEWS`, `NEWSERR`, `CAND`, `OUT`, `NTZ`, `BAR`) · debug from / to ·
 `dumpBars` false · `calcBars` 0 (= all; limits drawings on old history only) · `debugBypassV3Gates` false (Course 2 fixtures).
