@@ -18,7 +18,7 @@ types = set(re.findall(r'^(?:type|enum)\s+(\w+)', code, re.M))
 builtin = set("""push pop shift unshift get set size clear insert remove last first sum median copy includes join slice delete
 set_right set_left set_top set_bottom set_text set_bgcolor set_border_color set_border_style set_text_color set_lefttop
 set_rightbottom set_x set_y set_xy set_xy1 set_xy2 set_x2 set_y1 set_y2 set_color set_style set_textcolor set_tooltip
-get_text cell merge_cells new set_width sort_indices""".split())
+get_text get_x get_y cell merge_cells new set_width sort_indices""".split())
 ns = {'ta', 'math', 'str', 'array', 'label', 'line', 'box', 'table', 'color', 'input', 'request', 'timeframe', 'syminfo',
       'barstate', 'chart', 'xloc', 'yloc', 'size', 'text', 'extend', 'position', 'display', 'alert', 'log', 'runtime',
       'barmerge', 'dayofweek', 'format', 'order'} | types

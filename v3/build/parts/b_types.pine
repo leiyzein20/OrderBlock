@@ -33,6 +33,8 @@ type Tf
     float  ch
     float  cl
     float  cc
+    int    cht         // time of the chart bar that made the open candle's high / low
+    int    clt
     int    n = 0
     int    base = 0
     array<int>   aT
@@ -41,6 +43,8 @@ type Tf
     array<float> aL
     array<float> aC
     array<float> aTR
+    array<int>   aHT       // per stored candle: time of the chart bar that made its high / its low
+    array<int>   aLT
     float  atrV
     float  atr200
     float  emaV

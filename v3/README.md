@@ -1,13 +1,14 @@
 # XAU SMC v3 — H4 bias → H1 trend → M15 order block → M5 entry
 
-Two TradingView indicators for intraday gold (XAUUSD) that work as one tool. They show a trade **only** when the higher
+Two TradingView indicators (plus an optional third one, the weekly session table) for intraday gold (XAUUSD) that work as one tool. They show a trade **only** when the higher
 timeframes agree, the 15-minute chart is not choppy, liquidity was swept, and price comes back to a fresh 15-minute
 order block inside the London or New York killzone, away from US news. The 5-minute chart then has to confirm. When
 any piece is missing nothing is signalled, and the panels tell you why.
 
 | File | Name on the chart | What it does |
 |---|---|---|
-| `XAU_SMC_v3_Map.pine` | **XAU SMC v3 · Map** | The picture: session boxes and session lines, killzone / rollover shading, demand / supply zones (order blocks), fair value gaps, support / resistance, liquidity lines and sweeps, BOS / CHoCH, HH/HL/LH/LL, market shift, premium / discount, the **market dashboard** (top right), the feature panel (bottom right), the colour legend (bottom left), and the **weekly session table** in its own pane under the chart. |
+| `XAU_SMC_v3_Map.pine` | **XAU SMC v3 · Map** | The picture: session boxes and session lines, killzone / rollover shading, demand / supply zones (order blocks), fair value gaps, support / resistance, liquidity lines and sweeps, BOS / CHoCH, HH/HL/LH/LL, market shift, premium / discount, the **market dashboard** (top right), the feature panel (bottom right) and the colour legend (bottom left). |
+| `XAU_SMC_v3_Sessions.pine` | **XAU SMC v3 · Sessions** (optional) | A table in its **own pane under the chart**: open / high / low / close of the Asia, London and New York sessions and the London / New York overlap for every gold day Monday to Friday, plus a *Week* row. Nothing can cover it because no other script draws in that pane. |
 | `XAU_SMC_v3_Signals.pine` | **XAU SMC v3 · Signals** | The trading brain: the nine gates, score and grade, SETUP / BUY / SELL markers, the green / red position box with TP1 / TP2 / TP3, news blocks (red shading), the **trade panel** (bottom right), the Smart Money summary bar (bottom) and **all alerts**. |
 
 **Why two scripts:** TradingView limits one script to 100,256 compiled tokens. The single v3 file reached 105,791. Split
@@ -19,19 +20,30 @@ have room. Both scripts run the same engine code (same zones, same levels, same 
 > functions, main-body size and compiled size. If TradingView shows a red error, copy the **whole error line with its
 > line number** and send it back, saying which of the two scripts it came from. Do not edit the code yourself.
 
-Build tag: `v3.0-r9` (shown in both indicator names, the Map's feature panel and the alerts' logs).
+Build tag: `v3.0-r10` (shown in all indicator names, the Map's feature panel and the alerts' logs).
 
-**r9:** back to **two scripts**. The weekly session table moved into the Map. The Map now opens with its own pane
-under the price chart: the table is the only thing in that pane (so nothing can cover it), and every other Map drawing
-(boxes, lines, labels, shading, dashboard, panels) is pushed onto the price chart with Pine's `force_overlay`, exactly
-where it was before. Settings in Map group 6: *Weekly session table: show / This week · Last week*, *add range*,
-*position in its pane*. The table uses the Map's own session settings, so it always matches the session lines.
+**r10:** (three scripts again: Map, Signals, Sessions — the r9 merge was undone)
+* **Structure words stay on their line.** BOS / CHoCH / iBOS / iCHoCH lines now start on the exact 5-minute candle
+  whose wick made the broken high / low and end on the candle whose body closed beyond it. The word sits on the line
+  (above a broken high, below a broken low) and is never pushed away. HH / HL / LH / LL sit exactly on their wick. A
+  minor break on the same candle and in the same direction as a major break is drawn once (as the BOS / CHoCH), so
+  `BOS` and `iBOS` no longer stack. Liquidity Sweep labels sit on the exact wick candle.
+* **Every line is easier to see.** Defaults are now width 2 and fully opaque: session high / low and open / close,
+  liquidity, BOS / CHoCH, iBOS / iCHoCH (new width setting), the EQ line, and the borders of order blocks, gaps, S/R and
+  session boxes (new setting *Box borders … width*, default 2 — dotted and dashed borders need 2 to show on a dark
+  chart). Swept liquidity is still dotted but much less faded. Signals: entry line and TP1 / TP3 lines width 2.
+  Chart label size default Small.
+* **London / New York overlap.** Map group 6: *London / New York overlap box* (teal, dashed, tag at the bottom of the
+  box) from the New York session start to the London session end (08:00–12:00 New York = 20:00–00:00 PHT in summer,
+  21:00–01:00 in winter). The Sessions table has a fourth group *LDN/NY OVERLAP* with its own open / high / low /
+  close (setting *Add the London / New York overlap*).
 
 **r8:**
 * **Today's sessions only** (Map, group 6, *Show only today's sessions*, on by default): at the gold-day roll (17:00
   New York = 06:00 PHT in winter, 05:00 in summer) yesterday's session boxes and session lines are removed. Turn it off
   to keep earlier days.
-* **Weekly session table** (moved into the Map in r9). It sits in its own pane, so it cannot be overlapped. The week's highest high of each session is green and its lowest low red; today's row is
+* **Weekly session table** — new script `XAU_SMC_v3_Sessions.pine` (see the install steps). It sits in its own pane, so
+  it cannot be overlapped. The week's highest high of each session is green and its lowest low red; today's row is
   tinted; *Last week* can be shown instead of this week.
 * **BOS / CHoCH / iBOS / iCHoCH / HH / HL / LH / LL are visible again.** Why you could not see them: the *Simple* preset
   kept only the last 2 BOS / CHoCH, **no** iBOS / iCHoCH at all and 4 swing labels, and the swing labels came from tiny
@@ -68,14 +80,11 @@ reference picture's visual pieces.
    Pine cannot read your MT5 balance.
 5. **Keep shared settings identical in both scripts** (sessions, levels, no-trade zone, structure / advanced, spread). The
    defaults are identical, so if you never change them there is nothing to do.
-6. The Map opens with a **pane under the price chart** that holds the weekly session table. Drag the border between
-   the two panes to make it as tall as the table. Everything else of the Map still draws on the price chart.
+6. *(Optional)* weekly session table: Pine Editor → **New → Indicator** → paste `XAU_SMC_v3_Sessions.pine` → **Save** as
+   "XAU SMC v3 Sessions" → **Add to chart**. It opens in a new pane under the chart; drag the pane border to make it
+   taller if a row is cut off. Keep its three session inputs the same as in the Map. Needs a chart of 1 hour or less.
+   (TradingView's free plan allows only a few indicators per chart; with three scripts you may need a paid plan.)
 7. To update later: open each saved script, select all, paste the new version, save. Check the build tag.
-   **Updating from r8 or older:** after pasting the new Map, **remove the Map from the chart and add it again** (the
-   Map changed from "on the chart" to "own pane", and an indicator already on the chart can keep its old place). If you
-   added the separate *XAU SMC v3 · Sessions* script from r8, remove it — it is no longer needed.
-   If you ever see the table on top of the candles, the Map was moved into the price pane: right-click its name →
-   *Move to* → *New pane below*.
 
 **Which chart to keep open**
 
@@ -139,7 +148,7 @@ In **Log-all** mode the indicator sends **no alerts at all** (research mode).
 * **Bottom right — feature panel (Map):** what is on, and today's Asia / London / New York session times and the two
   killzones **computed in PHT** (the reference picture's session times were one hour off in winter).
 * **Bottom left — colour legend (Map,** Simple and Standard presets).
-* **Own pane under the chart — weekly session table (Map):** rows Mon … Fri + Week, columns
+* **Own pane under the chart — weekly session table (Sessions script, optional):** rows Mon … Fri + Week, columns
   Open · High · Low · Close (+ Range) for Asia, London and New York. Headers show today's session times in PHT.
 
 | Row | Example | Meaning |
@@ -211,8 +220,7 @@ pre-filled to 29 Jun 2027.
 **6 · Sessions & time** — `asiaSess` 0900-1800 (Tokyo time) · `lonSess` 0800-1700 (London) · `nySess` 0800-1700 (New
 York) · `kzAsia` 2000-0000 · `kzLondon` 0200-0500 · `kzNYAM` 0700-1000 · `kzNYAMEnd` 10:00 (09:00) · `useLondonClose`
 false, `kzLC` 1000-1200 · `rollBlock` 1655-1805 (all NY time) · `showSessBoxes` true · `sessColorMode` Neutral
-(Coloured) · `shadeKZ` true · session high / low lines true · session open / close lines true · *Show only today's sessions* true · weekly
-session table on, This week (Last week), range column off, position Top center (in its own pane).
+(Coloured) · `shadeKZ` true · session high / low lines true · session open / close lines true · *Show only today's sessions* true · London / New York overlap box on, `#4DB6AC`.
 
 **7 · Levels** — `pdSource` Intraday 17:00 NY (Daily feed: used only if the D candle opens 17:00/18:00 NY) ·
 `useWeeklyLevels` true · `roundStep` 50 (10, 25, 100).
@@ -247,10 +255,10 @@ gold days.
 
 **18 · Line styles, labels & panel positions (Map)** — major structure BOS / CHoCH on, keep 10 · minor structure
 iBOS / iCHoCH on, keep 8 · swing labels Major (Minor, Both, Off), keep 16 · session line colours (Asia `#B39DDB`, London `#64B5F6`, New York
-`#FFB74D`) · session high / low style Solid, width 1 · session open / close style Dotted, width 1 · session line tags
-Name + price (Short: `LDN H`; Off) · liquidity line colour `#F0E442`, style Solid, width 1 · swept liquidity style Dotted
-· liquidity tags Name + price (Short: `PDL`; Off) · Liquidity Sweep labels on · major structure style Solid, width 1 ·
-minor structure style Dashed · chart label size Tiny · minimum gap between labels 0.25 × M15 ATR (0 = off) · market
+`#FFB74D`) · session high / low style Solid, width 2 · session open / close style Dotted, width 2 · session line tags
+Name + price (Short: `LDN H`; Off) · liquidity line colour `#F0E442`, style Solid, width 2 · swept liquidity style Dotted
+· liquidity tags Name + price (Short: `PDL`; Off) · Liquidity Sweep labels on · major structure style Solid, width 2 ·
+minor structure style Dashed, width 2 · box borders and EQ line width 2 · chart label size Small · minimum gap between labels 0.25 × M15 ATR (0 = off) · market
 dashboard Top right · feature panel Bottom right · colour legend Bottom left. Signals, group 15: trade panel Middle right ·
 summary bar Bottom center. All positions: top / middle / bottom × left / center / right.
 
@@ -313,6 +321,7 @@ text. Turn on *Plain ASCII symbols* if ✔ ▲ show as boxes.
 | Path | What |
 |---|---|
 | `XAU_SMC_v3_Map.pine`, `XAU_SMC_v3_Signals.pine` | The two indicators (generated — edit `build/parts/` and re-run the assembler) |
+| `XAU_SMC_v3_Sessions.pine` | The optional weekly session table (stand-alone, edit directly) |
 | `build/parts/*.pine` | Source in six parts: header & inputs, types, timeframe engine, main per-bar logic, trade engine, drawing & dashboard |
 | `build/tools/` | `pinelex.py` (string- and comment-safe cleaner used by all checks), `membercheck.py`, `assemble.py`, `scopecheck.py`, `argcheck.py`, `retcheck.py` (CE10235 guard), `tablecheck.py` (table indices), `shadowcheck.py` (redeclarations), `mainbody.py` (CE10295: size of the main body), `fnglobals.py` (global reassignment inside functions), `est.py` (size estimate), `split_parse.py` |
 | `reference/` | Python twin of the rules (time, news, no-trade zone, ladder & sizing, trade state machine, gates & score) |

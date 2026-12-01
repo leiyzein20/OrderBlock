@@ -12,6 +12,8 @@ method gL(Tf e, int i) => e.aL.get(i % CAP)
 method gC(Tf e, int i) => e.aC.get(i % CAP)
 // d = +1: high, d = -1: low
 method gx(Tf e, int i, int d) => d == 1 ? e.aH.get(i % CAP) : e.aL.get(i % CAP)
+// time of the chart bar that made candle i's high (d = +1) or low (d = -1); fallback t when i is no longer stored
+method gxT(Tf e, int i, int d, int t) => i >= e.base and i < e.n ? (d == 1 ? e.aHT.get(i % CAP) : e.aLT.get(i % CAP)) : t
 
 // size of a d-direction fair value gap whose third candle is i (0 if none)
 method fvgAt(Tf e, int i, int d) =>
@@ -314,6 +316,8 @@ method process(Tf e) =>
         e.aL.push(e.cl)
         e.aC.push(e.cc)
         e.aTR.push(trg)
+        e.aHT.push(e.cht)
+        e.aLT.push(e.clt)
     else
         int r = i % CAP
         e.aT.set(r, e.curT)
@@ -322,6 +326,8 @@ method process(Tf e) =>
         e.aL.set(r, e.cl)
         e.aC.set(r, e.cc)
         e.aTR.set(r, trg)
+        e.aHT.set(r, e.cht)
+        e.aLT.set(r, e.clt)
     e.n += 1
     e.base := math.max(0, e.n - CAP)
     // Wilder ATR(14) and ATR(200); simple mean while warming up
@@ -373,6 +379,8 @@ method feed(Tf e, int tOp, int tc) =>
         e.aL := array.new<float>()
         e.aC := array.new<float>()
         e.aTR := array.new<float>()
+        e.aHT := array.new<int>()
+        e.aLT := array.new<int>()
         e.hiP := array.new<Piv>()
         e.loP := array.new<Piv>()
         e.legs := array.new<float>()
@@ -395,8 +403,14 @@ method feed(Tf e, int tOp, int tc) =>
                 e.ch := high
                 e.cl := low
                 e.cc := close
+                e.cht := time
+                e.clt := time
                 e.isOpen := true
             else if e.isOpen
+                if high > e.ch
+                    e.cht := time
+                if low < e.cl
+                    e.clt := time
                 e.ch := math.max(e.ch, high)
                 e.cl := math.min(e.cl, low)
                 e.cc := close
