@@ -379,12 +379,11 @@ f_cand(Win w, bool mss) =>
             if not isLim
                 S.dayTrades += 1
             if inCalc
-                int tTr = isLim ? 92 : 82
                 string bs = isLim ? line.style_dashed : line.style_solid
                 bool t1x = plan == 1 or plan == 4 or plan == 5
                 bool t3x = plan == 3 or plan == 5
-                lp.bxTP := box.new(time, math.max(en, tp2), tR, math.min(en, tp2), color.new(C_UP, 10), 1, bs, extend.none, xloc.bar_time, color.new(C_UP, tTr), boxText == BoxText.full ? "RR 1:" + str.tostring(tp2R, "0.0") + " · net 1:" + str.tostring(rrNet, "0.0") : "", size.tiny, color.new(C_FG, 30))
-                lp.bxSL := box.new(time, math.max(en, sl), tR, math.min(en, sl), color.new(C_DN, 10), 1, bs, extend.none, xloc.bar_time, color.new(C_DN, tTr))
+                lp.bxTP := box.new(time, math.max(en, tp2), tR, math.min(en, tp2), f_bB(bmTp, bxTpB), 1, bs, extend.none, xloc.bar_time, f_bF(bmTp, isLim ? f_light(bxTpF) : bxTpF), boxText == BoxText.full and bmTp != 3 ? "RR 1:" + str.tostring(tp2R, "0.0") + " · net 1:" + str.tostring(rrNet, "0.0") : "", size.tiny, bxTpT)
+                lp.bxSL := box.new(time, math.max(en, sl), tR, math.min(en, sl), f_bB(bmSl, bxSlB), 1, bs, extend.none, xloc.bar_time, f_bF(bmSl, isLim ? f_light(bxSlF) : bxSlF))
                 lp.lnE  := line.new(time, en, tR, en, xloc.bar_time, extend.none, color.new(C_FG, 15), line.style_solid, 2)
                 lp.lnT1 := line.new(time, tp1, tR, tp1, xloc.bar_time, extend.none, C_UP, t1x ? line.style_solid : line.style_dashed, 2)
                 lp.lnT3 := line.new(time, tp3, tR, tp3, xloc.bar_time, extend.none, C_UP, t3x ? line.style_solid : line.style_dashed, 2)
@@ -475,8 +474,8 @@ f_manage() =>
                         p.lbT1.set_x(tR)
                         p.lbT3.set_x(tR)
                         if st0 == 0 and p.st == 1
-                            p.bxTP.set_bgcolor(color.new(C_UP, 82))
-                            p.bxSL.set_bgcolor(color.new(C_DN, 82))
+                            p.bxTP.set_bgcolor(f_bF(bmTp, bxTpF))
+                            p.bxSL.set_bgcolor(f_bF(bmSl, bxSlF))
                 if p.st >= 10
                     string bt = p.st == 16 ? "CANCELLED " + p.why : p.st == 17 ? "MISSED (ambiguous)" : (p.st <= 12 ? G_OK + " TP" + str.tostring(p.st - 9) : p.st == 13 ? G_NO + " SL" : p.st == 14 ? "BE" : "DAY END") + " " + f_sg(p.grossR, "0.0") + "R " + f_usd(p.resUSD)
                     if dbg
@@ -510,8 +509,10 @@ f_manage() =>
                             for b in array.from(p.bxTP, p.bxSL)
                                 b.set_right(time)
                                 if p.st >= 15
-                                    b.set_bgcolor(color.new(C_GRY, 90))
                                     b.set_border_style(line.style_dotted)
+                            if p.st >= 15
+                                p.bxTP.set_bgcolor(f_bF(bmTp, color.new(C_GRY, 90)))
+                                p.bxSL.set_bgcolor(f_bF(bmSl, color.new(C_GRY, 90)))
                             for l in array.from(p.lnE, p.lnT1, p.lnT3)
                                 l.set_x2(time)
                             for l in array.from(p.lbTP, p.lbE, p.lbSL, p.lbT1, p.lbT3)

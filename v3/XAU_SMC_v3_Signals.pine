@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r10 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r11 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r10"
+const string BUILD = "v3.0-r11"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -60,9 +60,6 @@ enum ZoneTf
 enum KzEnd
     ten  = "10:00"
     nine = "09:00"
-enum SessCol
-    neutral  = "Neutral"
-    coloured = "Coloured"
 enum PdSrc
     intraday = "Intraday 17:00 NY"
     daily    = "Daily feed"
@@ -114,6 +111,7 @@ const string G15 = "15 · Position box & display"
 const string G16 = "16 · Alerts"
 const string G17 = "17 · Debug"
 const string G18 = "18 · Line styles, labels & panel positions"
+const string G19 = "19 · Boxes: mode / fill / border / text colour"
 
 const string N0 = "# XAU SMC v3 news list — New York time — YYYY-MM-DD HH:MM NAME TIER(1|2|F) [?=unconfirmed]\n2026-12-01 10:00 ISM+JOLTS 2\n2026-12-03 10:00 ISM_SVC 2 ?\n2026-12-04 08:30 NFP 1\n2026-12-09 14:00 FOMC F\n2026-12-10 08:30 CPI 1\n2026-12-15 08:30 PPI 2\n2026-12-23 08:30 PCE+GDP 2\n"
 const string N1 = "2027-01-04 10:00 ISM_MFG 2 ?\n2027-01-05 10:00 JOLTS 2\n2027-01-06 10:00 ISM_SVC 2 ?\n2027-01-08 08:30 NFP 1\n2027-01-13 08:30 CPI 1\n2027-01-14 08:30 PPI 2\n2027-01-15 08:30 RETAIL 2\n2027-01-27 14:00 FOMC F ?\n2027-01-28 08:30 PCE+GDP 2\n"
@@ -197,7 +195,8 @@ int  newsAdhoc3      = input.time(0, "Ad-hoc news 3", group = G8)
 int  newsAdhoc4      = input.time(0, "Ad-hoc news 4", group = G8)
 int  newsAdhoc5      = input.time(0, "Ad-hoc news 5", group = G8)
 bool postFomcCaution = input.bool(true, "Show 'post-FOMC' tag until the next London killzone ends", group = G8)
-bool shadeNews       = input.bool(true, "Shade news blocks", group = G8)
+bool shadeNews       = input.bool(true, "Shade news blocks / colour", group = G8, inline = "nsh")
+color newsShCol      = input.color(#F236451A, "", group = G8, inline = "nsh")
 
 // 9 · Entries & stop
 int       signalWindow  = input.int(4, "Signal window (M15 candles after the first tap)", minval = 2, maxval = 8, group = G9, tooltip = "4 M15 candles = 12 M5 candles, capped at the end of the killzone.")
@@ -253,6 +252,13 @@ int   obMaxDays        = input.int(5, "Order blocks expire after (gold days)", m
 int      projBars     = input.int(10, "Box length to the right (bars)", minval = 3, maxval = 100, group = G15)
 int      keepClosed   = input.int(3, "Closed trade boxes to keep", minval = 0, maxval = 10, group = G15)
 BoxText  boxText      = input.enum(BoxText.compact, "Box text", group = G15)
+string   bxTpM        = input.string("Fill + border", "TP box: mode / fill / border / text", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G15, inline = "tpb")
+color    bxTpF        = input.color(#0899812E, "", group = G15, inline = "tpb")
+color    bxTpB        = input.color(#089981E6, "", group = G15, inline = "tpb")
+color    bxTpT        = input.color(#B2B5BE, "", group = G15, inline = "tpb")
+string   bxSlM        = input.string("Fill + border", "SL box: mode / fill / border", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G15, inline = "slb")
+color    bxSlF        = input.color(#F236452E, "", group = G15, inline = "slb")
+color    bxSlB        = input.color(#F23645E6, "", group = G15, inline = "slb", tooltip = "Mode: Fill + border, Fill only, Border only or Hidden. Then the fill, border and text colours: click a square to change the colour; the slider at the bottom of the colour box is the opacity (0% = invisible). A pending limit order is drawn with half the fill opacity. The trade tags on the right keep the 'Trade-box colours' palette.")
 TxtSize  textSize     = input.enum(TxtSize.small, "Text size", group = G15)
 ThemeSel theme        = input.enum(ThemeSel.auto, "Theme", group = G15)
 TradeCol tradeColours = input.enum(TradeCol.tv, "Trade-box colours", group = G15)
@@ -307,6 +313,14 @@ color C_RES  = dark ? #56B4E9 : #0072B2
 color C_LIQ  = dark ? #F0E442 : #A89A00
 color C_AMB  = #FFB300
 color C_NONE = color.new(#000000, 100)
+// box modes: 0 fill + border, 1 fill only, 2 border only, 3 hidden. f_bF / f_bB give the fill / border colour to use.
+f_bm(string m) => m == "Fill only" ? 1 : m == "Border only" ? 2 : m == "Hidden" ? 3 : 0
+f_bF(int m, color c) => m <= 1 ? c : C_NONE
+f_bB(int m, color c) => m == 0 or m == 2 ? c : C_NONE
+// half the opacity of a colour (tapped order blocks, pending limit orders)
+f_light(color c) => color.new(c, 100 - (100 - color.t(c)) / 2)
+int bmTp = f_bm(bxTpM)
+int bmSl = f_bm(bxSlM)
 string TS    = textSize == TxtSize.tiny ? size.tiny : textSize == TxtSize.normal ? size.normal : size.small
 f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
 string G_OK  = asciiGlyphs ? "+" : "✔"
@@ -1891,7 +1905,7 @@ newsTxt := newsTxt + (S.nBad > 0 ? " · " + str.tostring(S.nBad) + " bad news li
 color newsCol = newsBlock ? C_BEAR : newsSoon ? C_AMB : newsStale ? C_AMB : C_GRY
 
 // background shading: news blocks (red)
-bgcolor(ltfC and newsBlock and shadeNews ? color.new(#F23645, dark ? 92 : 90) : na, title = "News block shading")
+bgcolor(ltfC and newsBlock and shadeNews ? newsShCol : na, title = "News block shading")
 
 
 
@@ -2274,12 +2288,11 @@ f_cand(Win w, bool mss) =>
             if not isLim
                 S.dayTrades += 1
             if inCalc
-                int tTr = isLim ? 92 : 82
                 string bs = isLim ? line.style_dashed : line.style_solid
                 bool t1x = plan == 1 or plan == 4 or plan == 5
                 bool t3x = plan == 3 or plan == 5
-                lp.bxTP := box.new(time, math.max(en, tp2), tR, math.min(en, tp2), color.new(C_UP, 10), 1, bs, extend.none, xloc.bar_time, color.new(C_UP, tTr), boxText == BoxText.full ? "RR 1:" + str.tostring(tp2R, "0.0") + " · net 1:" + str.tostring(rrNet, "0.0") : "", size.tiny, color.new(C_FG, 30))
-                lp.bxSL := box.new(time, math.max(en, sl), tR, math.min(en, sl), color.new(C_DN, 10), 1, bs, extend.none, xloc.bar_time, color.new(C_DN, tTr))
+                lp.bxTP := box.new(time, math.max(en, tp2), tR, math.min(en, tp2), f_bB(bmTp, bxTpB), 1, bs, extend.none, xloc.bar_time, f_bF(bmTp, isLim ? f_light(bxTpF) : bxTpF), boxText == BoxText.full and bmTp != 3 ? "RR 1:" + str.tostring(tp2R, "0.0") + " · net 1:" + str.tostring(rrNet, "0.0") : "", size.tiny, bxTpT)
+                lp.bxSL := box.new(time, math.max(en, sl), tR, math.min(en, sl), f_bB(bmSl, bxSlB), 1, bs, extend.none, xloc.bar_time, f_bF(bmSl, isLim ? f_light(bxSlF) : bxSlF))
                 lp.lnE  := line.new(time, en, tR, en, xloc.bar_time, extend.none, color.new(C_FG, 15), line.style_solid, 2)
                 lp.lnT1 := line.new(time, tp1, tR, tp1, xloc.bar_time, extend.none, C_UP, t1x ? line.style_solid : line.style_dashed, 2)
                 lp.lnT3 := line.new(time, tp3, tR, tp3, xloc.bar_time, extend.none, C_UP, t3x ? line.style_solid : line.style_dashed, 2)
@@ -2370,8 +2383,8 @@ f_manage() =>
                         p.lbT1.set_x(tR)
                         p.lbT3.set_x(tR)
                         if st0 == 0 and p.st == 1
-                            p.bxTP.set_bgcolor(color.new(C_UP, 82))
-                            p.bxSL.set_bgcolor(color.new(C_DN, 82))
+                            p.bxTP.set_bgcolor(f_bF(bmTp, bxTpF))
+                            p.bxSL.set_bgcolor(f_bF(bmSl, bxSlF))
                 if p.st >= 10
                     string bt = p.st == 16 ? "CANCELLED " + p.why : p.st == 17 ? "MISSED (ambiguous)" : (p.st <= 12 ? G_OK + " TP" + str.tostring(p.st - 9) : p.st == 13 ? G_NO + " SL" : p.st == 14 ? "BE" : "DAY END") + " " + f_sg(p.grossR, "0.0") + "R " + f_usd(p.resUSD)
                     if dbg
@@ -2405,8 +2418,10 @@ f_manage() =>
                             for b in array.from(p.bxTP, p.bxSL)
                                 b.set_right(time)
                                 if p.st >= 15
-                                    b.set_bgcolor(color.new(C_GRY, 90))
                                     b.set_border_style(line.style_dotted)
+                            if p.st >= 15
+                                p.bxTP.set_bgcolor(f_bF(bmTp, color.new(C_GRY, 90)))
+                                p.bxSL.set_bgcolor(f_bF(bmSl, color.new(C_GRY, 90)))
                             for l in array.from(p.lnE, p.lnT1, p.lnT3)
                                 l.set_x2(time)
                             for l in array.from(p.lbTP, p.lbE, p.lbSL, p.lbT1, p.lbT3)

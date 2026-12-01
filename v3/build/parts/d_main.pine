@@ -882,11 +882,11 @@ color newsCol = newsBlock ? C_BEAR : newsSoon ? C_AMB : newsStale ? C_AMB : C_GR
 
 //@@MAP
 // background shading: rollover (darker grey) and killzones (grey)
-bgcolor(ltfC and inRoll ? color.new(C_GRY, dark ? 93 : 91) : ltfC and shadeKZ and kzNow > 0 ? color.new(C_GRY, dark ? 95 : 93) : na, title = "Killzone / rollover shading")
+bgcolor(ltfC and inRoll ? rollCol : ltfC and shadeKZ and kzNow > 0 ? kzCol : na, title = "Killzone / rollover shading")
 //@@END
 //@@SIG
 // background shading: news blocks (red)
-bgcolor(ltfC and newsBlock and shadeNews ? color.new(#F23645, dark ? 92 : 90) : na, title = "News block shading")
+bgcolor(ltfC and newsBlock and shadeNews ? newsShCol : na, title = "News block shading")
 //@@END
 
 //@@MAP
@@ -928,7 +928,7 @@ f_sessions() =>
         for k = 0 to 4
             SCUR.set(k, na)
     for k = 0 to 4
-        bool inS = k == 0 ? inAsiaS : k == 1 ? inLonS : k == 2 ? inNyS : k == 3 ? inAR : showOverlap and showSessBoxes and inLonS and inNyS
+        bool inS = k == 0 ? inAsiaS : k == 1 ? inLonS : k == 2 ? inNyS : k == 3 ? inAR : bmOv != 3 and showSessBoxes and inLonS and inNyS
         SessBox cb = SCUR.get(k)
         bool wantLn = showSessLines and k < 3
         color lcol = k == 0 ? asiaCol : k == 1 ? lonCol : nyCol
@@ -937,15 +937,15 @@ f_sessions() =>
             SessBox nb = SessBox.new(k, time, high, low)
             nb.op := open
             nb.cp := close
-            if showSessBoxes
-                bool neutral = sessColorMode == SessCol.neutral
-                color hue = k == 4 ? ovCol : k == 3 ? C_LIQ : neutral ? C_FG : k == 0 ? #9575CD : k == 1 ? #90A4AE : #BCAAA4
-                color fill = k == 3 ? C_NONE : color.new(hue, k == 4 ? (dark ? 86 : 84) : neutral ? (dark ? 96 : 95) : (dark ? 94 : 92))
-                color brd = color.new(hue, k == 4 ? 15 : k == 3 ? 30 : neutral ? (dark ? 45 : 35) : 25)
+            // mode and colours from group 19 (0 Asia, 1 London, 2 New York, 3 Asian range, 4 London / NY overlap)
+            int sbm = f_bm(k == 0 ? bxAsM : k == 1 ? bxLoM : k == 2 ? bxNyM : k == 3 ? bxArM : bxOvM)
+            if showSessBoxes and sbm != 3
+                color fill = f_bF(sbm, k == 0 ? bxAsF : k == 1 ? bxLoF : k == 2 ? bxNyF : k == 3 ? bxArF : bxOvF)
+                color brd = f_bB(sbm, k == 0 ? bxAsB : k == 1 ? bxLoB : k == 2 ? bxNyB : k == 3 ? bxArB : bxOvB)
                 string bs = k == 0 or k == 3 ? line.style_dotted : k == 1 or k == 4 ? line.style_dashed : line.style_solid
                 nb.bx := box.new(time, high, time_close, low, brd, boxW, bs, extend.none, xloc.bar_time, fill)
                 // the overlap starts on the same candle as New York, so its tag sits at the bottom of its box
-                nb.tag := label.new(time, k == 4 ? low : high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : k == 3 ? "Asian range" : "LDN / NY OVERLAP", xloc.bar_time, yloc.price, C_NONE, k == 4 ? label.style_label_lower_left : label.style_label_upper_left, k == 4 ? ovCol : color.new(C_FG, 25), TL)
+                nb.tag := label.new(time, k == 4 ? low : high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : k == 3 ? "Asian range" : "LDN / NY OVERLAP", xloc.bar_time, yloc.price, C_NONE, k == 4 ? label.style_label_lower_left : label.style_label_upper_left, k == 0 ? bxAsT : k == 1 ? bxLoT : k == 2 ? bxNyT : k == 3 ? bxArT : bxOvT, TL)
             if wantLn
                 // the previous session of the same kind hands over its lines to this one
                 f_delSL(cb)

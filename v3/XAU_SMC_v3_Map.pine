@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r10 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r11 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r10"
+const string BUILD = "v3.0-r11"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -60,9 +60,6 @@ enum ZoneTf
 enum KzEnd
     ten  = "10:00"
     nine = "09:00"
-enum SessCol
-    neutral  = "Neutral"
-    coloured = "Coloured"
 enum PdSrc
     intraday = "Intraday 17:00 NY"
     daily    = "Daily feed"
@@ -114,6 +111,7 @@ const string G15 = "15 · Position box & display"
 const string G16 = "16 · Alerts"
 const string G17 = "17 · Debug"
 const string G18 = "18 · Line styles, labels & panel positions"
+const string G19 = "19 · Boxes: mode / fill / border / text colour"
 
 
 // 1 · Quick settings
@@ -159,14 +157,13 @@ KzEnd  kzNYAMEnd      = input.enum(KzEnd.ten, "NY AM killzone ends at (NY)", gro
 bool   useLondonClose = input.bool(false, "Also trade the London Close window", group = G6, inline = "lc")
 string kzLC           = input.session("1000-1200", "", group = G6, inline = "lc")
 string rollBlock      = input.session("1655-1805", "Rollover block, NY time", group = G6, tooltip = "Gold-day roll and COMEX break: no setups, no signals; open simulated trades close at 16:55 NY.")
-bool   showSessBoxes  = input.bool(true, "Show session boxes", group = G6, inline = "sb")
-SessCol sessColorMode = input.enum(SessCol.neutral, "", group = G6, inline = "sb")
-bool   shadeKZ        = input.bool(true, "Shade killzones", group = G6)
+bool   showSessBoxes  = input.bool(true, "Show session boxes (their colours: group 19)", group = G6)
+bool   shadeKZ        = input.bool(true, "Shade killzones / colours: killzone, rollover", group = G6, inline = "kz")
+color  kzCol          = input.color(#9598A114, "", group = G6, inline = "kz")
+color  rollCol        = input.color(#9598A11F, "", group = G6, inline = "kz", tooltip = "Grey background in the London and NY AM killzones, darker grey in the rollover block. Click a colour square to change it; the slider at the bottom of the colour box is the opacity.")
 bool   showSessLines  = input.bool(true, "Session high / low lines (Asia, London, New York)", group = G6, tooltip = "Draws each session's high and low from the session's first candle and keeps extending them to the right until that session opens again, so you can track the area after it closes.")
 bool   sessLineOC     = input.bool(true, "Also the session open and close lines", group = G6, tooltip = "Open = the first candle's open (dotted). Close = the last candle's close (dashed), drawn when the session ends.")
 bool   sessTodayOnly  = input.bool(true, "Show only today's sessions (hide yesterday's)", group = G6, tooltip = "ON: at the gold-day roll (17:00 New York = 06:00 PHT in winter, 05:00 in summer) the previous day's session boxes and session lines are removed, so you only see today's Asia, London and New York. OFF: earlier days stay on the chart (how many: the preset, or 'Session days shown' in Custom).")
-bool   showOverlap    = input.bool(true, "London / New York overlap box: show / colour", group = G6, inline = "ov")
-color  ovCol          = input.color(#4DB6AC, "", group = G6, inline = "ov", tooltip = "The hours when London AND New York are both open (from the New York session start to the London session end: 08:00-12:00 New York time, 20:00/21:00-00:00/01:00 PHT). Usually the most liquid and fastest part of the day. Needs 'Show session boxes'.")
 
 // 7 · Levels
 PdSrc pdSource        = input.enum(PdSrc.intraday, "PDH/PDL source", group = G7, tooltip = "Intraday 17:00 NY (default) builds the previous gold day from your chart's own candles. Daily feed uses the D candle only if it opens at 17:00 or 18:00 New York; otherwise the indicator warns and uses intraday values.")
@@ -248,6 +245,56 @@ float   lblGap      = input.float(0.25, "Minimum gap between labels (x M15 ATR, 
 string  dashPosS    = input.string("Top right", "Market dashboard position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 string  panelPosS   = input.string("Bottom right", "Feature panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 string  legendPosS  = input.string("Bottom left", "Colour legend position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
+// 19 · Boxes: mode (Fill + border / Fill only / Border only / Hidden), then fill, border and text colour.
+// The opacity of each colour is the slider at the bottom of its colour box.
+string  bxDmM       = input.string("Fill + border", "Demand zone (bullish order block)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bdm")
+color   bxDmF       = input.color(#787B8640, "", group = G19, inline = "bdm")
+color   bxDmB       = input.color(#089981, "", group = G19, inline = "bdm")
+color   bxDmT       = input.color(#9598A1, "", group = G19, inline = "bdm", tooltip = "Mode: Fill + border, Fill only (no border), Border only (no fill) or Hidden (not drawn). Then three colour squares: fill, border, text. Click a square to change the colour; the slider at the bottom of the colour box is the opacity (0% = invisible, 100% = solid). Set the text opacity to 0% to hide only the words.")
+string  bxSpM       = input.string("Fill + border", "Supply zone (bearish order block)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bsp")
+color   bxSpF       = input.color(#787B8640, "", group = G19, inline = "bsp")
+color   bxSpB       = input.color(#F23645, "", group = G19, inline = "bsp")
+color   bxSpT       = input.color(#9598A1, "", group = G19, inline = "bsp")
+string  bxFvM       = input.string("Fill + border", "Fair value gap (FVG)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bfv")
+color   bxFvF       = input.color(#FF69B426, "", group = G19, inline = "bfv")
+color   bxFvB       = input.color(#FF69B4BF, "", group = G19, inline = "bfv")
+color   bxFvT       = input.color(#FF69B4CC, "", group = G19, inline = "bfv")
+string  bxSuM       = input.string("Fill + border", "Support area (H4 / D / W)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bsu")
+color   bxSuF       = input.color(#E69F001A, "", group = G19, inline = "bsu")
+color   bxSuB       = input.color(#E69F00A6, "", group = G19, inline = "bsu")
+color   bxSuT       = input.color(#E69F00B3, "", group = G19, inline = "bsu")
+string  bxReM       = input.string("Fill + border", "Resistance area (H4 / D / W)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bre")
+color   bxReF       = input.color(#56B4E91A, "", group = G19, inline = "bre")
+color   bxReB       = input.color(#56B4E9A6, "", group = G19, inline = "bre")
+color   bxReT       = input.color(#56B4E9B3, "", group = G19, inline = "bre")
+string  bxPrM       = input.string("Fill only", "Premium zone (upper half of the range)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bpr")
+color   bxPrF       = input.color(#F2364519, "", group = G19, inline = "bpr")
+color   bxPrB       = input.color(#F2364580, "", group = G19, inline = "bpr")
+color   bxPrT       = input.color(#F23645B3, "", group = G19, inline = "bpr")
+string  bxDiM       = input.string("Fill only", "Discount zone (lower half of the range)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bdi")
+color   bxDiF       = input.color(#08998119, "", group = G19, inline = "bdi")
+color   bxDiB       = input.color(#08998180, "", group = G19, inline = "bdi")
+color   bxDiT       = input.color(#089981B3, "", group = G19, inline = "bdi")
+string  bxAsM       = input.string("Fill + border", "Asia session box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bas")
+color   bxAsF       = input.color(#9598A10D, "", group = G19, inline = "bas")
+color   bxAsB       = input.color(#9598A199, "", group = G19, inline = "bas")
+color   bxAsT       = input.color(#9598A1, "", group = G19, inline = "bas")
+string  bxLoM       = input.string("Fill + border", "London session box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "blo")
+color   bxLoF       = input.color(#9598A10D, "", group = G19, inline = "blo")
+color   bxLoB       = input.color(#9598A199, "", group = G19, inline = "blo")
+color   bxLoT       = input.color(#9598A1, "", group = G19, inline = "blo")
+string  bxNyM       = input.string("Fill + border", "New York session box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bny")
+color   bxNyF       = input.color(#9598A10D, "", group = G19, inline = "bny")
+color   bxNyB       = input.color(#9598A199, "", group = G19, inline = "bny")
+color   bxNyT       = input.color(#9598A1, "", group = G19, inline = "bny")
+string  bxArM       = input.string("Border only", "Asian range box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bar")
+color   bxArF       = input.color(#F0E44200, "", group = G19, inline = "bar")
+color   bxArB       = input.color(#F0E442B3, "", group = G19, inline = "bar")
+color   bxArT       = input.color(#F0E442, "", group = G19, inline = "bar")
+string  bxOvM       = input.string("Fill + border", "London / New York overlap box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bov")
+color   bxOvF       = input.color(#4DB6AC2E, "", group = G19, inline = "bov")
+color   bxOvB       = input.color(#4DB6ACD9, "", group = G19, inline = "bov")
+color   bxOvT       = input.color(#4DB6AC, "", group = G19, inline = "bov", tooltip = "The hours when London AND New York are both open: from the New York session start to the London session end (08:00-12:00 New York = 20:00-00:00 PHT in summer, 21:00-01:00 in winter). Usually the most liquid part of the day.")
 
 // ── Preset resolution (display only — never logic) ───────────────────────────────────────────────────
 int pI = preset == Preset.simpleP ? 0 : preset == Preset.standard ? 1 : preset == Preset.pro ? 2 : 3
@@ -280,6 +327,20 @@ color C_RES  = dark ? #56B4E9 : #0072B2
 color C_LIQ  = liqCol
 color C_AMB  = #FFB300
 color C_NONE = color.new(#000000, 100)
+// box modes: 0 fill + border, 1 fill only, 2 border only, 3 hidden. f_bF / f_bB give the fill / border colour to use.
+f_bm(string m) => m == "Fill only" ? 1 : m == "Border only" ? 2 : m == "Hidden" ? 3 : 0
+f_bF(int m, color c) => m <= 1 ? c : C_NONE
+f_bB(int m, color c) => m == 0 or m == 2 ? c : C_NONE
+// half the opacity of a colour (tapped order blocks, pending limit orders)
+f_light(color c) => color.new(c, 100 - (100 - color.t(c)) / 2)
+int bmDm = f_bm(bxDmM)
+int bmSp = f_bm(bxSpM)
+int bmFv = f_bm(bxFvM)
+int bmSu = f_bm(bxSuM)
+int bmRe = f_bm(bxReM)
+int bmPr = f_bm(bxPrM)
+int bmDi = f_bm(bxDiM)
+int bmOv = f_bm(bxOvM)
 string TS    = textSize == TxtSize.tiny ? size.tiny : textSize == TxtSize.normal ? size.normal : size.small
 f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
 string TL    = lblSize == TxtSize.tiny ? size.tiny : lblSize == TxtSize.normal ? size.normal : size.small
@@ -1721,7 +1782,7 @@ string biasTxt = bias == 1 ? "BUY only" : bias == -1 ? "SELL only" : rH4 == 0 or
 
 
 // background shading: rollover (darker grey) and killzones (grey)
-bgcolor(ltfC and inRoll ? color.new(C_GRY, dark ? 93 : 91) : ltfC and shadeKZ and kzNow > 0 ? color.new(C_GRY, dark ? 95 : 93) : na, title = "Killzone / rollover shading")
+bgcolor(ltfC and inRoll ? rollCol : ltfC and shadeKZ and kzNow > 0 ? kzCol : na, title = "Killzone / rollover shading")
 
 // ── Session boxes (Asia / London / New York + Asian range), each in its own city's time zone ────────
 f_sessTip(int k, int t0, float hi, float lo) =>
@@ -1761,7 +1822,7 @@ f_sessions() =>
         for k = 0 to 4
             SCUR.set(k, na)
     for k = 0 to 4
-        bool inS = k == 0 ? inAsiaS : k == 1 ? inLonS : k == 2 ? inNyS : k == 3 ? inAR : showOverlap and showSessBoxes and inLonS and inNyS
+        bool inS = k == 0 ? inAsiaS : k == 1 ? inLonS : k == 2 ? inNyS : k == 3 ? inAR : bmOv != 3 and showSessBoxes and inLonS and inNyS
         SessBox cb = SCUR.get(k)
         bool wantLn = showSessLines and k < 3
         color lcol = k == 0 ? asiaCol : k == 1 ? lonCol : nyCol
@@ -1770,15 +1831,15 @@ f_sessions() =>
             SessBox nb = SessBox.new(k, time, high, low)
             nb.op := open
             nb.cp := close
-            if showSessBoxes
-                bool neutral = sessColorMode == SessCol.neutral
-                color hue = k == 4 ? ovCol : k == 3 ? C_LIQ : neutral ? C_FG : k == 0 ? #9575CD : k == 1 ? #90A4AE : #BCAAA4
-                color fill = k == 3 ? C_NONE : color.new(hue, k == 4 ? (dark ? 86 : 84) : neutral ? (dark ? 96 : 95) : (dark ? 94 : 92))
-                color brd = color.new(hue, k == 4 ? 15 : k == 3 ? 30 : neutral ? (dark ? 45 : 35) : 25)
+            // mode and colours from group 19 (0 Asia, 1 London, 2 New York, 3 Asian range, 4 London / NY overlap)
+            int sbm = f_bm(k == 0 ? bxAsM : k == 1 ? bxLoM : k == 2 ? bxNyM : k == 3 ? bxArM : bxOvM)
+            if showSessBoxes and sbm != 3
+                color fill = f_bF(sbm, k == 0 ? bxAsF : k == 1 ? bxLoF : k == 2 ? bxNyF : k == 3 ? bxArF : bxOvF)
+                color brd = f_bB(sbm, k == 0 ? bxAsB : k == 1 ? bxLoB : k == 2 ? bxNyB : k == 3 ? bxArB : bxOvB)
                 string bs = k == 0 or k == 3 ? line.style_dotted : k == 1 or k == 4 ? line.style_dashed : line.style_solid
                 nb.bx := box.new(time, high, time_close, low, brd, boxW, bs, extend.none, xloc.bar_time, fill)
                 // the overlap starts on the same candle as New York, so its tag sits at the bottom of its box
-                nb.tag := label.new(time, k == 4 ? low : high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : k == 3 ? "Asian range" : "LDN / NY OVERLAP", xloc.bar_time, yloc.price, C_NONE, k == 4 ? label.style_label_lower_left : label.style_label_upper_left, k == 4 ? ovCol : color.new(C_FG, 25), TL)
+                nb.tag := label.new(time, k == 4 ? low : high, k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : k == 3 ? "Asian range" : "LDN / NY OVERLAP", xloc.bar_time, yloc.price, C_NONE, k == 4 ? label.style_label_lower_left : label.style_label_upper_left, k == 0 ? bxAsT : k == 1 ? bxLoT : k == 2 ? bxNyT : k == 3 ? bxArT : bxOvT, TL)
             if wantLn
                 // the previous session of the same kind hands over its lines to this one
                 f_delSL(cb)
@@ -1925,22 +1986,26 @@ f_refresh() =>
     // grey order blocks with a green / red edge
     for o in OBS
         string tx = (o.dir == 1 ? "Demand Zone" : "Supply Zone") + " · OB " + str.tostring(o.zs) + "/8" + (o.st == 1 ? " · tapped" : "")
-        if SH.get(k)
+        int obm = o.dir == 1 ? bmDm : bmSp
+        color obf = o.dir == 1 ? bxDmF : bxSpF
+        // a tapped order block keeps half of its fill opacity
+        color obFill = f_bF(obm, o.st == 1 ? f_light(obf) : obf)
+        if SH.get(k) and obm != 3
             if na(o.bx)
-                o.bx := box.new(o.t, o.top, tN, o.bot, o.dir == 1 ? C_BULL : C_BEAR, boxW, line.style_solid, extend.none, xloc.bar_time, color.new(C_GRY, o.st == 1 ? 88 : 80), tx, TL, color.new(C_FG, 30), text.align_right, text.align_top)
+                o.bx := box.new(o.t, o.top, tN, o.bot, f_bB(obm, o.dir == 1 ? bxDmB : bxSpB), boxW, line.style_solid, extend.none, xloc.bar_time, obFill, tx, TL, o.dir == 1 ? bxDmT : bxSpT, text.align_right, text.align_top)
             else
                 o.bx.set_right(tN)
                 o.bx.set_text(tx)
-                o.bx.set_bgcolor(color.new(C_GRY, o.st == 1 ? 88 : 80))
+                o.bx.set_bgcolor(obFill)
         else if not na(o.bx)
             o.bx.delete()
             o.bx := na
         k += 1
     // pink fair value gaps
     for f in ZF
-        if SH.get(k)
+        if SH.get(k) and bmFv != 3
             if na(f.bx)
-                f.bx := box.new(f.t, f.top, tN, f.bot, color.new(C_FVG, 25), boxW, line.style_solid, extend.none, xloc.bar_time, color.new(C_FVG, 85), "FVG", TL, color.new(C_FVG, 20), text.align_right, text.align_center)
+                f.bx := box.new(f.t, f.top, tN, f.bot, f_bB(bmFv, bxFvB), boxW, line.style_solid, extend.none, xloc.bar_time, f_bF(bmFv, bxFvF), "FVG", TL, bxFvT, text.align_right, text.align_center)
             else
                 f.bx.set_right(tN)
         else if not na(f.bx)
@@ -1951,19 +2016,22 @@ f_refresh() =>
     for e in SRE
         for z in e.srz
             bool sup = close >= (z.top + z.bot) / 2
-            color zc = sup ? C_SUP : C_RES
+            int zm = sup ? bmSu : bmRe
+            color zf = f_bF(zm, sup ? bxSuF : bxReF)
+            color zb = f_bB(zm, sup ? bxSuB : bxReB)
+            color zt2 = sup ? bxSuT : bxReT
             string tx = z.tf + (sup ? " support" : " resistance") + " ×" + str.tostring(z.touches)
-            if SH.get(k)
+            if SH.get(k) and zm != 3
                 if na(z.bx)
-                    z.bx := box.new(z.t, z.top, tN, z.bot, color.new(zc, 35), boxW, line.style_solid, extend.none, xloc.bar_time, color.new(zc, 90), tx, TL, color.new(zc, 30), text.align_left, text.align_center)
+                    z.bx := box.new(z.t, z.top, tN, z.bot, zb, boxW, line.style_solid, extend.none, xloc.bar_time, zf, tx, TL, zt2, text.align_left, text.align_center)
                 else
                     z.bx.set_top(z.top)
                     z.bx.set_bottom(z.bot)
                     z.bx.set_right(tN)
                     z.bx.set_text(tx)
-                    z.bx.set_bgcolor(color.new(zc, 90))
-                    z.bx.set_border_color(color.new(zc, 35))
-                    z.bx.set_text_color(color.new(zc, 30))
+                    z.bx.set_bgcolor(zf)
+                    z.bx.set_border_color(zb)
+                    z.bx.set_text_color(zt2)
             else if not na(z.bx)
                 z.bx.delete()
                 z.bx := na
@@ -2013,13 +2081,16 @@ f_refresh() =>
         S.eqLb.set_xy(tN, eqv)
         S.eqLb.set_text(zNm + " EQ " + f_px(eqv))
         if nRng >= 1
-            if na(S.pzBx)
-                S.pzBx := box.new(eZ.rgT, eZ.rgHi, tN, eqv, C_NONE, 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_BEAR, dark ? 92 : 90), "Premium Zone", size.tiny, color.new(C_BEAR, 30), text.align_center, text.align_top)
-                S.dzBx := box.new(eZ.rgT, eqv, tN, eZ.rgLo, C_NONE, 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_BULL, dark ? 92 : 90), "Discount Zone", size.tiny, color.new(C_BULL, 30), text.align_center, text.align_bottom)
-            S.pzBx.set_lefttop(eZ.rgT, eZ.rgHi)
-            S.pzBx.set_rightbottom(tN, eqv)
-            S.dzBx.set_lefttop(eZ.rgT, eqv)
-            S.dzBx.set_rightbottom(tN, eZ.rgLo)
+            if bmPr != 3
+                if na(S.pzBx)
+                    S.pzBx := box.new(eZ.rgT, eZ.rgHi, tN, eqv, f_bB(bmPr, bxPrB), boxW, line.style_solid, extend.none, xloc.bar_time, f_bF(bmPr, bxPrF), "Premium Zone", TL, bxPrT, text.align_center, text.align_top)
+                S.pzBx.set_lefttop(eZ.rgT, eZ.rgHi)
+                S.pzBx.set_rightbottom(tN, eqv)
+            if bmDi != 3
+                if na(S.dzBx)
+                    S.dzBx := box.new(eZ.rgT, eqv, tN, eZ.rgLo, f_bB(bmDi, bxDiB), boxW, line.style_solid, extend.none, xloc.bar_time, f_bF(bmDi, bxDiF), "Discount Zone", TL, bxDiT, text.align_center, text.align_bottom)
+                S.dzBx.set_lefttop(eZ.rgT, eqv)
+                S.dzBx.set_rightbottom(tN, eZ.rgLo)
     // live session tooltips and the session lines, extended to the current candle
     for [j, cb] in SCUR
         if not na(cb)

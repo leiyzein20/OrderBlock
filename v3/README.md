@@ -20,7 +20,17 @@ have room. Both scripts run the same engine code (same zones, same levels, same 
 > functions, main-body size and compiled size. If TradingView shows a red error, copy the **whole error line with its
 > line number** and send it back, saying which of the two scripts it came from. Do not edit the code yourself.
 
-Build tag: `v3.0-r10` (shown in all indicator names, the Map's feature panel and the alerts' logs).
+Build tag: `v3.0-r11` for Map and Signals (Sessions is unchanged at `v3.0-r10`). Shown in the indicator names, the
+Map's feature panel and the alerts' logs.
+
+**r11:** every box has its own **mode, fill, border and text colour** (Map, new group 19 · Boxes): demand zone, supply
+zone, fair value gap, support, resistance, premium zone, discount zone, Asia / London / New York session boxes, Asian
+range and the London / NY overlap. Mode = *Fill + border*, *Fill only* (no border), *Border only* (no fill) or *Hidden*.
+Each colour square has an **opacity slider** at the bottom of its colour box (0% = invisible); set the text opacity to 0%
+to hide only the words. A tapped order block keeps half its fill opacity. Group 6 adds killzone and rollover shading
+colours, group 8 (Signals) the news shading colour, and Signals group 15 a TP box and SL box row (mode / fill / border /
+text; a pending limit order shows half the fill opacity). The old *Neutral / Coloured* session-box switch and the
+separate overlap switch are replaced by these rows.
 
 **r10:** (three scripts again: Map, Signals, Sessions — the r9 merge was undone)
 * **Structure words stay on their line.** BOS / CHoCH / iBOS / iCHoCH lines now start on the exact 5-minute candle
@@ -219,8 +229,7 @@ pre-filled to 29 Jun 2027.
 
 **6 · Sessions & time** — `asiaSess` 0900-1800 (Tokyo time) · `lonSess` 0800-1700 (London) · `nySess` 0800-1700 (New
 York) · `kzAsia` 2000-0000 · `kzLondon` 0200-0500 · `kzNYAM` 0700-1000 · `kzNYAMEnd` 10:00 (09:00) · `useLondonClose`
-false, `kzLC` 1000-1200 · `rollBlock` 1655-1805 (all NY time) · `showSessBoxes` true · `sessColorMode` Neutral
-(Coloured) · `shadeKZ` true · session high / low lines true · session open / close lines true · *Show only today's sessions* true · London / New York overlap box on, `#4DB6AC`.
+false, `kzLC` 1000-1200 · `rollBlock` 1655-1805 (all NY time) · `showSessBoxes` true · `shadeKZ` true (killzone `#9598A1` 8%, rollover 12%) · session high / low lines true · session open / close lines true · *Show only today's sessions* true · London / New York overlap: group 19.
 
 **7 · Levels** — `pdSource` Intraday 17:00 NY (Daily feed: used only if the D candle opens 17:00/18:00 NY) ·
 `useWeeklyLevels` true · `roundStep` 50 (10, 25, 100).
@@ -261,6 +270,12 @@ Name + price (Short: `LDN H`; Off) · liquidity line colour `#F0E442`, style Sol
 minor structure style Dashed, width 2 · box borders and EQ line width 2 · chart label size Small · minimum gap between labels 0.25 × M15 ATR (0 = off) · market
 dashboard Top right · feature panel Bottom right · colour legend Bottom left. Signals, group 15: trade panel Middle right ·
 summary bar Bottom center. All positions: top / middle / bottom × left / center / right.
+
+**19 · Boxes (Map)** — one row per box: mode · fill · border · text colour. Defaults: demand / supply zone Fill + border,
+grey fill 25% with a green / red border · FVG pink, fill 15% · support orange / resistance blue, fill 10% · premium /
+discount Fill only, red / green 10% · Asia / London / New York boxes grey, fill 5%, border 60% (border style stays dotted /
+dashed / solid) · Asian range Border only, yellow · London / NY overlap teal, fill 18%, dashed. Signals group 15: TP box
+green, SL box red, fill 18%, border 90%.
 
 **17 · Debug** — `debugMode` false (Pine Logs: `NEWS`, `NEWSERR`, `CAND`, `OUT`, `NTZ`, `BAR`) · debug from / to ·
 `dumpBars` false · `calcBars` 0 (= all; limits drawings on old history only) · `debugBypassV3Gates` false (Course 2 fixtures).

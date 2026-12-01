@@ -11,14 +11,14 @@
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
 //@@MAP
-indicator("XAU SMC v3.0-r10 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r11 · Map", "XAU v3 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 //@@END
 //@@SIG
-indicator("XAU SMC v3.0-r10 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r11 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 //@@END
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r10"
+const string BUILD = "v3.0-r11"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -65,9 +65,6 @@ enum ZoneTf
 enum KzEnd
     ten  = "10:00"
     nine = "09:00"
-enum SessCol
-    neutral  = "Neutral"
-    coloured = "Coloured"
 enum PdSrc
     intraday = "Intraday 17:00 NY"
     daily    = "Daily feed"
@@ -119,6 +116,7 @@ const string G15 = "15 · Position box & display"
 const string G16 = "16 · Alerts"
 const string G17 = "17 · Debug"
 const string G18 = "18 · Line styles, labels & panel positions"
+const string G19 = "19 · Boxes: mode / fill / border / text colour"
 
 //@@SIG
 const string N0 = "# XAU SMC v3 news list — New York time — YYYY-MM-DD HH:MM NAME TIER(1|2|F) [?=unconfirmed]\n2026-12-01 10:00 ISM+JOLTS 2\n2026-12-03 10:00 ISM_SVC 2 ?\n2026-12-04 08:30 NFP 1\n2026-12-09 14:00 FOMC F\n2026-12-10 08:30 CPI 1\n2026-12-15 08:30 PPI 2\n2026-12-23 08:30 PCE+GDP 2\n"
@@ -189,14 +187,13 @@ bool   useLondonClose = input.bool(false, "Also trade the London Close window", 
 string kzLC           = input.session("1000-1200", "", group = G6, inline = "lc")
 string rollBlock      = input.session("1655-1805", "Rollover block, NY time", group = G6, tooltip = "Gold-day roll and COMEX break: no setups, no signals; open simulated trades close at 16:55 NY.")
 //@@MAP
-bool   showSessBoxes  = input.bool(true, "Show session boxes", group = G6, inline = "sb")
-SessCol sessColorMode = input.enum(SessCol.neutral, "", group = G6, inline = "sb")
-bool   shadeKZ        = input.bool(true, "Shade killzones", group = G6)
+bool   showSessBoxes  = input.bool(true, "Show session boxes (their colours: group 19)", group = G6)
+bool   shadeKZ        = input.bool(true, "Shade killzones / colours: killzone, rollover", group = G6, inline = "kz")
+color  kzCol          = input.color(#9598A114, "", group = G6, inline = "kz")
+color  rollCol        = input.color(#9598A11F, "", group = G6, inline = "kz", tooltip = "Grey background in the London and NY AM killzones, darker grey in the rollover block. Click a colour square to change it; the slider at the bottom of the colour box is the opacity.")
 bool   showSessLines  = input.bool(true, "Session high / low lines (Asia, London, New York)", group = G6, tooltip = "Draws each session's high and low from the session's first candle and keeps extending them to the right until that session opens again, so you can track the area after it closes.")
 bool   sessLineOC     = input.bool(true, "Also the session open and close lines", group = G6, tooltip = "Open = the first candle's open (dotted). Close = the last candle's close (dashed), drawn when the session ends.")
 bool   sessTodayOnly  = input.bool(true, "Show only today's sessions (hide yesterday's)", group = G6, tooltip = "ON: at the gold-day roll (17:00 New York = 06:00 PHT in winter, 05:00 in summer) the previous day's session boxes and session lines are removed, so you only see today's Asia, London and New York. OFF: earlier days stay on the chart (how many: the preset, or 'Session days shown' in Custom).")
-bool   showOverlap    = input.bool(true, "London / New York overlap box: show / colour", group = G6, inline = "ov")
-color  ovCol          = input.color(#4DB6AC, "", group = G6, inline = "ov", tooltip = "The hours when London AND New York are both open (from the New York session start to the London session end: 08:00-12:00 New York time, 20:00/21:00-00:00/01:00 PHT). Usually the most liquid and fastest part of the day. Needs 'Show session boxes'.")
 //@@END
 
 // 7 · Levels
@@ -219,7 +216,8 @@ int  newsAdhoc3      = input.time(0, "Ad-hoc news 3", group = G8)
 int  newsAdhoc4      = input.time(0, "Ad-hoc news 4", group = G8)
 int  newsAdhoc5      = input.time(0, "Ad-hoc news 5", group = G8)
 bool postFomcCaution = input.bool(true, "Show 'post-FOMC' tag until the next London killzone ends", group = G8)
-bool shadeNews       = input.bool(true, "Shade news blocks", group = G8)
+bool shadeNews       = input.bool(true, "Shade news blocks / colour", group = G8, inline = "nsh")
+color newsShCol      = input.color(#F236451A, "", group = G8, inline = "nsh")
 //@@END
 
 // 9 · Entries & stop
@@ -302,6 +300,13 @@ int   obMaxDays        = input.int(5, "Order blocks expire after (gold days)", m
 int      projBars     = input.int(10, "Box length to the right (bars)", minval = 3, maxval = 100, group = G15)
 int      keepClosed   = input.int(3, "Closed trade boxes to keep", minval = 0, maxval = 10, group = G15)
 BoxText  boxText      = input.enum(BoxText.compact, "Box text", group = G15)
+string   bxTpM        = input.string("Fill + border", "TP box: mode / fill / border / text", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G15, inline = "tpb")
+color    bxTpF        = input.color(#0899812E, "", group = G15, inline = "tpb")
+color    bxTpB        = input.color(#089981E6, "", group = G15, inline = "tpb")
+color    bxTpT        = input.color(#B2B5BE, "", group = G15, inline = "tpb")
+string   bxSlM        = input.string("Fill + border", "SL box: mode / fill / border", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G15, inline = "slb")
+color    bxSlF        = input.color(#F236452E, "", group = G15, inline = "slb")
+color    bxSlB        = input.color(#F23645E6, "", group = G15, inline = "slb", tooltip = "Mode: Fill + border, Fill only, Border only or Hidden. Then the fill, border and text colours: click a square to change the colour; the slider at the bottom of the colour box is the opacity (0% = invisible). A pending limit order is drawn with half the fill opacity. The trade tags on the right keep the 'Trade-box colours' palette.")
 //@@END
 TxtSize  textSize     = input.enum(TxtSize.small, "Text size", group = G15)
 ThemeSel theme        = input.enum(ThemeSel.auto, "Theme", group = G15)
@@ -373,6 +378,56 @@ float   lblGap      = input.float(0.25, "Minimum gap between labels (x M15 ATR, 
 string  dashPosS    = input.string("Top right", "Market dashboard position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 string  panelPosS   = input.string("Bottom right", "Feature panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
 string  legendPosS  = input.string("Bottom left", "Colour legend position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G18)
+// 19 · Boxes: mode (Fill + border / Fill only / Border only / Hidden), then fill, border and text colour.
+// The opacity of each colour is the slider at the bottom of its colour box.
+string  bxDmM       = input.string("Fill + border", "Demand zone (bullish order block)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bdm")
+color   bxDmF       = input.color(#787B8640, "", group = G19, inline = "bdm")
+color   bxDmB       = input.color(#089981, "", group = G19, inline = "bdm")
+color   bxDmT       = input.color(#9598A1, "", group = G19, inline = "bdm", tooltip = "Mode: Fill + border, Fill only (no border), Border only (no fill) or Hidden (not drawn). Then three colour squares: fill, border, text. Click a square to change the colour; the slider at the bottom of the colour box is the opacity (0% = invisible, 100% = solid). Set the text opacity to 0% to hide only the words.")
+string  bxSpM       = input.string("Fill + border", "Supply zone (bearish order block)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bsp")
+color   bxSpF       = input.color(#787B8640, "", group = G19, inline = "bsp")
+color   bxSpB       = input.color(#F23645, "", group = G19, inline = "bsp")
+color   bxSpT       = input.color(#9598A1, "", group = G19, inline = "bsp")
+string  bxFvM       = input.string("Fill + border", "Fair value gap (FVG)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bfv")
+color   bxFvF       = input.color(#FF69B426, "", group = G19, inline = "bfv")
+color   bxFvB       = input.color(#FF69B4BF, "", group = G19, inline = "bfv")
+color   bxFvT       = input.color(#FF69B4CC, "", group = G19, inline = "bfv")
+string  bxSuM       = input.string("Fill + border", "Support area (H4 / D / W)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bsu")
+color   bxSuF       = input.color(#E69F001A, "", group = G19, inline = "bsu")
+color   bxSuB       = input.color(#E69F00A6, "", group = G19, inline = "bsu")
+color   bxSuT       = input.color(#E69F00B3, "", group = G19, inline = "bsu")
+string  bxReM       = input.string("Fill + border", "Resistance area (H4 / D / W)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bre")
+color   bxReF       = input.color(#56B4E91A, "", group = G19, inline = "bre")
+color   bxReB       = input.color(#56B4E9A6, "", group = G19, inline = "bre")
+color   bxReT       = input.color(#56B4E9B3, "", group = G19, inline = "bre")
+string  bxPrM       = input.string("Fill only", "Premium zone (upper half of the range)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bpr")
+color   bxPrF       = input.color(#F2364519, "", group = G19, inline = "bpr")
+color   bxPrB       = input.color(#F2364580, "", group = G19, inline = "bpr")
+color   bxPrT       = input.color(#F23645B3, "", group = G19, inline = "bpr")
+string  bxDiM       = input.string("Fill only", "Discount zone (lower half of the range)", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bdi")
+color   bxDiF       = input.color(#08998119, "", group = G19, inline = "bdi")
+color   bxDiB       = input.color(#08998180, "", group = G19, inline = "bdi")
+color   bxDiT       = input.color(#089981B3, "", group = G19, inline = "bdi")
+string  bxAsM       = input.string("Fill + border", "Asia session box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bas")
+color   bxAsF       = input.color(#9598A10D, "", group = G19, inline = "bas")
+color   bxAsB       = input.color(#9598A199, "", group = G19, inline = "bas")
+color   bxAsT       = input.color(#9598A1, "", group = G19, inline = "bas")
+string  bxLoM       = input.string("Fill + border", "London session box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "blo")
+color   bxLoF       = input.color(#9598A10D, "", group = G19, inline = "blo")
+color   bxLoB       = input.color(#9598A199, "", group = G19, inline = "blo")
+color   bxLoT       = input.color(#9598A1, "", group = G19, inline = "blo")
+string  bxNyM       = input.string("Fill + border", "New York session box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bny")
+color   bxNyF       = input.color(#9598A10D, "", group = G19, inline = "bny")
+color   bxNyB       = input.color(#9598A199, "", group = G19, inline = "bny")
+color   bxNyT       = input.color(#9598A1, "", group = G19, inline = "bny")
+string  bxArM       = input.string("Border only", "Asian range box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bar")
+color   bxArF       = input.color(#F0E44200, "", group = G19, inline = "bar")
+color   bxArB       = input.color(#F0E442B3, "", group = G19, inline = "bar")
+color   bxArT       = input.color(#F0E442, "", group = G19, inline = "bar")
+string  bxOvM       = input.string("Fill + border", "London / New York overlap box", options = ["Fill + border", "Fill only", "Border only", "Hidden"], group = G19, inline = "bov")
+color   bxOvF       = input.color(#4DB6AC2E, "", group = G19, inline = "bov")
+color   bxOvB       = input.color(#4DB6ACD9, "", group = G19, inline = "bov")
+color   bxOvT       = input.color(#4DB6AC, "", group = G19, inline = "bov", tooltip = "The hours when London AND New York are both open: from the New York session start to the London session end (08:00-12:00 New York = 20:00-00:00 PHT in summer, 21:00-01:00 in winter). Usually the most liquid part of the day.")
 //@@END
 
 // ── Preset resolution (display only — never logic) ───────────────────────────────────────────────────
@@ -428,6 +483,26 @@ color C_LIQ  = dark ? #F0E442 : #A89A00
 //@@END
 color C_AMB  = #FFB300
 color C_NONE = color.new(#000000, 100)
+// box modes: 0 fill + border, 1 fill only, 2 border only, 3 hidden. f_bF / f_bB give the fill / border colour to use.
+f_bm(string m) => m == "Fill only" ? 1 : m == "Border only" ? 2 : m == "Hidden" ? 3 : 0
+f_bF(int m, color c) => m <= 1 ? c : C_NONE
+f_bB(int m, color c) => m == 0 or m == 2 ? c : C_NONE
+// half the opacity of a colour (tapped order blocks, pending limit orders)
+f_light(color c) => color.new(c, 100 - (100 - color.t(c)) / 2)
+//@@MAP
+int bmDm = f_bm(bxDmM)
+int bmSp = f_bm(bxSpM)
+int bmFv = f_bm(bxFvM)
+int bmSu = f_bm(bxSuM)
+int bmRe = f_bm(bxReM)
+int bmPr = f_bm(bxPrM)
+int bmDi = f_bm(bxDiM)
+int bmOv = f_bm(bxOvM)
+//@@END
+//@@SIG
+int bmTp = f_bm(bxTpM)
+int bmSl = f_bm(bxSlM)
+//@@END
 string TS    = textSize == TxtSize.tiny ? size.tiny : textSize == TxtSize.normal ? size.normal : size.small
 f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
 //@@MAP
