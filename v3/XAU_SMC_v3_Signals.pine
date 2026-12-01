@@ -10,10 +10,10 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU SMC v3.0-r12 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU SMC v3.0-r13 · Signals", "XAU v3 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v3.0-r12"
+const string BUILD = "v3.0-r13"
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -2498,7 +2498,9 @@ f_sigRows(Pos live, Cand cs, Win aw) =>
     bool isOld = not na(cs) and not isPlan and na(live) and f_gd(cs.t) != gdK
     string dTag = isOld ? " (" + str.format_time(cs.t, "EEE HH:mm", PHT) + ")" : ""
     string pTx = isPlan ? "Plan " + f_dirTxt(cs.dir) + ": " + zNm + " OB " + cs.note + " · wait for its first touch in a killzone" + (isM5 ? " + an M5 MSS / IFVG" : ", then open M5") : ""
-    string sig = limHit ? "STOP for today: " + limTxt : not na(live) and not na(cs) ? (live.st == 0 ? "PENDING " : "") + f_dirTxt(live.dir) + " " + cs.grade + " " + str.tostring(cs.score) + "/6 · " + cs.sessTag + " · " + f_pht(cs.t) + (live.st == 2 ? " · TP1 " + G_OK : "") : not na(aw) ? zNm + " OB " + f_px(aw.ob.bot) + "–" + f_px(aw.ob.top) + " tapped · " + (isM5 ? "watch M5 until " + f_pht(aw.endT) : "Open M5 for the trigger (until " + f_pht(aw.endT) + ")") : not na(cs) and not isPlan and not cs.allowed and cs.ff != "BIAS" ? "SKIP " + cs.ff + dTag + ": " + cs.why : not na(cs) and not isPlan and cs.allowed ? "Last" + dTag + ": " + f_dirTxt(cs.dir) + " " + cs.grade + " " + str.tostring(cs.score) + "/6 · " + f_pht(cs.t) : bias == 0 ? (learningMode ? "Wait: H4 and H1 must agree" : "Wait") : warm or ntz ? "Wait: no-trade zone" : isPlan ? pTx : learningMode ? "Wait: sweep + " + zNm + " break" + (na(nob) ? "" : " · next OB " + f_px(nob.bot) + "–" + f_px(nob.top)) : "Wait"
+    // the forming candle is touching the nearest fresh order block right now (decided at the candle close)
+    bool touchNow = barstate.isrealtime and na(live) and na(aw) and not na(nob) and (nob.dir == 1 ? low <= nob.top : high >= nob.bot)
+    string sig = limHit ? "STOP for today: " + limTxt : touchNow ? "Touching " + zNm + " OB " + f_px(nob.bot) + "–" + f_px(nob.top) + " NOW · the SETUP is decided when this candle closes" : not na(live) and not na(cs) ? (live.st == 0 ? "PENDING " : "") + f_dirTxt(live.dir) + " " + cs.grade + " " + str.tostring(cs.score) + "/6 · " + cs.sessTag + " · " + f_pht(cs.t) + (live.st == 2 ? " · TP1 " + G_OK : "") : not na(aw) ? zNm + " OB " + f_px(aw.ob.bot) + "–" + f_px(aw.ob.top) + " tapped · " + (isM5 ? "watch M5 until " + f_pht(aw.endT) : "Open M5 for the trigger (until " + f_pht(aw.endT) + ")") : not na(cs) and not isPlan and not cs.allowed and cs.ff != "BIAS" ? "SKIP " + cs.ff + dTag + ": " + cs.why : not na(cs) and not isPlan and cs.allowed ? "Last" + dTag + ": " + f_dirTxt(cs.dir) + " " + cs.grade + " " + str.tostring(cs.score) + "/6 · " + f_pht(cs.t) : bias == 0 ? (learningMode ? "Wait: H4 and H1 must agree" : "Wait") : warm or ntz ? "Wait: no-trade zone" : isPlan ? pTx : learningMode ? "Wait: sweep + " + zNm + " break" + (na(nob) ? "" : " · next OB " + f_px(nob.bot) + "–" + f_px(nob.top)) : "Wait"
     f_dr("Signal", sig, limHit ? C_BEAR : not na(live) ? (live.dir == 1 ? C_BULL : C_BEAR) : not na(aw) ? C_AMB : color(na), na(cs) ? "A signal needs all nine gates: trend (H4+H1), " + zNm + " structure, a liquidity sweep, the FIRST touch of a fresh " + zNm + " order block, an M5 trigger, no chop, room ≥ " + str.tostring(minRR) + "R, killzone without news, and a 0.01-lot risk ≤ " + str.tostring(maxRiskPctMin) + "%.\nGrade A = score 5-6, B = 3-4, C = 0-2 (faint, no alert)." : cs.tip)
     bool hasC = not na(cs) and not na(cs.tp2)
     string eTx = hasC and isPlan ? "zone " + cs.note + " (plan, not a signal)" : hasC ? f_px(cs.entry) + (cs.mode == "LIMIT" ? " LIMIT" + (not na(live) and live.st == 0 ? " · exp " + f_pht(live.expT) : "") : " market") : "—"
@@ -2538,6 +2540,10 @@ f_sigRows(Pos live, Cand cs, Win aw) =>
     else
         f_dr("Trade", hasC ? (isPlan ? "PLAN zone " + cs.note : (isOld ? "LAST " : "") + "E " + f_px(cs.entry)) + " · SL " + f_px(cs.sl) + " · TP2 " + f_px(cs.tp2) : "—", color(na), "Entry, stop and TP2 (the exit at 0.01 lot). TP1 / TP3 are on the chart as reference lines.")
         f_dr("RR · risk", hasC ? "1:" + str.tostring(cs.dir * (cs.tp2 - cs.entry) / cs.R, "0.0") + " · " + str.tostring(cs.lots, "0.00") + " = $" + f_pa(cs.lots * ozPerLot * (cs.R + spreadUSD)) + " = " + str.tostring(cs.riskPct, "0.0") + "% " + cs.riskSt : rkTx, rkC, eqTip)
+    // heartbeat: the time moves with every price update; decisions are made on closed candles only
+    int left = math.max(0, time_close - timenow)
+    string cd = str.format_time(left, left >= 3600000 ? "HH:mm:ss" : "mm:ss", "UTC")
+    f_dr("Live", barstate.isrealtime ? "LIVE " + str.format_time(timenow, "HH:mm:ss", PHT) + " PHT · candle closes in " + cd : "market closed · last candle " + f_pht(time) + " PHT", barstate.isrealtime ? C_BULL : C_GRY, "The indicator recalculates on every price update: this clock moves with each tick, and the prices in the panels (the nearest order block, the PLAN, distances) are live.\nDecisions — the first touch of an order block, the M5 trigger, the nine gates, the entry and every alert — are made only when a candle CLOSES, exactly as the strategy says ('the candle must close; that close is your entry'). So a signal never appears and then disappears (no repainting).\nOn a live chart a SETUP or BUY / SELL appears on the first price update after the candle closes.")
     if showDash
         f_render(TT)
     true

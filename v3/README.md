@@ -20,8 +20,14 @@ have room. Both scripts run the same engine code (same zones, same levels, same 
 > functions, main-body size and compiled size. If TradingView shows a red error, copy the **whole error line with its
 > line number** and send it back, saying which of the two scripts it came from. Do not edit the code yourself.
 
-Build tag: `v3.0-r12` for Map and Signals (Sessions is unchanged at `v3.0-r10`). Shown in the indicator names, the
+Build tag: `v3.0-r13` for Map and Signals (Sessions is unchanged at `v3.0-r10`). Shown in the indicator names, the
 Map's feature panel and the alerts' logs.
+
+**r13:** real-time check. The trade panel has a **Live** row: on a live chart it shows the time to the second (it moves
+with every price update) and a countdown to the candle close; when the market is closed it says so. While the forming
+candle touches the nearest fresh order block, the Signal row says *Touching … NOW · the SETUP is decided when this candle
+closes*. How it works: the script recalculates on **every tick**; all decisions (first touch, M5 trigger, gates, entry,
+alerts) are made on **closed candles only**, as the strategy requires, so nothing repaints.
 
 **r12:** strategy review and fixes.
 * **Why Entry / TP1 / TP2 / RR were empty.** (1) When a setup failed the R:R gate (the nearest opposing liquidity — a
