@@ -1,0 +1,347 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+//@version=6
+// =====================================================================================================
+// XAU v4 · Volume & Zones — Course 3 context for intraday XAUUSD (display only: no signals, no alerts).
+//  • The prior gold day's volume profile (unified v4 §8): POC, 70% value area (VAH / VAL), the main
+//    high-volume node (HVN) and the low-volume nodes (LVN) beside it, and naked POCs of earlier days.
+//    Built once at the 17:00 New York roll from closed chart bars. On spot gold the "volume" is your
+//    broker's TICK volume, not exchange volume: a POC $0.50 away from another feed's POC is noise.
+//  • H1 supply and demand zones (DEF-SD): a base of small candles, a big leg-out candle that breaks the
+//    last swing and leaves a gap. States: fresh → tapped → 30% mitigated; removed when an H1 candle body
+//    closes beyond the far edge.
+//  Evidence (research report): no published controlled test of POC, value-area, HVN/LVN or S&D-zone rules
+//  exists on any market (grade C). These are context, not signals. Every decision is taken on closed
+//  candles; H1 data is read with [1] + lookahead_on, so nothing repaints.
+// =====================================================================================================
+indicator("XAU v4 · Volume & Zones v4.0-r1", "XAU v4 V&Z", overlay = true, max_boxes_count = 120, max_lines_count = 120, max_labels_count = 60)
+const string BUILD = "v4.0-r1"
+const string NY    = "America/New_York"
+const int    HOUR  = 3600000
+
+// ── Inputs ────────────────────────────────────────────────────────────────────────────────────────────
+const string G1 = "Volume profile (prior gold day)"
+bool   showVP    = input.bool(true, "Show the prior gold day's profile levels", group = G1)
+string vpSrc     = input.string("Chart tick volume", "Volume source", options = ["Chart tick volume", "Time only"], group = G1, tooltip = "VP-02. Chart tick volume: each candle weighs its volume. Time only: each candle weighs 1 (a time-at-price profile that needs no volume). If more than 20% of the day's candles have no volume, the day is built Time only and tagged 'no volume'.")
+int    vpRows    = input.int(60, "Price rows", minval = 20, maxval = 150, group = G1)
+float  vpVA      = input.float(70.0, "Value area %", minval = 50.0, maxval = 90.0, step = 1.0, group = G1)
+bool   showNodes = input.bool(true, "Main HVN and the LVNs beside it", group = G1)
+int    keepNaked = input.int(5, "Naked POCs kept", minval = 0, maxval = 10, group = G1, tooltip = "VP-09: an earlier day's POC that no later candle has touched. Its line stops at the candle that touches it.")
+color  cPoc      = input.color(#E040FB, "Colours: POC / value area / HVN", group = G1, inline = "vc")
+color  cVA       = input.color(#B388FF, "", group = G1, inline = "vc")
+color  cHvn      = input.color(#7C4DFF, "", group = G1, inline = "vc")
+const string G2 = "Supply & demand zones (H1)"
+bool   showSD    = input.bool(true, "Show H1 supply / demand zones", group = G2)
+float  sdLegATR  = input.float(1.2, "Leg-out candle range at least (x ATR14)", minval = 0.5, maxval = 3.0, step = 0.1, group = G2)
+float  sdBaseATR = input.float(0.6, "Base candles range at most (x ATR14) / at most N candles", minval = 0.2, maxval = 1.5, step = 0.05, group = G2, inline = "sb")
+int    sdBaseMax = input.int(6, "", minval = 1, maxval = 10, group = G2, inline = "sb")
+bool   sdNeedBrk = input.bool(true, "The leg must break the last swing (within 3 candles)", group = G2)
+bool   sdNeedFVG = input.bool(true, "The leg must leave a gap of at least 0.25 x ATR", group = G2)
+string sdZone    = input.string("CANDLE", "Zone drawn from", options = ["CANDLE", "BASE"], group = G2, tooltip = "CANDLE (default): the last opposite-colour candle(s) of the base. BASE: the whole base high to low.")
+int    sdMax     = input.int(8, "Zones kept per side", minval = 1, maxval = 12, group = G2)
+color  cDem      = input.color(#26A69A, "Demand / supply colour / fill transparency", group = G2, inline = "sc")
+color  cSup      = input.color(#EF5350, "", group = G2, inline = "sc")
+int    sdFill    = input.int(88, "", minval = 0, maxval = 100, group = G2, inline = "sc")
+string txtSel    = input.string("Small", "Text size", options = ["Tiny", "Small", "Normal"])
+string TS        = txtSel == "Tiny" ? size.tiny : txtSel == "Normal" ? size.normal : size.small
+color  C_NONE    = color.new(#000000, 100)
+
+bool conf  = barstate.isconfirmed
+bool okTF  = timeframe.in_seconds() <= 900
+bool okH1  = timeframe.in_seconds() <= 3600
+f_px(float x) => str.tostring(x, "#,##0.00")
+f_gd(int t) =>
+    int tt = t + 7 * HOUR
+    year(tt, NY) * 10000 + month(tt, NY) * 100 + dayofmonth(tt, NY)
+int  gdK   = f_gd(time)
+bool newGD = bar_index > 0 and gdK != gdK[1]
+
+// ── Volume profile of the prior gold day (VP-01 … VP-09) ─────────────────────────────────────────────
+var array<float> DH = array.new<float>()
+var array<float> DL = array.new<float>()
+var array<float> DC = array.new<float>()
+var array<float> DV = array.new<float>()
+// everything that changes from day to day lives in ONE object (Pine functions cannot reassign globals)
+type VS
+    bool  full = false     // false until the chart has seen a whole gold day (no profile from a partial day)
+    float poc
+    float vah
+    float val
+    bool  noVol = false
+    bool  hit = false      // today's pdPOC was touched (so it will not become a naked POC)
+    int   lastLeg = 0
+    int   lastH1 = 0
+    line  lnPoc
+    line  lnVah
+    line  lnVal
+    line  lnLu
+    line  lnLd
+    box   bxHvn
+    label lbPoc
+    label lbVah
+    label lbVal
+var VS V = VS.new()
+var array<float> NPp = array.new<float>()
+var array<line>  NPl = array.new<line>()
+
+// the profile of the bars collected since the last roll (uniform distribution of each candle over its rows)
+f_build() =>
+    int n = DH.size()
+    float hi = DH.max()
+    float lo = DL.min()
+    float rowH = math.max(syminfo.mintick, (hi - lo) / vpRows)
+    array<float> vol = array.new<float>(vpRows, 0.0)
+    int nz0 = 0
+    for v in DV
+        if na(v) or v <= 0
+            nz0 += 1
+    bool tOnly = vpSrc == "Time only" or nz0 > 0.2 * n
+    for i = 0 to n - 1
+        float h = DH.get(i)
+        float l = DL.get(i)
+        float w = tOnly ? 1.0 : nz(DV.get(i))
+        if h <= l
+            int r = math.max(0, math.min(vpRows - 1, int((DC.get(i) - lo) / rowH)))
+            vol.set(r, vol.get(r) + w)
+        else
+            int r0 = math.max(0, math.min(vpRows - 1, int((l - lo) / rowH)))
+            int r1 = math.max(0, math.min(vpRows - 1, int((h - lo) / rowH)))
+            for r = r0 to r1
+                float a = math.max(l, lo + r * rowH)
+                float b = math.min(h, lo + (r + 1) * rowH)
+                if b > a
+                    vol.set(r, vol.get(r) + w * (b - a) / (h - l))
+    // POC: the busiest row; ties → nearest the range middle, then the lower row (VP-04)
+    int pr = 0
+    float mid = (vpRows - 1) / 2.0
+    for r = 1 to vpRows - 1
+        float vr = vol.get(r)
+        float vp = vol.get(pr)
+        if vr > vp or (vr == vp and math.abs(r - mid) < math.abs(pr - mid))
+            pr := r
+    // value area: add the heavier neighbour row (tie → upper) until the share is reached (VP-05)
+    float tot = vol.sum()
+    float acc = vol.get(pr)
+    int ua = pr
+    int da = pr
+    while acc < tot * vpVA / 100 and (ua < vpRows - 1 or da > 0)
+        float up = ua < vpRows - 1 ? vol.get(ua + 1) : -1.0
+        float dn = da > 0 ? vol.get(da - 1) : -1.0
+        if up >= dn
+            ua += 1
+            acc += up
+        else
+            da -= 1
+            acc += dn
+    // main HVN (3-row smoothing, peak ≥ 50% of the POC row, zone ≥ 70% of the peak) and the LVNs beside it (VP-07/08)
+    array<float> sm = array.new<float>(vpRows, 0.0)
+    for r = 0 to vpRows - 1
+        int a0 = math.max(0, r - 1)
+        int a1 = math.min(vpRows - 1, r + 1)
+        float sv = 0.0
+        for q = a0 to a1
+            sv += vol.get(q)
+        sm.set(r, sv / (a1 - a0 + 1))
+    float pv = vol.get(pr)
+    int pk = -1
+    for r = 0 to vpRows - 1
+        float sv = sm.get(r)
+        bool isPk = (r == 0 or sv >= sm.get(r - 1)) and (r == vpRows - 1 or sv >= sm.get(r + 1))
+        if isPk and sv >= 0.5 * pv and (pk < 0 or sv > sm.get(pk))
+            pk := r
+    float hL = na
+    float hH = na
+    float lU = na
+    float lD = na
+    if pk >= 0
+        int zl = pk
+        int zh = pk
+        while zl > 0 and sm.get(zl - 1) >= 0.7 * sm.get(pk)
+            zl -= 1
+        while zh < vpRows - 1 and sm.get(zh + 1) >= 0.7 * sm.get(pk)
+            zh += 1
+        hL := lo + zl * rowH
+        hH := lo + (zh + 1) * rowH
+        if zh < vpRows - 1
+            for r = zh + 1 to vpRows - 1
+                if na(lU) and sm.get(r) <= 0.25 * pv
+                    lU := lo + (r + 0.5) * rowH
+        if zl > 0
+            for r = zl - 1 to 0
+                if na(lD) and sm.get(r) <= 0.25 * pv
+                    lD := lo + (r + 0.5) * rowH
+    [lo + (pr + 0.5) * rowH, lo + (ua + 1) * rowH, lo + da * rowH, hL, hH, lU, lD, tOnly]
+
+f_tag(float y, string tx, color c) => label.new(time, y, tx, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, c, TS)
+f_vpRoll() =>
+    // yesterday's pdPOC becomes a naked POC if no candle touched it during the day that followed
+    if not na(V.lnPoc)
+        if V.hit or keepNaked == 0
+            line.delete(V.lnPoc)
+        else
+            V.lnPoc.set_style(line.style_dashed)
+            V.lnPoc.set_color(color.new(cPoc, 40))
+            V.lnPoc.set_width(1)
+            NPp.push(V.poc)
+            NPl.push(V.lnPoc)
+            while NPl.size() > keepNaked
+                NPl.shift().delete()
+                NPp.shift()
+    for x in array.from(V.lnVah, V.lnVal, V.lnLu, V.lnLd)
+        line.delete(x)
+    box.delete(V.bxHvn)
+    for x in array.from(V.lbPoc, V.lbVah, V.lbVal)
+        label.delete(x)
+    V.lnPoc := na
+    if V.full and DH.size() > 3
+        [poc, vah, val, hL, hH, lU, lD, tOnly] = f_build()
+        V.poc := poc
+        V.vah := vah
+        V.val := val
+        V.noVol := tOnly and vpSrc != "Time only"
+        V.hit := false
+        if showVP
+            V.lnPoc := line.new(time, poc, time + 1, poc, xloc.bar_time, extend.right, cPoc, line.style_solid, 2)
+            V.lnVah := line.new(time, vah, time + 1, vah, xloc.bar_time, extend.right, cVA, line.style_dashed, 1)
+            V.lnVal := line.new(time, val, time + 1, val, xloc.bar_time, extend.right, cVA, line.style_dashed, 1)
+            V.lbPoc := f_tag(poc, "pdPOC " + f_px(poc) + (V.noVol ? " (no volume)" : ""), cPoc)
+            V.lbVah := f_tag(vah, "VAH " + f_px(vah), cVA)
+            V.lbVal := f_tag(val, "VAL " + f_px(val), cVA)
+            if showNodes and not na(hL)
+                V.bxHvn := box.new(time, hH, time + 1, hL, cHvn, 1, line.style_dotted, extend.right, xloc.bar_time, C_NONE, "HVN", size.tiny, color.new(cHvn, 30), text.align_left, text.align_top)
+            if showNodes and not na(lU)
+                V.lnLu := line.new(time, lU, time + 1, lU, xloc.bar_time, extend.right, color.new(cVA, 30), line.style_dotted, 1)
+            if showNodes and not na(lD)
+                V.lnLd := line.new(time, lD, time + 1, lD, xloc.bar_time, extend.right, color.new(cVA, 30), line.style_dotted, 1)
+    DH.clear()
+    DL.clear()
+    DC.clear()
+    DV.clear()
+    true
+if conf and okTF
+    if newGD
+        f_vpRoll()
+        V.full := true
+    DH.push(high)
+    DL.push(low)
+    DC.push(close)
+    DV.push(volume)
+    // touches: today's pdPOC (stops being naked) and the naked POCs of earlier days (their line stops here)
+    if not na(V.poc) and low <= V.poc and high >= V.poc
+        V.hit := true
+    int nn = NPp.size()
+    if nn > 0
+        for k = nn - 1 to 0
+            float pp = NPp.get(k)
+            if low <= pp and high >= pp
+                line lk = NPl.get(k)
+                lk.set_extend(extend.none)
+                lk.set_x2(time)
+                NPp.remove(k)
+                NPl.remove(k)
+
+// ── H1 supply and demand zones (DEF-SD-01 … 05), evaluated on CLOSED H1 candles only ───────────────────
+// The leg-out candle L is the H1 candle 3 bars back ([3]), so the gap (candle 1 = L-1 or L) and the break
+// (within L..L+2) are known from closed candles. Values are read with lookahead_on, all from [1] or older.
+f_sdH1() =>
+    float atr = ta.atr(14)
+    float ph = ta.pivothigh(high[1], 2, 2)
+    float pl = ta.pivotlow(low[1], 2, 2)
+    var float swH = na
+    var float swL = na
+    if not na(ph)
+        swH := ph
+    if not na(pl)
+        swL := pl
+    float a3 = atr[3]
+    int dir = 0
+    float zt = na
+    float zb = na
+    int t0 = na
+    for s = 0 to 1
+        int d = s == 0 ? 1 : -1
+        bool leg = d * (close[3] - open[3]) > 0 and high[3] - low[3] >= sdLegATR * a3
+        int nb = 0
+        for k = 4 to 3 + sdBaseMax
+            if nb == k - 4 and high[k] - low[k] <= sdBaseATR * a3
+                nb += 1
+        float sw = d == 1 ? swH[3] : swL[3]
+        bool brk = not sdNeedBrk or (not na(sw) and (d == 1 ? math.max(close[3], close[2], close[1]) > sw : math.min(close[3], close[2], close[1]) < sw))
+        float gp = d == 1 ? math.max(low[2] - high[4], low[1] - high[3]) : math.max(low[4] - high[2], low[3] - high[1])
+        bool gap = not sdNeedFVG or gp >= 0.25 * a3
+        if dir == 0 and leg and nb >= 1 and brk and gap
+            int nz0 = 0
+            if sdZone == "CANDLE"
+                for k = 4 to 3 + nb
+                    if nz0 == k - 4 and d * (close[k] - open[k]) < 0
+                        nz0 += 1
+            int kEnd = nz0 > 0 ? 3 + nz0 : 3 + nb
+            float tp = high[4]
+            float bt = low[4]
+            for k = 4 to kEnd
+                tp := math.max(tp, high[k])
+                bt := math.min(bt, low[k])
+            dir := d
+            zt := tp
+            zb := bt
+            t0 := time[kEnd]
+    [dir, zt, zb, t0, time[3], close[1], time[1]]
+[sdDir, sdTop, sdBot, sdT0, sdLegT, h1C, h1T] = request.security(syminfo.tickerid, "60", f_sdH1(), lookahead = barmerge.lookahead_on)
+
+type Zone
+    int   dir
+    float top
+    float bot
+    int   t0
+    int   st = 0      // 0 fresh, 1 tapped, 2 mitigated 30%
+    box   bx
+var array<Zone> ZN = array.new<Zone>()
+f_zTxt(Zone z) => "H1 " + (z.dir == 1 ? "demand" : "supply") + (z.st == 0 ? " · fresh" : z.st == 1 ? " · tapped" : " · 30% mitigated")
+f_zones() =>
+    // a new zone from the last closed H1 candles
+    if sdDir != 0 and not na(sdLegT) and sdLegT != V.lastLeg
+        V.lastLeg := sdLegT
+        color zc = sdDir == 1 ? cDem : cSup
+        Zone z = Zone.new(sdDir, sdTop, sdBot, sdT0)
+        z.bx := box.new(sdT0, sdTop, time, sdBot, color.new(zc, 30), 1, line.style_solid, extend.right, xloc.bar_time, color.new(zc, sdFill), f_zTxt(z), size.tiny, color.new(zc, 20), text.align_right, text.align_top)
+        ZN.push(z)
+        int cnt = 0
+        int m = ZN.size()
+        for k = m - 1 to 0
+            Zone q = ZN.get(k)
+            if q.dir == sdDir
+                cnt += 1
+                if cnt > sdMax
+                    box.delete(q.bx)
+                    ZN.remove(k)
+    // a closed H1 body beyond the far edge removes a zone; touches update its state (POI-MIT-04: 30% depth)
+    bool newH1 = not na(h1T) and h1T != V.lastH1
+    if newH1
+        V.lastH1 := h1T
+    int m2 = ZN.size()
+    if m2 > 0
+        for k = m2 - 1 to 0
+            Zone z = ZN.get(k)
+            if newH1 and z.t0 < h1T and (z.dir == 1 ? h1C < z.bot : h1C > z.top)
+                box.delete(z.bx)
+                ZN.remove(k)
+            else if time > z.t0
+                float depth = z.dir == 1 ? z.top - low : high - z.bot
+                int ns = depth >= 0.3 * (z.top - z.bot) ? 2 : depth >= 0 ? 1 : 0
+                if ns > z.st
+                    z.st := ns
+                    z.bx.set_text(f_zTxt(z))
+    true
+// Course 3 zones live until broken (H1), capped per side; display only
+if conf and okH1 and showSD
+    f_zones()
+
+// right-edge tags follow the latest candle; a small status line (the script never signals or alerts)
+if barstate.islast
+    for x in array.from(V.lbPoc, V.lbVah, V.lbVal)
+        if not na(x)
+            x.set_x(time_close)
+var table T = table.new(position.top_center, 1, 1)
+if barstate.islast
+    string st = not okTF ? "V&Z: profile needs a chart of 15 minutes or less" : na(V.poc) ? "V&Z: waiting for one complete gold day (17:00 New York)" : "V&Z " + BUILD + " · pdPOC " + f_px(V.poc) + " · VA " + f_px(V.val) + "–" + f_px(V.vah) + (V.noVol ? " · no volume (time only)" : " · VP: tick vol (feed)")
+    T.cell(0, 0, st, text_color = chart.fg_color, text_size = size.tiny, bgcolor = color.new(chart.bg_color, 20), tooltip = "Display only. Profile = the prior gold day (17:00–17:00 New York) from your chart's candles; tick volume from your broker's feed. H1 supply / demand zones per unified v4 DEF-SD. No controlled test supports these levels on gold (grade C): treat them as context.")
+plot(na, "XAU v4 V&Z", display = display.none)

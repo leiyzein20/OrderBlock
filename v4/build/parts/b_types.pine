@@ -1,0 +1,424 @@
+
+// ── 3. UDTs ──────────────────────────────────────────────────────────────────────────────────────────
+// A swing point (pivot) of one timeframe engine. bi = absolute candle index inside that engine.
+type Piv
+    float lvl
+    int   t
+    int   bi
+    bool  broken = false
+
+// A support / resistance area built from H4 / D / W swing points.
+type SRz
+    float top
+    float bot
+    int   t
+    int   touches = 1
+    string tf
+    box   bx
+    label lb
+
+// One timeframe engine. It builds its own candles from closed chart bars, then runs ATR / EMA / CHOP /
+// ER / ADX and the two-layer structure (Course 2 RB2) on every closed candle of its timeframe.
+type Tf
+    string tf
+    int    slot
+    int    sec
+    bool   isZone = false
+    bool   isM5 = false
+    bool   doSR = false
+    bool   isOpen = false
+    bool   closedNow = false
+    int    curT
+    float  co
+    float  ch
+    float  cl
+    float  cc
+    int    cht         // time of the chart bar that made the open candle's high / low
+    int    clt
+    int    n = 0
+    int    base = 0
+    array<int>   aT
+    array<float> aO
+    array<float> aH
+    array<float> aL
+    array<float> aC
+    array<float> aTR
+    array<int>   aHT       // per stored candle: time of the chart bar that made its high / its low
+    array<int>   aLT
+    float  atrV
+    float  atr200
+    float  emaV
+    float  chop
+    float  er
+    float  adx
+    float  pdm
+    float  mdm
+    float  trS
+    int    emaSide = 0
+    array<Piv> hiP
+    array<Piv> loP
+    array<float> legs
+    array<int>   pmBi
+    array<int>   pmD
+    array<float> pmThr
+    int    iT = 0
+    bool   iFlip = false
+    int    x = 0
+    bool   boot = false
+    Piv    prot
+    Piv    cand
+    Piv    maj
+    Piv    idm
+    bool   locked = false
+    int    lastXbi = 0
+    int    crosses = 0
+    bool   rr = false
+    Piv    rLo
+    Piv    rHi
+    bool   validA = false
+    float  rgLo
+    float  rgHi
+    int    rgT
+    int    eI = 0
+    float  eIlvl
+    int    eIt0
+    int    eIbi
+    int    eX = 0
+    float  eXlvl
+    int    eXt0
+    int    eXbi
+    int    eMss = 0
+    float  mTop
+    float  mBot
+    bool   eLock = false
+    Piv    nPH
+    Piv    nPL
+    Piv    xH          // major (external) swing high confirmed on this candle
+    Piv    xL          // major (external) swing low confirmed on this candle
+    array<SRz> srz
+
+// A liquidity level (Course 2 RB4) running the SWEEP v2 state machine (RB5) on closed zone candles.
+type Swp
+    string name
+    int    side
+    bool   key
+    int    t
+    int    gd
+    int    kz
+    bool   failed = false
+    float  ext
+    float  price
+
+type Lvl
+    string name
+    int    side
+    int    tier
+    bool   key = false
+    bool   strc = false
+    int    grp
+    float  price
+    int    t
+    int    st = 0
+    int    swN = 0
+    int    swT
+    int    pendN = 0
+    float  pendExt
+    int    wN = 0
+    float  travel
+    int    consec = 0
+    int    outc = 0
+    float  penMin
+    float  acc
+    float  disp
+    int    touches = 1
+    float  sx
+    Swp    swp
+    line   ln
+    label  lb
+
+// An order block of the zone timeframe (Course 2 RB8).
+type OB
+    int   id
+    int   dir
+    float top
+    float bot
+    int   t
+    int   tEndC
+    int   tc
+    int   brk
+    int   zs
+    int   st = 0
+    int   tapT
+    int   tEnd
+    int   gd
+    int   gdn          // gold-day number at creation (expiry)
+    bool  traded = false
+    box   bx
+
+// A fair value gap (Course 2 RB10). st: 0 open, 1 tapped, 2 CE lost, 3 inverted (done).
+type Fvg
+    int   dir
+    float top
+    float bot
+    int   t
+    int   bi
+    int   st = 0
+    bool  full = false     // price reached the far edge (the gap is completely filled)
+    int   tEnd
+    box   bx
+
+//@@MAP
+type SessBox
+    int   kind
+    int   t0
+    float hi
+    float lo
+    box   bx
+    label tag
+    bool  done = false
+    float op
+    float cp
+    line  lnO
+    line  lnH
+    line  lnL
+    line  lnC
+    label lbO
+    label lbH
+    label lbL
+    label lbC
+//@@END
+
+//@@SIG
+// The signal window opened by the first tap of an order block.
+type Win
+    int   dir
+    OB    ob
+    int   tapT
+    int   endT
+    float ext
+    int   kz
+    Swp   sw
+    bool  done = false
+    label mk           // faint SETUP (research mode) or WATCH marker; deleted when the WATCH ends
+
+// A simulated position (live = drawn and alerted; shadow = statistics only).
+type Pos
+    int    id
+    int    dir
+    bool   isLimit = false
+    bool   isShadow = false
+    float  entry
+    float  sl
+    float  tp1
+    float  tp2
+    float  tp3
+    string tp3Tag
+    float  R
+    float  lots
+    int    plan
+    float  q1
+    float  q2
+    float  q3
+    float  left
+    float  bankR = 0.0
+    float  bankUSD = 0.0
+    bool   beActive = false
+    bool   bePend = false
+    float  runStop = 0.0
+    int    st = 0
+    string why = ""
+    int    placeT
+    int    fillT
+    int    exitT
+    int    expT
+    float  resR
+    float  resUSD
+    float  grossR
+    float  mfe = 0.0
+    float  mae = 0.0
+    bool   retest = false
+    bool   same = false
+    int    barsP = 0
+    string ev = ""
+    string grade = ""
+    int    score = 0
+    string ff = ""
+    int    gi = -1
+    bool   allowed = false
+    OB     ob
+    box    bxTP
+    box    bxSL
+    line   lnE
+    line   lnT1
+    line   lnT3
+    label  lbTP
+    label  lbE
+    label  lbSL
+    label  lbT1
+    label  lbT3
+    label  lbB
+    label  mk          // the BUY / SELL marker of a published signal (LIFE-07: owned by the signal)
+    bool   pub = false // published per PUB-01 (live slot, alerts, limits)
+    bool   demo = false
+
+// One candidate (tap + trigger), allowed or blocked. Every candidate is logged and simulated.
+type Cand
+    int    id
+    int    dir
+    int    t
+    string sessTag
+    string bits
+    string ff
+    string why
+    string sbits
+    int    score
+    string grade
+    string grade7
+    float  chop
+    float  atrR
+    float  entry
+    float  sl
+    float  tp1
+    float  tp2
+    float  tp3
+    string tp3Tag
+    float  nearR
+    float  riskPct
+    string riskSt
+    bool   allowed
+    float  R
+    float  lots
+    int    plan
+    float  rrNet
+    string note
+    string mode
+    string tip
+    string pubSt       // PUBLISHED, or why not (SKIP code / UNPUB reason)
+//@@END
+
+// All values that change from bar to bar live in ONE state object, so the logic can sit inside functions
+// (Pine functions cannot reassign global variables, but they can change the fields of an object).
+type St
+    int    obN = 0
+    int    gdIdx = 0       // gold-day counter (+1 at every 17:00 NY roll)
+    int    lastMssDir = 0
+    int    lastMssT = 0
+    float  lastXH
+    float  lastXL
+    float  pdhV
+    float  pdlV
+    bool   wMissing = false
+    float  dH
+    float  dL
+    int    dHt
+    int    dLt
+    float  wH
+    float  wL
+    int    wHt
+    int    wLt
+    int    wSt
+    bool   chopOn = false
+    bool   ntzPrev = false
+    int    biasPrev = 0
+    int    nBad = 0
+    int    nPtr = 0
+    bool   postF = false
+    bool   postFkz = false
+    int    lastWarn = -1
+    int    lastStale = 0
+    int    dayTrades = 0
+    int    dayLosses = 0
+    float  dayPnL = 0.0
+    bool   limSent = false
+    int    candN = 0
+    int    trigSkips = 0
+    int    sA = 0
+    int    sB = 0
+    float  sAR = 0.0
+    float  sBR = 0.0
+    int    sFill = 0
+    int    sMiss = 0
+    float  sMfe = 0.0
+    float  sMae = 0.0
+    line   eqLn
+    label  eqLb
+    box    pzBx
+    box    dzBx
+    int    dolI = -1
+    string AL = ""
+    string sweepInfo = ""
+    bool   mssUp = false
+    bool   mssDn = false
+    bool   ifUp = false
+    bool   ifDn = false
+    float  ifTop
+    float  ifBot
+    int    sigDir = 0
+    int    tCand = 0       // today (gold day): candidates, would publish if validated, too big for the account
+    int    tWould = 0
+    int    tBig = 0
+    float  wkPnL = 0.0     // realised $ of published trades this gold week (RISK-06)
+
+// ── Global state ────────────────────────────────────────────────────────────────────────────────────
+var St S = St.new()
+var array<Lvl>  LV   = array.new<Lvl>()      // liquidity registry
+var array<Swp>  SW   = array.new<Swp>()      // sweep log (latest 40)
+var array<OB>   OBS  = array.new<OB>()       // zone order blocks
+var array<Fvg>  ZF   = array.new<Fvg>()      // zone fair value gaps
+//@@SIG
+var array<Fvg>  MF   = array.new<Fvg>()      // M5 fair value gaps (IFVG / limit CE)
+//@@END
+var array<Piv>  ZPH  = array.new<Piv>()      // zone pivot highs for equal-highs clusters
+var array<Piv>  ZPL  = array.new<Piv>()
+var array<int>  WHIP = array.new<int>()      // 1 = internal trend flipped on that zone candle
+var array<int>  EQX  = array.new<int>()      // 1 = zone close crossed the range EQ
+//@@SIG
+var array<Pos>  POS  = array.new<Pos>()      // open/pending simulated positions (live + shadow)
+var array<label> HST = array.new<label>()    // optional outcome glyphs (showHistory, last 5)
+var array<Cand> CANDS = array.new<Cand>()    // last 20 candidates (dashboard + equity hint)
+var array<Win>  WIN  = array.new<Win>(2)     // signal windows: index 0 = long, 1 = short
+//@@END
+//@@MAP
+var array<SessBox> SBX = array.new<SessBox>()
+var array<line>  STL = array.new<line>()     // structure lines (major)
+var array<label> STB = array.new<label>()
+var array<line>  ITL = array.new<line>()     // structure lines (minor)
+var array<label> ITB = array.new<label>()
+var array<label> SWL = array.new<label>()    // minor (internal) swing labels
+var array<label> XSL = array.new<label>()    // major (external) swing labels HH/HL/LH/LL
+//@@END
+//@@SIG
+var array<int>   TSK = array.new<int>(9, 0)  // today's SKIPs by first failing gate
+//@@END
+
+// ── Small helpers ───────────────────────────────────────────────────────────────────────────────────
+f_hm(string s, int off) => int(str.tonumber(str.substring(s, off, off + 2))) * 60 + int(str.tonumber(str.substring(s, off + 2, off + 4)))
+f_in(int m, int s, int e) => s < e ? (m >= s and m < e) : (m >= s or m < e)
+f_mny(int t) => hour(t, NY) * 60 + minute(t, NY)
+f_gd(int t) =>
+    int tt = t + 7 * HOUR
+    year(tt, NY) * 10000 + month(tt, NY) * 100 + dayofmonth(tt, NY)
+f_pht(int t) => str.format_time(t, "HH:mm", PHT)
+f_px(float x) => str.tostring(x, "#,##0.00")
+f_pa(float x) => str.tostring(x, "0.00")
+f_r1(float x) => str.tostring(x, "0.0")
+f_join(string a, string b) => str.length(a) == 0 ? b : a + " // " + b
+f_dirTxt(int d) => d == 1 ? "BUY" : "SELL"
+f_nyIso(int t) => str.format_time(t, "yyyy-MM-dd'T'HH:mm", NY)
+
+// Session windows parsed from the inputs: 0 Asia (Tokyo time), 1 London (London), 2 New York (NY),
+// 3 Asian range, 4 London KZ, 5 NY AM KZ, 6 London Close, 7 rollover (all NY time).
+string kzNYAMx = kzNYAMEnd == KzEnd.nine ? str.substring(kzNYAM, 0, 5) + "0900" : kzNYAM
+var array<int> WS = array.new<int>()
+var array<int> WE = array.new<int>()
+if barstate.isfirst
+    for s in array.from(asiaSess, lonSess, nySess, kzAsia, kzLondon, kzNYAMx, kzLC, rollBlock)
+        WS.push(f_hm(s, 0))
+        WE.push(f_hm(s, 5))
+// killzone id of a time: 1 London KZ, 2 NY AM KZ, 3 London Close (if enabled), 0 none
+f_kz(int t) =>
+    int m = f_mny(t)
+    f_in(m, WS.get(4), WE.get(4)) ? 1 : f_in(m, WS.get(5), WE.get(5)) ? 2 : useLondonClose and f_in(m, WS.get(6), WE.get(6)) ? 3 : 0
+f_kzName(int k) => k == 1 ? "London KZ" : k == 2 ? "NY AM KZ" : k == 3 ? "London Close" : "outside KZ"
+// timestamp of minute-of-day m on the local calendar date of t in zone tz (+1 day if before t0 when wrap)
+f_at(int t, string tz, int m) => timestamp(tz, year(t, tz), month(t, tz), dayofmonth(t, tz), int(m / 60), m % 60)

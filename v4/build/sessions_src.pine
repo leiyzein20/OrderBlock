@@ -1,0 +1,181 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+//@version=6
+// =====================================================================================================
+// XAU v4 · Sessions (display only: no signals, no alerts) — a weekly table of the Asia (Tokyo), London and New York sessions and the London / New York overlap.
+// For each gold day Monday to Friday: the session's open, high, low and close (plus an optional range),
+// and a "Week" row. It lives in its OWN PANE below the chart, so no candle, label or other table can
+// cover it. Sessions are written in each city's own time (daylight saving is automatic) and the gold day
+// rolls at 17:00 New York, exactly like XAU SMC v3 · Map. Educational tool, not financial advice.
+// =====================================================================================================
+indicator("XAU v4 · Sessions v4.0-r1", "XAU v4 Sessions", overlay = false)
+const string BUILD = "v4.0-r1"
+
+const string NY   = "America/New_York"
+const string PHT  = "Asia/Manila"
+const string TKY  = "Asia/Tokyo"
+const string LDN  = "Europe/London"
+const int    HOUR = 3600000
+const int    DAY  = 86400000
+
+string asiaSess = input.session("0900-1800", "Asia (Tokyo) session, Tokyo time", tooltip = "Keep these three the same as in XAU v4 · Map (and Signals).")
+string lonSess  = input.session("0800-1700", "London session, London time")
+string nySess   = input.session("0800-1700", "New York session, New York time")
+string weekSel  = input.string("This week", "Week shown", options = ["This week", "Last week"])
+bool   showWeek = input.bool(true, "Add a 'Week' row", tooltip = "Per session: Monday's open, the week's highest high and lowest low, and the latest close.")
+bool   showRng  = input.bool(false, "Add each session's range (high - low)")
+bool   showOv   = input.bool(true, "Add the London / New York overlap", tooltip = "The hours when London AND New York are both open: from the New York session start to the London session end (08:00-12:00 New York time with the default sessions).")
+string txtSel   = input.string("Small", "Text size", options = ["Tiny", "Small", "Normal"])
+string posSel   = input.string("Top center", "Table position in this pane", options = ["Top left", "Top center", "Top right", "Middle left", "Middle center", "Middle right", "Bottom left", "Bottom center", "Bottom right"])
+color  asiaCol  = input.color(#B39DDB, "Header colours: Asia / London / New York / overlap", inline = "c")
+color  lonCol   = input.color(#64B5F6, "", inline = "c")
+color  nyCol    = input.color(#FFB74D, "", inline = "c")
+color  ovCol    = input.color(#4DB6AC, "", inline = "c")
+
+f_hm(string s, int off) => int(str.tonumber(str.substring(s, off, off + 2))) * 60 + int(str.tonumber(str.substring(s, off + 2, off + 4)))
+f_in(int m, int s, int e) => s < e ? (m >= s and m < e) : (m >= s or m < e)
+f_pht(int t) => str.format_time(t, "HH:mm", PHT)
+// today's window of a session (local zone tz, session string s) in PHT
+f_win(string tz, string s) =>
+    int ts = timestamp(tz, year(time, tz), month(time, tz), dayofmonth(time, tz), int(f_hm(s, 0) / 60), f_hm(s, 0) % 60)
+    int te = timestamp(tz, year(time, tz), month(time, tz), dayofmonth(time, tz), int(f_hm(s, 5) / 60), f_hm(s, 5) % 60)
+    f_pht(ts) + "–" + f_pht(te <= ts ? te + DAY : te)
+// today's London / New York overlap in PHT (both sessions taken on today's New York date)
+f_ovWin() =>
+    int y = year(time, NY)
+    int mo = month(time, NY)
+    int dd = dayofmonth(time, NY)
+    int a = math.max(timestamp(LDN, y, mo, dd, int(f_hm(lonSess, 0) / 60), f_hm(lonSess, 0) % 60), timestamp(NY, y, mo, dd, int(f_hm(nySess, 0) / 60), f_hm(nySess, 0) % 60))
+    int b = math.min(timestamp(LDN, y, mo, dd, int(f_hm(lonSess, 5) / 60), f_hm(lonSess, 5) % 60), timestamp(NY, y, mo, dd, int(f_hm(nySess, 5) / 60), f_hm(nySess, 5) % 60))
+    b > a ? f_pht(a) + "–" + f_pht(b) : "none today"
+f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle center" ? position.middle_center : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
+
+string TS   = txtSel == "Tiny" ? size.tiny : txtSel == "Normal" ? size.normal : size.small
+int    PER  = showRng ? 5 : 4                         // columns per session
+int    NG   = showOv ? 4 : 3                         // session groups: Asia, London, New York (+ overlap)
+int    COLS = 1 + NG * PER
+color  C_FG = chart.fg_color
+color  C_UP = #089981
+color  C_DN = #F23645
+color  C_BG = color.new(chart.bg_color, 0)
+
+// ── Gold day / week (17:00 New York roll; Sunday's 18:00 reopen belongs to Monday) ────────────────────
+bool okTF    = timeframe.in_seconds() <= 3600
+int  tg      = time + 7 * HOUR
+int  gdow    = dayofweek(tg, NY)                       // 2 = Monday … 6 = Friday
+int  gwk     = weekofyear(tg, NY)
+bool newWeek = bar_index > 0 and (gwk != gwk[1] or gdow < gdow[1])
+int  mT      = hour(time, TKY) * 60 + minute(time, TKY)
+int  mL      = hour(time, LDN) * 60 + minute(time, LDN)
+int  mN      = hour(time, NY) * 60 + minute(time, NY)
+bool inA     = f_in(mT, f_hm(asiaSess, 0), f_hm(asiaSess, 5))
+bool inL     = f_in(mL, f_hm(lonSess, 0), f_hm(lonSess, 5))
+bool inN     = f_in(mN, f_hm(nySess, 0), f_hm(nySess, 5))
+bool inO     = inL and inN
+
+// W = this week, LW = last week. Index = (day x 4 + session) x 4 + field (0 open, 1 high, 2 low, 3 close);
+// session 0 Asia, 1 London, 2 New York, 3 London / New York overlap
+var array<float> W   = array.new<float>(80, na)
+var array<float> LW  = array.new<float>(80, na)
+var array<int>   WD  = array.new<int>(5, na)          // a time inside each gold day (for the date)
+var array<int>   LWD = array.new<int>(5, na)
+var array<int>   SR  = array.new<int>(4, -1)          // row of the session that is running (-1 = none)
+var array<bool>  WAS = array.new<bool>(4, false)
+
+// one confirmed bar: roll the week, then update each session's open / high / low / close
+f_update() =>
+    if newWeek
+        for k = 0 to 79
+            LW.set(k, W.get(k))
+            W.set(k, na)
+        for d = 0 to 4
+            LWD.set(d, WD.get(d))
+            WD.set(d, na)
+        for k = 0 to 3
+            SR.set(k, -1)
+    int row = gdow - 2
+    if row >= 0 and row <= 4 and na(WD.get(row))
+        WD.set(row, tg)
+    for k = 0 to 3
+        bool now = k == 0 ? inA : k == 1 ? inL : k == 2 ? inN : inO
+        if now and not WAS.get(k) and row >= 0 and row <= 4
+            int b = (row * 4 + k) * 4
+            W.set(b, open)
+            W.set(b + 1, high)
+            W.set(b + 2, low)
+            W.set(b + 3, close)
+            SR.set(k, row)
+        else if now and SR.get(k) >= 0
+            int b = (SR.get(k) * 4 + k) * 4
+            W.set(b + 1, math.max(W.get(b + 1), high))
+            W.set(b + 2, math.min(W.get(b + 2), low))
+            W.set(b + 3, close)
+        if not now
+            SR.set(k, -1)
+        WAS.set(k, now)
+    true
+if barstate.isconfirmed and okTF
+    f_update()
+
+// ── The table ─────────────────────────────────────────────────────────────────────────────────────────
+var table T = table.new(f_pos(posSel), COLS, 8, bgcolor = color.new(chart.bg_color, 0), frame_color = color.new(#999999, 60), frame_width = 1, border_color = color.new(#999999, 80), border_width = 1)
+f_cell(int c, int r, string tx, color tc, color bg, string tip) =>
+    T.cell(c, r, tx, text_color = tc, text_size = TS, text_halign = text.align_center, bgcolor = bg, tooltip = tip)
+    true
+f_draw() =>
+    bool thisW = weekSel == "This week"
+    array<float> A = thisW ? W : LW
+    array<int>   D = thisW ? WD : LWD
+    T.clear(0, 0, COLS - 1, 7)
+    f_cell(0, 0, thisW ? "This week" : "Last week", C_FG, C_BG, "XAU v4 · Sessions " + BUILD + ". Gold days Monday to Friday (each day starts 17:00 New York the evening before). Session times are today's, shown in Philippine time.")
+    f_cell(0, 1, "Day", C_FG, C_BG, "")
+    for k = 0 to NG - 1
+        color hc = k == 0 ? asiaCol : k == 1 ? lonCol : k == 2 ? nyCol : ovCol
+        string nm = k == 0 ? "ASIA" : k == 1 ? "LONDON" : k == 2 ? "NEW YORK" : "LDN/NY OVERLAP"
+        string wn = k == 0 ? f_win(TKY, asiaSess) : k == 1 ? f_win(LDN, lonSess) : k == 2 ? f_win(NY, nySess) : f_ovWin()
+        string tip = k == 3 ? "London / New York overlap today: " + wn + " PHT (both sessions open; usually the most liquid hours)" : nm + " session today: " + wn + " PHT (" + (k == 0 ? asiaSess + " Tokyo" : k == 1 ? lonSess + " London" : nySess + " New York") + " time)"
+        for f = 0 to PER - 1
+            f_cell(1 + k * PER + f, 0, f == 0 ? nm : f == 1 ? wn : f == 2 ? "PHT" : "", hc, C_BG, tip)
+            f_cell(1 + k * PER + f, 1, f == 0 ? "Open" : f == 1 ? "High" : f == 2 ? "Low" : f == 3 ? "Close" : "Range", hc, C_BG, "")
+    // the week's highest high and lowest low of each session are highlighted
+    array<float> wkH = array.new<float>(4, na)
+    array<float> wkL = array.new<float>(4, na)
+    array<float> wkO = array.new<float>(4, na)
+    array<float> wkC = array.new<float>(4, na)
+    for d = 0 to 4
+        for k = 0 to NG - 1
+            int b = (d * 4 + k) * 4
+            if not na(A.get(b))
+                wkO.set(k, na(wkO.get(k)) ? A.get(b) : wkO.get(k))
+                wkH.set(k, na(wkH.get(k)) ? A.get(b + 1) : math.max(wkH.get(k), A.get(b + 1)))
+                wkL.set(k, na(wkL.get(k)) ? A.get(b + 2) : math.min(wkL.get(k), A.get(b + 2)))
+                wkC.set(k, A.get(b + 3))
+    for d = 0 to 4
+        int r = 2 + d
+        bool today = thisW and d == gdow - 2
+        color rb = today ? color.new(#999999, 80) : C_BG
+        string dn = array.get(array.from("Mon", "Tue", "Wed", "Thu", "Fri"), d)
+        f_cell(0, r, na(D.get(d)) ? dn : str.format_time(D.get(d), "EEE dd MMM", NY), today ? #FFB300 : C_FG, rb, today ? "Today (current gold day)" : "")
+        for k = 0 to NG - 1
+            int b = (d * 4 + k) * 4
+            bool live = today and SR.get(k) == d
+            for f = 0 to PER - 1
+                float v = f < 4 ? A.get(b + f) : A.get(b + 1) - A.get(b + 2)
+                bool isH = f == 1 and not na(v) and v == wkH.get(k)
+                bool isL = f == 2 and not na(v) and v == wkL.get(k)
+                f_cell(1 + k * PER + f, r, na(v) ? "—" : str.tostring(v, "#,##0.00"), isH ? C_UP : isL ? C_DN : C_FG, rb, isH ? "Highest high of the week for this session" : isL ? "Lowest low of the week for this session" : live and f == 3 ? "Session still running: this is the latest close" : "")
+    if showWeek
+        f_cell(0, 7, "Week", #FFB300, C_BG, "Monday's open, the week's highest high and lowest low, and the latest close of each session")
+        for k = 0 to NG - 1
+            for f = 0 to PER - 1
+                float v = f == 0 ? wkO.get(k) : f == 1 ? wkH.get(k) : f == 2 ? wkL.get(k) : f == 3 ? wkC.get(k) : wkH.get(k) - wkL.get(k)
+                f_cell(1 + k * PER + f, 7, na(v) ? "—" : str.tostring(v, "#,##0.00"), f == 1 ? C_UP : f == 2 ? C_DN : C_FG, C_BG, "")
+    true
+if barstate.islast
+    if okTF
+        f_draw()
+    else
+        T.clear(0, 0, COLS - 1, 7)
+        T.cell(0, 0, "Open a chart of 1 hour or less to build the session table", text_color = C_FG, text_size = TS)
+
+// a hidden value so the pane exists (the table is the content)
+plot(na, "XAU v3 Sessions", display = display.none)
