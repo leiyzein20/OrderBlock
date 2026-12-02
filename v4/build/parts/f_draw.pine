@@ -292,7 +292,7 @@ f_mapRows() =>
         if o.st == 0 and o.dir == bias and math.abs(close - (o.top + o.bot) / 2) < nd
             nd := math.abs(close - (o.top + o.bot) / 2)
             nob := o
-    f_dr("Watch", bias == 0 ? "Wait: H4 and H1 must agree" : warm or ntz ? "Wait: no-trade zone" : "Sweep + " + zNm + " break" + (na(nob) ? "" : " · next OB " + f_px(nob.bot) + "–" + f_px(nob.top)), bias == 0 or warm or ntz ? C_GRY : C_AMB, "What the market still needs before a setup can appear. The entry, the gate checklist and the alerts are in the XAU SMC v3 · Signals script.")
+    f_dr("Watch", bias == 0 ? "Wait: H4 and H1 must agree" : warm or ntz ? "Wait: no-trade zone" : "Sweep + " + zNm + " break" + (na(nob) ? "" : " · next OB " + f_px(nob.bot) + "–" + f_px(nob.top)), bias == 0 or warm or ntz ? C_GRY : C_AMB, "What the market still needs before a setup can appear. The entry, the gate checklist and the alerts are in the XAU v4 · Signals script.")
     string lvTx = "PDH " + (na(S.pdhV) ? "—" : f_px(S.pdhV)) + " · PDL " + (na(S.pdlV) ? "—" : f_px(S.pdlV)) + (S.dolI >= 0 ? " · DOL " + (bias == 1 ? G_UP : G_DN) + " " + f_px(LV.get(S.dolI).price) : "") + (pdSource == PdSrc.daily and not dFeedOK ? " · D bar ≠ gold day → intraday PDH/PDL" : "") + (useWeeklyLevels and S.wMissing ? " · W missing" : "")
     f_dr("Levels", lvTx, color(na), "D bar opens " + dOpenNY + " NY (gold day = 17:00-17:00 NY). DOL = the nearest untaken liquidity level in the bias direction (a reference, not a prediction).")
     if showDash
@@ -303,7 +303,7 @@ f_mapPanels() =>
     if showPanel
         string hdr = "XAU v4 · Map " + BUILD + " · " + (pI == 0 ? "Simple" : pI == 1 ? "Standard" : pI == 2 ? "Pro" : "Custom") + " · CORE " + CORE_HASH + " · CFG " + CFG
         FT.cell(0, 0, "♛", text_color = C_AMB, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Entries, TP / SL boxes, the trade panel and alerts come from the XAU SMC v3 · Signals script. Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
+        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Entries, TP / SL boxes, the trade panel and alerts come from the XAU v4 · Signals script. Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
         array<bool>   fOn = array.from(true, true, true, showSessBoxes and ltfC, showSessLines and ltfC)
         array<string> fNm = array.from("Liquidity sweeps : ON", "Market structure (" + zNm + ") : ON", "Smart money zones : ON", "Session boxes : " + (showSessBoxes and ltfC ? "ON" : "OFF"), "Session lines : " + (showSessLines and ltfC ? "ON" : "OFF"))
         for [j, fon] in fOn

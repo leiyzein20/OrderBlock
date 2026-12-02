@@ -16,7 +16,7 @@ f_hex(float x) =>
     o
 var string CFG = ""
 if barstate.isfirst
-    array<float> cv = array.from(float(intLen), penMax, acceptBuf, float(reclaimBarsLevel), float(confirmBars), dispMin, eqTolATR, float(srPivLen), float(obMaxDays), float(signalWindow), mssFvgATR, float(chopLen), chopHi, chopLo, chopExitHyst, float(whipLookback), float(whipFlips), float(eqCrossMax), float(atrFast), float(atrSlow), atrDeadRatio, atrShockRatio, useADX ? 1.0 : 0.0, float(adxLen), float(adxSmooth), adxMin, useER ? 1.0 : 0.0, float(erLen), erMin, htfChopWait ? 1.0 : 0.0, spreadUSD, float(roundStep), useWeeklyLevels ? 1.0 : 0.0, useLondonClose ? 1.0 : 0.0, htfFor5m == ZoneTf.m15 ? 0.0 : 1.0, pdSource == PdSrc.intraday ? 0.0 : 1.0, kzNYAMEnd == KzEnd.ten ? 0.0 : 1.0, fvgPick == FvgPick.latest ? 0.0 : fvgPick == FvgPick.largest ? 1.0 : 2.0)
+    array<float> cv = array.from(float(intLen), penMax, acceptBuf, float(reclaimBarsLevel), float(confirmBars), dispMin, eqTolATR, float(srPivLen), float(obMaxDays), float(signalWindow), mssFvgATR, float(chopLen), chopHi, chopLo, chopExitHyst, float(whipLookback), float(whipFlips), float(eqCrossMax), float(atrFast), float(atrSlow), atrDeadRatio, atrShockRatio, useADX ? 1.0 : 0.0, float(adxLen), float(adxSmooth), adxMin, useER ? 1.0 : 0.0, float(erLen), erMin, htfChopWait ? 1.0 : 0.0, spreadUSD, float(roundStep), useWeeklyLevels ? 1.0 : 0.0, useLondonClose ? 1.0 : 0.0, htfFor5m == ZoneTf.m15 ? 0.0 : 1.0, pdSource == PdSrc.intraday ? 0.0 : 1.0, kzNYAMEnd == KzEnd.ten ? 0.0 : 1.0, fvgPick == FvgPick.latest ? 0.0 : fvgPick == FvgPick.largest ? 1.0 : 2.0, chopTF == "60" ? 1.0 : 0.0)
     for ss in array.from(asiaSess, lonSess, nySess, kzAsia, kzLondon, kzNYAM, kzLC, rollBlock)
         cv.push(f_hm(ss, 0))
         cv.push(f_hm(ss, 5))
@@ -445,7 +445,7 @@ f_zoneA() =>
     float zc = eZ.gC(zi)
     float za = nz(eZ.atrV)
     if dumpBars and dbg
-        log.info("BAR;v3;" + f_nyIso(zt) + ";" + f_pa(eZ.gO(zi)) + ";" + f_pa(zh) + ";" + f_pa(zl) + ";" + f_pa(zc))
+        log.info("BAR;" + BUILD + ";" + CFG + ";" + f_nyIso(zt) + ";" + f_pa(eZ.gO(zi)) + ";" + f_pa(zh) + ";" + f_pa(zl) + ";" + f_pa(zc))
     // whipsaw and EQ-cross counters (no-trade zone)
     float eqv = (eZ.rgLo + eZ.rgHi) / 2
     float zpc = zi - 1 >= eZ.base ? eZ.gC(zi - 1) : na
@@ -785,7 +785,7 @@ f_mapTaps() =>
             o.st := 1
             o.tapT := time
     true
-if conf and not warm
+if conf
     f_mapTaps()
 //@@END
 bool deadVol  = isM5 and atrRatio < atrDeadRatio
@@ -799,7 +799,7 @@ if conf and not warm and ntz != S.ntzPrev
     if alNtz
         S.AL := f_join(S.AL, "XAU v4 " + BUILD + " · CFG " + CFG + " | [INFO] NO-TRADE " + (ntz ? "on | " + ntzWhy : "off") + " | " + f_pht(time) + " PHT")
     if dbg
-        log.info("NTZ;v3;" + f_nyIso(time) + ";" + str.tostring(ntz) + ";" + ntzWhy + ";" + f_r1(nz(chopSel)) + ";" + str.tostring(whip15) + ";" + str.tostring(eqx15) + ";" + str.tostring(atrRatio, "0.00"))
+        log.info("NTZ;" + BUILD + ";" + CFG + ";" + f_nyIso(time) + ";" + str.tostring(ntz) + ";" + ntzWhy + ";" + f_r1(nz(chopSel)) + ";" + str.tostring(whip15) + ";" + str.tostring(eqx15) + ";" + str.tostring(atrRatio, "0.00"))
     S.ntzPrev := ntz
 //@@END
 
@@ -882,7 +882,7 @@ f_newsParse() =>
             else
                 S.nBad += 1
                 if debugMode
-                    log.info("NEWSERR;v3;" + str.tostring(lnNo) + ";" + raw)
+                    log.info("NEWSERR;" + BUILD + ";" + CFG + ";" + str.tostring(lnNo) + ";" + raw)
     int k = 0
     for t in array.from(newsAdhoc1, newsAdhoc2, newsAdhoc3, newsAdhoc4, newsAdhoc5)
         k += 1
@@ -890,7 +890,7 @@ f_newsParse() =>
             f_newsAdd(t, "AD-HOC " + str.tostring(k), 1, false)
     if debugMode
         for [j, t] in NWT
-            log.info("NEWS;v3;" + f_nyIso(t) + ";" + NWN.get(j) + ";" + str.tostring(NWTi.get(j)) + ";" + str.tostring(NWQ.get(j)) + ";" + f_nyIso(NWF.get(j)) + ";" + f_nyIso(NWTo.get(j)))
+            log.info("NEWS;" + BUILD + ";" + CFG + ";" + f_nyIso(t) + ";" + NWN.get(j) + ";" + str.tostring(NWTi.get(j)) + ";" + str.tostring(NWQ.get(j)) + ";" + f_nyIso(NWF.get(j)) + ";" + f_nyIso(NWTo.get(j)))
     true
 if barstate.isfirst
     f_newsParse()

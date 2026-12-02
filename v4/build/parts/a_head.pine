@@ -1,7 +1,7 @@
 // This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 //@version=6
 // =====================================================================================================
-// XAU SMC v3 — candle-locked Smart Money Concepts indicator for intraday XAUUSD
+// XAU v4 — candle-locked Smart Money Concepts indicator for intraday XAUUSD
 // H4 bias → H1 trend → M15 structure + order block → M5 entry.
 // M5 chart = trade chart (signals, position box). M15 chart = plan chart (SETUP alerts). Others = map.
 // Educational tool. Not financial advice. Read README.md (v3 folder) before trading with it.
@@ -114,7 +114,7 @@ const string G18 = "18 · Line styles, labels & panel positions"
 const string G19 = "19 · Boxes: mode / fill / border / text colour"
 
 //@@SIG
-const string N0 = "# XAU SMC v3 news list — New York time — YYYY-MM-DD HH:MM NAME TIER(1|2|F) [?=unconfirmed]\n2026-12-01 10:00 ISM+JOLTS 2\n2026-12-03 10:00 ISM_SVC 2 ?\n2026-12-04 08:30 NFP 1\n2026-12-09 14:00 FOMC F\n2026-12-10 08:30 CPI 1\n2026-12-15 08:30 PPI 2\n2026-12-23 08:30 PCE+GDP 2\n"
+const string N0 = "# XAU v4 news list — New York time — YYYY-MM-DD HH:MM NAME TIER(1|2|F) [?=unconfirmed]\n2026-12-01 10:00 ISM+JOLTS 2\n2026-12-03 10:00 ISM_SVC 2 ?\n2026-12-04 08:30 NFP 1\n2026-12-09 14:00 FOMC F\n2026-12-10 08:30 CPI 1\n2026-12-15 08:30 PPI 2\n2026-12-23 08:30 PCE+GDP 2\n"
 const string N1 = "2027-01-04 10:00 ISM_MFG 2 ?\n2027-01-05 10:00 JOLTS 2\n2027-01-06 10:00 ISM_SVC 2 ?\n2027-01-08 08:30 NFP 1\n2027-01-13 08:30 CPI 1\n2027-01-14 08:30 PPI 2\n2027-01-15 08:30 RETAIL 2\n2027-01-27 14:00 FOMC F ?\n2027-01-28 08:30 PCE+GDP 2\n"
 const string N2 = "2027-02-01 10:00 ISM_MFG 2 ?\n2027-02-02 10:00 JOLTS 2\n2027-02-03 10:00 ISM_SVC 2 ?\n2027-02-05 08:30 NFP 1\n2027-02-11 08:30 CPI 1\n2027-02-12 08:30 PPI 2\n2027-02-17 08:30 RETAIL 2\n2027-02-25 08:30 PCE+GDP 2\n"
 const string N3 = "2027-03-01 10:00 ISM_MFG 2 ?\n2027-03-03 10:00 ISM_SVC 2 ?\n2027-03-05 08:30 NFP 1\n2027-03-09 10:00 JOLTS 2\n2027-03-10 08:30 CPI 1\n2027-03-12 08:30 PPI 2\n2027-03-16 08:30 RETAIL 2\n2027-03-17 14:00 FOMC F ?\n2027-03-30 10:00 JOLTS 2\n2027-03-31 08:30 PCE+GDP 2\n"

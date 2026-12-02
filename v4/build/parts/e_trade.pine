@@ -111,7 +111,7 @@ f_size(float R) =>
     // R already contains the spread (entry is the real fill): risk at 0.01 lot = R x 1 oz-lot + commission (§11.1, RISK-02)
     float rpm = 100 * (R * 0.01 * ozPerLot + 0.01 * commissionPerLot) / equity
     float maxStop = equity * maxRiskPctMin / 100 / (0.01 * ozPerLot) - spreadUSD
-    float lots = math.floor(equity * riskPct / 100 / (math.max(R, syminfo.mintick) * ozPerLot) / 0.01 + 1e-9) * 0.01
+    float lots = math.floor(equity * riskPct / 100 / (math.max(R, syminfo.mintick) * ozPerLot + commissionPerLot) / 0.01 + 1e-9) * 0.01
     float used = math.max(lots, 0.01)
     int pa = used >= 0.03 - 1e-9 ? 5 : used >= 0.02 - 1e-9 ? 4 : 2
     int plan = exitPlan == ExitPlan.auto ? pa : exitPlan == ExitPlan.single1 ? 1 : exitPlan == ExitPlan.single2 ? 2 : exitPlan == ExitPlan.single3 ? 3 : exitPlan == ExitPlan.half ? 4 : 5
@@ -289,7 +289,7 @@ string gateNm  = "Trend H4+H1," + zNm + " structure,liquidity swept,first touch,
 // TCFG: fingerprint of the trade settings (Signals only; equity is not part of it)
 var string TCFG = ""
 if barstate.isfirst
-    TCFG := f_hex(f_h(array.from(riskPct, maxRiskPctMin, spreadUSD, entryMode == EntryMode.confirmClose ? 0.0 : entryMode == EntryMode.limitFvgCe ? 1.0 : entryMode == EntryMode.limitIfvgCe ? 2.0 : 3.0, tpMode == TpMode.hybrid ? 0.0 : tpMode == TpMode.rOnly ? 1.0 : 2.0, exitPlan == ExitPlan.auto ? 0.0 : exitPlan == ExitPlan.single2 ? 1.0 : 2.0, beMode == BeMode.alertOnly ? 0.0 : beMode == BeMode.off ? 1.0 : 2.0, slMode == SlMode.ltfSwing ? 0.0 : slMode == SlMode.sweepExtreme ? 1.0 : 2.0, gateMode == GateMode.strictNearest ? 0.0 : 1.0, trailMode == TrailMode.off ? 0.0 : 1.0, ltfFvgMinATR, float(ifvgLookback), float(maxPendingLTF), cancelOnRunR, slBuffer, minStop, tp1R, tp2R, tp3FallbackR, tp3MinGapR, tp3MaxR, tpBuffer, minRR, minNetRR, roomMinR, ozPerLot, commissionPerLot, float(maxTradesPerDay), float(maxConsecLosses), dailyLossPct, weeklyLossPct, float(newsPre1), float(newsPost1), float(fomcPre), float(fomcPost), float(newsPre2), float(newsPost2))))
+    TCFG := f_hex(f_h(array.from(riskPct, maxRiskPctMin, spreadUSD, entryMode == EntryMode.confirmClose ? 0.0 : entryMode == EntryMode.limitFvgCe ? 1.0 : entryMode == EntryMode.limitIfvgCe ? 2.0 : 3.0, tpMode == TpMode.hybrid ? 0.0 : tpMode == TpMode.rOnly ? 1.0 : 2.0, exitPlan == ExitPlan.auto ? 0.0 : exitPlan == ExitPlan.single1 ? 1.0 : exitPlan == ExitPlan.single2 ? 2.0 : exitPlan == ExitPlan.single3 ? 3.0 : exitPlan == ExitPlan.half ? 4.0 : 5.0, beMode == BeMode.alertOnly ? 0.0 : beMode == BeMode.off ? 1.0 : 2.0, slMode == SlMode.ltfSwing ? 0.0 : slMode == SlMode.sweepExtreme ? 1.0 : slMode == SlMode.obDistal ? 2.0 : 3.0, gateMode == GateMode.strictNearest ? 0.0 : 1.0, trailMode == TrailMode.off ? 0.0 : 1.0, ltfFvgMinATR, float(ifvgLookback), float(maxPendingLTF), cancelOnRunR, slBuffer, minStop, tp1R, tp2R, tp3FallbackR, tp3MinGapR, tp3MaxR, tpBuffer, minRR, minNetRR, roomMinR, ozPerLot, commissionPerLot, float(maxTradesPerDay), float(maxConsecLosses), dailyLossPct, weeklyLossPct, float(newsPre1), float(newsPost1), float(fomcPre), float(fomcPost), float(newsPre2), float(newsPost2))))
 
 // ── retire() (14.5) and the end of a WATCH ──────────────────────────────────────────────────────────
 // a WATCH that ends without a candidate: delete its marker and log the drop code (14.4)

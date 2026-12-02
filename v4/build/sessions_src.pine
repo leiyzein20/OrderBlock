@@ -5,7 +5,7 @@
 // For each gold day Monday to Friday: the session's open, high, low and close (plus an optional range),
 // and a "Week" row. It lives in its OWN PANE below the chart, so no candle, label or other table can
 // cover it. Sessions are written in each city's own time (daylight saving is automatic) and the gold day
-// rolls at 17:00 New York, exactly like XAU SMC v3 · Map. Educational tool, not financial advice.
+// rolls at 17:00 New York, exactly like XAU v4 · Map. Educational tool, not financial advice.
 // =====================================================================================================
 indicator("XAU v4 · Sessions v4.0-r1", "XAU v4 Sessions", overlay = false)
 const string BUILD = "v4.0-r1"
@@ -178,4 +178,4 @@ if barstate.islast
         T.cell(0, 0, "Open a chart of 1 hour or less to build the session table", text_color = C_FG, text_size = TS)
 
 // a hidden value so the pane exists (the table is the content)
-plot(na, "XAU v3 Sessions", display = display.none)
+plot(na, "XAU v4 Sessions", display = display.none)

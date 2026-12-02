@@ -192,6 +192,11 @@ f_vpRoll() =>
     for x in array.from(V.lbPoc, V.lbVah, V.lbVal)
         label.delete(x)
     V.lnPoc := na
+    // a day too short to profile shows 'waiting', never an older day's levels
+    V.poc := na
+    V.vah := na
+    V.val := na
+    V.hit := false
     if V.full and DH.size() > 3
         [poc, vah, val, hL, hH, lU, lD, tOnly] = f_build()
         V.poc := poc
@@ -217,6 +222,9 @@ f_vpRoll() =>
     DC.clear()
     DV.clear()
     true
+// a chart whose first candle opens exactly at the 18:00 New York reopen starts with a complete gold day
+if barstate.isfirst and (hour(time, NY) * 60 + minute(time, NY)) == 18 * 60
+    V.full := true
 if conf and okTF
     if newGD
         f_vpRoll()
