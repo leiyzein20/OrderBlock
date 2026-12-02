@@ -31,7 +31,7 @@ code change). Nothing here was compiled; Elle reports compile results.
 | AF-25 | Entry on the bar that closes as a news block starts | open | |
 | AF-26 | Array access relying on short-circuit `and` | partly fixed | tier-1 news check guarded; other spots to review |
 | AF-27 | GEOMETRY skip cannot fire | doc | |
-| AF-28 | MFE not updated on the fill bar; no time stop | open | |
+| AF-28 | MFE not updated on the fill bar; no time stop | partly fixed (r2) | time exit added (`tExit`, used by NY60); MFE on the fill bar still open |
 | AF-29 | "OK" risk tier unreachable at $159.34 | fixed (doc) | Lots · risk tooltip states the smallest-stop risk |
 | AF-30 | 2H/3H/4H bias "warming up" forever | open | Signals runs on M5 only (PUB-13) |
 | AF-31 | `deadVol` used the unconfirmed ATR | fixed | ATR ratio taken from the last closed candle |
@@ -40,3 +40,7 @@ code change). Nothing here was compiled; Elle reports compile results.
 New in r1 (from unified v4): display modes (PUB-02), family status constants (PUB-03), §14.8 dashboard,
 C11 BIAS_FLIP, weekly breaker (RISK-06), optional account breaker (RISK-07), `DROP_*` codes, stable ids,
 Volume & Zones script.
+
+New in r2: Practice display mode replaces Research / log-all (PUB-02 amended: practice drawings are explicit,
+labelled with the measured backtest, and alert only on request); family NY60 (C8) as CANDIDATE with its own
+publication path; CLOSED_TIME exit; one retire pass for all families; Speed and Account rows.

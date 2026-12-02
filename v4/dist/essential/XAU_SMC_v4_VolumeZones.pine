@@ -13,8 +13,8 @@
 //  exists on any market (grade C). These are context, not signals. Every decision is taken on closed
 //  candles; H1 data is read with [1] + lookahead_on, so nothing repaints.
 // =====================================================================================================
-indicator("XAU v4 · Volume & Zones v4.0-r1", "XAU v4 V&Z", overlay = true, max_boxes_count = 120, max_lines_count = 120, max_labels_count = 60)
-const string BUILD = "v4.0-r1"
+indicator("XAU v4 · Volume & Zones v4.0-r2", "XAU v4 V&Z", overlay = true, max_boxes_count = 120, max_lines_count = 120, max_labels_count = 60)
+const string BUILD = "v4.0-r2"
 const string NY    = "America/New_York"
 const int    HOUR  = 3600000
 

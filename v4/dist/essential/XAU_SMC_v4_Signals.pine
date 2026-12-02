@@ -1,7 +1,7 @@
 // This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 //@version=6
 // =====================================================================================================
-// XAU SMC v3 — candle-locked Smart Money Concepts indicator for intraday XAUUSD
+// XAU v4 — candle-locked Smart Money Concepts indicator for intraday XAUUSD
 // H4 bias → H1 trend → M15 structure + order block → M5 entry.
 // M5 chart = trade chart (signals, position box). M15 chart = plan chart (SETUP alerts). Others = map.
 // Educational tool. Not financial advice. Read README.md (v3 folder) before trading with it.
@@ -13,8 +13,8 @@
 indicator("XAU v4 · Signals v4.0-r1", "XAU v4 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v4.0-r1"
-const string CORE_HASH = "83bd7591"   // first 8 hex of sha256 of the shared core (filled in by the build)
+const string BUILD = "v4.0-r2"
+const string CORE_HASH = "57b28d7d"   // first 8 hex of sha256 of the shared core (filled in by the build)
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -108,7 +108,7 @@ const string G17 = "17 · Debug"
 const string G18 = "18 · Line styles, labels & panel positions"
 const string G19 = "19 · Boxes: mode / fill / border / text colour"
 
-const string N0 = "# XAU SMC v3 news list — New York time — YYYY-MM-DD HH:MM NAME TIER(1|2|F) [?=unconfirmed]\n2026-12-01 10:00 ISM+JOLTS 2\n2026-12-03 10:00 ISM_SVC 2 ?\n2026-12-04 08:30 NFP 1\n2026-12-09 14:00 FOMC F\n2026-12-10 08:30 CPI 1\n2026-12-15 08:30 PPI 2\n2026-12-23 08:30 PCE+GDP 2\n"
+const string N0 = "# XAU v4 news list — New York time — YYYY-MM-DD HH:MM NAME TIER(1|2|F) [?=unconfirmed]\n2026-12-01 10:00 ISM+JOLTS 2\n2026-12-03 10:00 ISM_SVC 2 ?\n2026-12-04 08:30 NFP 1\n2026-12-09 14:00 FOMC F\n2026-12-10 08:30 CPI 1\n2026-12-15 08:30 PPI 2\n2026-12-23 08:30 PCE+GDP 2\n"
 const string N1 = "2027-01-04 10:00 ISM_MFG 2 ?\n2027-01-05 10:00 JOLTS 2\n2027-01-06 10:00 ISM_SVC 2 ?\n2027-01-08 08:30 NFP 1\n2027-01-13 08:30 CPI 1\n2027-01-14 08:30 PPI 2\n2027-01-15 08:30 RETAIL 2\n2027-01-27 14:00 FOMC F ?\n2027-01-28 08:30 PCE+GDP 2\n"
 const string N2 = "2027-02-01 10:00 ISM_MFG 2 ?\n2027-02-02 10:00 JOLTS 2\n2027-02-03 10:00 ISM_SVC 2 ?\n2027-02-05 08:30 NFP 1\n2027-02-11 08:30 CPI 1\n2027-02-12 08:30 PPI 2\n2027-02-17 08:30 RETAIL 2\n2027-02-25 08:30 PCE+GDP 2\n"
 const string N3 = "2027-03-01 10:00 ISM_MFG 2 ?\n2027-03-03 10:00 ISM_SVC 2 ?\n2027-03-05 08:30 NFP 1\n2027-03-09 10:00 JOLTS 2\n2027-03-10 08:30 CPI 1\n2027-03-12 08:30 PPI 2\n2027-03-16 08:30 RETAIL 2\n2027-03-17 14:00 FOMC F ?\n2027-03-30 10:00 JOLTS 2\n2027-03-31 08:30 PCE+GDP 2\n"
@@ -127,8 +127,9 @@ EntryMode entryMode     = input.enum(EntryMode.confirmClose, "Entry mode", group
 TpMode    tpMode        = input.enum(TpMode.hybrid, "Targets", group = G1, tooltip = "HYBRID: TP1 = 1R (reference), TP2 = 2R (the exit), TP3 = the next liquidity pool beyond TP2 (reference). R_ONLY: 1R / 2R / 3R. LIQUIDITY: targets at liquidity levels (for A/B tests).")
 ExitPlan  exitPlan      = input.enum(ExitPlan.auto, "Exit plan", group = G1, tooltip = "AUTO: one exit at TP2 below 0.02 lot; HALF (TP1 + TP2) at 0.02 lot; THIRDS (TP1, TP2, TP3) at 0.03 lot or more. You cannot split 0.01 lot.")
 BeMode    beMode        = input.enum(BeMode.alertOnly, "Breakeven", group = G1, tooltip = "ALERT_ONLY: when TP1 is hit you get an alert that moving the stop to entry is optional; nothing moves. AUTO_AT_TP1: the simulated stop moves to entry from the next candle. OFF: no alert.")
-string    displayMode   = input.string("Validated only", "Display mode", options = ["Validated only", "Forward test (demo)", "Research / log-all"], group = G1, tooltip = "PUB-02. Validated only (default): BUY/SELL signals with entry, stop and targets appear only for VALIDATED setup families — today none is, so no entry signals show. Forward test (demo): also CANDIDATE families, tagged DEMO (alerts only if 'DEMO alerts' is on). Research / log-all: every setup the rules find is drawn faint and tagged UNVERIFIED — research, and NO alert is ever sent. Statistics are identical in every mode.")
+string    displayMode   = input.string("Practice (every setup, unverified)", "Display mode", options = ["Practice (every setup, unverified)", "Validated only", "Forward test (demo)"], group = G1, tooltip = "PRACTICE (default): every setup the rules find is drawn with entry, stop and target, tagged PRACTICE and with its measured backtest result, so you can learn on a demo account; alerts only if 'Practice alerts' is on. None of the setups has a proven edge yet. Validated only: BUY/SELL signals appear only for VALIDATED setup families — today none is, so nothing shows. Forward test (demo): CANDIDATE families (today NY60) publish DEMO signals for your MT5 demo when they fit your account (alerts only if 'DEMO alerts' is on). Statistics are identical in every mode.")
 bool      demoAlerts    = input.bool(false, "DEMO alerts (Forward test mode)", group = G1)
+bool      practiceAlerts = input.bool(false, "Practice alerts (tagged PRACTICE)", group = G1, tooltip = "Off by default: practice setups have no proven edge (see the Families row). Turn on to get a phone alert for each practice setup while you study it on demo.")
 bool      showWatch     = input.bool(false, "Show a faint WATCH marker while a setup forms", group = G1)
 bool      showHistory   = input.bool(false, "Leave a tiny outcome mark after a signal ends (last 5)", group = G1)
 string    newsList      = input.text_area(NEWS_DEF, "News list (New York time)", group = G1, tooltip = "One event per line: YYYY-MM-DD HH:MM NAME TIER [?]. TIER = 1 (NFP, CPI), 2 (PPI, PCE, retail, ISM, JOLTS) or F (FOMC). Add ? for an unconfirmed date. Lines starting with # are ignored. Times are New York time, so daylight saving needs no edits. Pre-filled to 29 Jun 2027.")
@@ -268,7 +269,7 @@ string   tradePosS    = input.string("Middle right", "Trade panel position", opt
 string   summaryPosS  = input.string("Bottom center", "Summary bar position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G15)
 
 // 16 · Alerts (create ONE alert on the M5 chart: "Any alert() function call")
-bool alEntry  = input.bool(true, "ENTRY (published signals only)", group = G16, tooltip = "PUB-09: alerts exist only for PUBLISHED signals (ENTRY, FILL, TP1, EXIT, CANCEL). Research mode never alerts. One combined message per closed candle, stamped with BUILD and CFG. After changing any setting, your balance or the news list, delete and re-create the alert (TradingView keeps the old settings).")
+bool alEntry  = input.bool(true, "ENTRY (published signals only)", group = G16, tooltip = "PUB-09: alerts exist only for PUBLISHED signals (ENTRY, FILL, TP1, EXIT, CANCEL). In Practice mode only the [PRACTICE] alerts are sent, and only if 'Practice alerts' is on. One combined message per closed candle, stamped with BUILD and CFG. After changing any setting, your balance or the news list, delete and re-create the alert (TradingView keeps the old settings).")
 bool alMgmt   = input.bool(true, "FILL / TP1 / EXIT / CANCEL", group = G16)
 bool alLimit  = input.bool(false, "INFO: daily / weekly limit reached", group = G16)
 bool alNews   = input.bool(false, "INFO: news soon / open trade into news / list expiring", group = G16)
@@ -290,11 +291,15 @@ int pI = preset == Preset.simpleP ? 0 : preset == Preset.standard ? 1 : preset =
 f_p(int s, int st, int p, int c) => pI == 0 ? s : pI == 1 ? st : pI == 2 ? p : c
 bool fullDash = pI == 1 or pI == 2 or (pI == 3 and cDashFull)
 bool showDbgT = pI == 2 and debugMode
-bool resMode  = displayMode == "Research / log-all"
+bool resMode  = displayMode == "Practice (every setup, unverified)"
 bool demoMode = displayMode == "Forward test (demo)"
-// PUB-03 family status (constant; changes only in a build that cites a validation report). r1 builds SET-SWEEP.
+// PUB-03 family status (constant; changes only in a build that cites a validation report). r2: SET-SWEEP and NY60.
 const string FAM_SWEEP_STATUS = "RESEARCH"
 const string FAM_SWEEP_CUTOFF = "A"
+const string FAM_NY60_STATUS  = "CANDIDATE"
+// measured results (v4/research/reports/backtest_results.md: Twelve Data XAU/USD M5 2024-2026, $0.30 spread, stop first on ties)
+const string BT_SWEEP = "Backtest 2024–26: 84 trades, 33% won, −0.12R per trade after spread; random entries at the same times −0.05R. No edge shown."
+const string BT_NY60  = "Backtest 2024–26: 522 trades, 52% won, +0.01R per trade after spread (random entries −0.01R, t 2.0). Edge tiny and uncertain; typical stop $18."
 
 // ── Palette (Prompt v2 §11 + v3 §13) ─────────────────────────────────────────────────────────────────
 float bgLum = color.r(chart.bg_color) * 0.299 + color.g(chart.bg_color) * 0.587 + color.b(chart.bg_color) * 0.114
@@ -567,6 +572,12 @@ type Pos
     label  mk          // the BUY / SELL marker of a published signal (LIFE-07: owned by the signal)
     bool   pub = false // published per PUB-01 (live slot, alerts, limits)
     bool   demo = false
+    string fam = "SWEEP"
+    int    tExit       // planned time exit (NY60: 13:30 New York); na = none
+    string tip = ""    // explanation shown in the tooltips (coach text + checklist)
+    string head = ""   // PRACTICE label text
+    float  rpm         // % of the account that 0.01 lot risks
+    string riskSt = ""
 
 // One candidate (tap + trigger), allowed or blocked. Every candidate is logged and simulated.
 type Cand
@@ -664,6 +675,18 @@ type St
     int    tWould = 0
     int    tBig = 0
     float  wkPnL = 0.0     // realised $ of published trades this gold week (RISK-06)
+    float  n6H             // NY60 family: today's 08:20-09:20 New York range
+    float  n6L
+    bool   n6Done = false
+    float  regR            // volatility regime: M5 ATR(14) / its usual level at this New York hour (last closed bar)
+    string coach = ""      // plain-English explanation of the latest setup
+    int    n6N = 0         // NY60 trades simulated on this chart (all, shown or not) and their R
+    int    n6W = 0
+    float  n6Sum = 0.0
+    box    n6Bx            // today's NY60 range and its two pending stop orders (deleted at 11:30 or on a fill)
+    line   n6Up
+    line   n6Dn
+    label  n6Lb
 
 // ── Global state ────────────────────────────────────────────────────────────────────────────────────
 var St S = St.new()
@@ -1150,7 +1173,7 @@ f_hex(float x) =>
     o
 var string CFG = ""
 if barstate.isfirst
-    array<float> cv = array.from(float(intLen), penMax, acceptBuf, float(reclaimBarsLevel), float(confirmBars), dispMin, eqTolATR, float(srPivLen), float(obMaxDays), float(signalWindow), mssFvgATR, float(chopLen), chopHi, chopLo, chopExitHyst, float(whipLookback), float(whipFlips), float(eqCrossMax), float(atrFast), float(atrSlow), atrDeadRatio, atrShockRatio, useADX ? 1.0 : 0.0, float(adxLen), float(adxSmooth), adxMin, useER ? 1.0 : 0.0, float(erLen), erMin, htfChopWait ? 1.0 : 0.0, spreadUSD, float(roundStep), useWeeklyLevels ? 1.0 : 0.0, useLondonClose ? 1.0 : 0.0, htfFor5m == ZoneTf.m15 ? 0.0 : 1.0, pdSource == PdSrc.intraday ? 0.0 : 1.0, kzNYAMEnd == KzEnd.ten ? 0.0 : 1.0, fvgPick == FvgPick.latest ? 0.0 : fvgPick == FvgPick.largest ? 1.0 : 2.0)
+    array<float> cv = array.from(float(intLen), penMax, acceptBuf, float(reclaimBarsLevel), float(confirmBars), dispMin, eqTolATR, float(srPivLen), float(obMaxDays), float(signalWindow), mssFvgATR, float(chopLen), chopHi, chopLo, chopExitHyst, float(whipLookback), float(whipFlips), float(eqCrossMax), float(atrFast), float(atrSlow), atrDeadRatio, atrShockRatio, useADX ? 1.0 : 0.0, float(adxLen), float(adxSmooth), adxMin, useER ? 1.0 : 0.0, float(erLen), erMin, htfChopWait ? 1.0 : 0.0, spreadUSD, float(roundStep), useWeeklyLevels ? 1.0 : 0.0, useLondonClose ? 1.0 : 0.0, htfFor5m == ZoneTf.m15 ? 0.0 : 1.0, pdSource == PdSrc.intraday ? 0.0 : 1.0, kzNYAMEnd == KzEnd.ten ? 0.0 : 1.0, fvgPick == FvgPick.latest ? 0.0 : fvgPick == FvgPick.largest ? 1.0 : 2.0, chopTF == "60" ? 1.0 : 0.0)
     for ss in array.from(asiaSess, lonSess, nySess, kzAsia, kzLondon, kzNYAM, kzLC, rollBlock)
         cv.push(f_hm(ss, 0))
         cv.push(f_hm(ss, 5))
@@ -1550,7 +1573,7 @@ f_zoneA() =>
     float zc = eZ.gC(zi)
     float za = nz(eZ.atrV)
     if dumpBars and dbg
-        log.info("BAR;v3;" + f_nyIso(zt) + ";" + f_pa(eZ.gO(zi)) + ";" + f_pa(zh) + ";" + f_pa(zl) + ";" + f_pa(zc))
+        log.info("BAR;" + BUILD + ";" + CFG + ";" + f_nyIso(zt) + ";" + f_pa(eZ.gO(zi)) + ";" + f_pa(zh) + ";" + f_pa(zl) + ";" + f_pa(zc))
     // whipsaw and EQ-cross counters (no-trade zone)
     float eqv = (eZ.rgLo + eZ.rgHi) / 2
     float zpc = zi - 1 >= eZ.base ? eZ.gC(zi - 1) : na
@@ -1823,7 +1846,7 @@ if conf and not warm and ntz != S.ntzPrev
     if alNtz
         S.AL := f_join(S.AL, "XAU v4 " + BUILD + " · CFG " + CFG + " | [INFO] NO-TRADE " + (ntz ? "on | " + ntzWhy : "off") + " | " + f_pht(time) + " PHT")
     if dbg
-        log.info("NTZ;v3;" + f_nyIso(time) + ";" + str.tostring(ntz) + ";" + ntzWhy + ";" + f_r1(nz(chopSel)) + ";" + str.tostring(whip15) + ";" + str.tostring(eqx15) + ";" + str.tostring(atrRatio, "0.00"))
+        log.info("NTZ;" + BUILD + ";" + CFG + ";" + f_nyIso(time) + ";" + str.tostring(ntz) + ";" + ntzWhy + ";" + f_r1(nz(chopSel)) + ";" + str.tostring(whip15) + ";" + str.tostring(eqx15) + ";" + str.tostring(atrRatio, "0.00"))
     S.ntzPrev := ntz
 
 // ── MTF rows and bias (Section 10.3) ────────────────────────────────────────────────────────────────
@@ -1902,7 +1925,7 @@ f_newsParse() =>
             else
                 S.nBad += 1
                 if debugMode
-                    log.info("NEWSERR;v3;" + str.tostring(lnNo) + ";" + raw)
+                    log.info("NEWSERR;" + BUILD + ";" + CFG + ";" + str.tostring(lnNo) + ";" + raw)
     int k = 0
     for t in array.from(newsAdhoc1, newsAdhoc2, newsAdhoc3, newsAdhoc4, newsAdhoc5)
         k += 1
@@ -1910,7 +1933,7 @@ f_newsParse() =>
             f_newsAdd(t, "AD-HOC " + str.tostring(k), 1, false)
     if debugMode
         for [j, t] in NWT
-            log.info("NEWS;v3;" + f_nyIso(t) + ";" + NWN.get(j) + ";" + str.tostring(NWTi.get(j)) + ";" + str.tostring(NWQ.get(j)) + ";" + f_nyIso(NWF.get(j)) + ";" + f_nyIso(NWTo.get(j)))
+            log.info("NEWS;" + BUILD + ";" + CFG + ";" + f_nyIso(t) + ";" + NWN.get(j) + ";" + str.tostring(NWTi.get(j)) + ";" + str.tostring(NWQ.get(j)) + ";" + f_nyIso(NWF.get(j)) + ";" + f_nyIso(NWTo.get(j)))
     true
 if barstate.isfirst
     f_newsParse()
@@ -1966,7 +1989,7 @@ f_ck(array<bool> ok, array<string> nm) =>
     for [j, g] in ok
         s += (g ? G_OK : G_NO) + " " + nm.get(j) + (j % 3 == 2 ? "\n" : "  ")
     s
-f_stName(int st) => st == 10 ? "CLOSED_TP1" : st == 11 ? "CLOSED_TP2" : st == 12 ? "CLOSED_TP3" : st == 13 ? "CLOSED_SL" : st == 14 ? "CLOSED_BE" : st == 15 ? "CLOSED_DAYEND" : st == 16 ? "CANCELLED" : st == 17 ? "MISSED_AMBIGUOUS" : st == 0 ? "PENDING" : st == 1 ? "OPEN" : st == 2 ? "TP1_HIT" : "TP2_HIT"
+f_stName(int st) => st == 18 ? "CLOSED_TIME" : st == 10 ? "CLOSED_TP1" : st == 11 ? "CLOSED_TP2" : st == 12 ? "CLOSED_TP3" : st == 13 ? "CLOSED_SL" : st == 14 ? "CLOSED_BE" : st == 15 ? "CLOSED_DAYEND" : st == 16 ? "CANCELLED" : st == 17 ? "MISSED_AMBIGUOUS" : st == 0 ? "PENDING" : st == 1 ? "OPEN" : st == 2 ? "TP1_HIT" : "TP2_HIT"
 
 // HYBRID / R_ONLY / LIQUIDITY ladder (Section 10.8). Long shown in comments; shorts mirror via d.
 // code: 0 ok, 1 RR, 2 LADDER, 3 GEOMETRY, 4 ROOM
@@ -2066,7 +2089,7 @@ f_size(float R) =>
     // R already contains the spread (entry is the real fill): risk at 0.01 lot = R x 1 oz-lot + commission (§11.1, RISK-02)
     float rpm = 100 * (R * 0.01 * ozPerLot + 0.01 * commissionPerLot) / equity
     float maxStop = equity * maxRiskPctMin / 100 / (0.01 * ozPerLot) - spreadUSD
-    float lots = math.floor(equity * riskPct / 100 / (math.max(R, syminfo.mintick) * ozPerLot) / 0.01 + 1e-9) * 0.01
+    float lots = math.floor(equity * riskPct / 100 / (math.max(R, syminfo.mintick) * ozPerLot + commissionPerLot) / 0.01 + 1e-9) * 0.01
     float used = math.max(lots, 0.01)
     int pa = used >= 0.03 - 1e-9 ? 5 : used >= 0.02 - 1e-9 ? 4 : 2
     int plan = exitPlan == ExitPlan.auto ? pa : exitPlan == ExitPlan.single1 ? 1 : exitPlan == ExitPlan.single2 ? 2 : exitPlan == ExitPlan.single3 ? 3 : exitPlan == ExitPlan.half ? 4 : 5
@@ -2093,7 +2116,7 @@ method step(Pos p, string cc, bool dayEnd, float trail) =>
     int d = p.dir
     float fav = d == 1 ? high : low + spreadUSD
     float adv = d == 1 ? low : high + spreadUSD
-    string pre = f_pre(p.demo) + "fam=SWEEP id=" + str.tostring(p.id) + " | "
+    string pre = f_pre(p.demo) + "fam=" + p.fam + " id=" + str.tostring(p.id) + " | "
     int xc = 0
     float xp = na
     if p.st == 0
@@ -2169,6 +2192,9 @@ method step(Pos p, string cc, bool dayEnd, float trail) =>
             if xc == 0 and dayEnd
                 xc := 15
                 xp := d == 1 ? close : close + spreadUSD   // a short is bought back at the ask
+            if xc == 0 and not na(p.tExit) and time >= p.tExit
+                xc := 18
+                xp := d == 1 ? close : close + spreadUSD
             if p.st >= 2 and d * (adv - p.entry) <= 0
                 p.retest := true
     if xc > 0
@@ -2179,7 +2205,7 @@ method step(Pos p, string cc, bool dayEnd, float trail) =>
         // entry and exit are real fills: the spread is already paid once inside them (§11.1)
         p.resR := p.bankR - commissionPerLot / (ozPerLot * p.R)
         p.resUSD := p.bankUSD - p.lots * commissionPerLot
-        p.ev := f_join(p.ev, pre + "[EXIT] " + (xc == 13 ? "SL HIT " : xc == 14 ? "CLOSED_BE " : xc == 15 ? "CLOSED_DAYEND " : "TP" + str.tostring(xc - 9) + " HIT ") + f_pa(xp) + " | " + f_sg(p.grossR, "0.0") + "R " + f_usd(p.resUSD) + (p.same ? " (same bar)" : ""))
+        p.ev := f_join(p.ev, pre + "[EXIT] " + (xc == 13 ? "SL HIT " : xc == 14 ? "CLOSED_BE " : xc == 15 ? "CLOSED_DAYEND " : xc == 18 ? "TIME EXIT " : "TP" + str.tostring(xc - 9) + " HIT ") + f_pa(xp) + " | " + f_sg(p.grossR, "0.0") + "R " + f_usd(p.resUSD) + (p.same ? " (same bar)" : ""))
     p.st    // explicit return value (keeps every branch type-compatible, CE10235)
 
 f_delPos(Pos p) =>
@@ -2221,9 +2247,10 @@ f_newDay() =>
     S.tCand := 0
     S.tWould := 0
     S.tBig := 0
+    S.coach := ""
     for k = 0 to 8
         TSK.set(k, 0)
-    // LIFE-08: research drawings disappear at the gold-day roll at the latest
+    // LIFE-08: practice drawings disappear at the gold-day roll at the latest
     for p in POS
         if p.isShadow
             f_delPos(p)
@@ -2244,7 +2271,7 @@ string gateNm  = "Trend H4+H1," + zNm + " structure,liquidity swept,first touch,
 // TCFG: fingerprint of the trade settings (Signals only; equity is not part of it)
 var string TCFG = ""
 if barstate.isfirst
-    TCFG := f_hex(f_h(array.from(riskPct, maxRiskPctMin, spreadUSD, entryMode == EntryMode.confirmClose ? 0.0 : entryMode == EntryMode.limitFvgCe ? 1.0 : entryMode == EntryMode.limitIfvgCe ? 2.0 : 3.0, tpMode == TpMode.hybrid ? 0.0 : tpMode == TpMode.rOnly ? 1.0 : 2.0, exitPlan == ExitPlan.auto ? 0.0 : exitPlan == ExitPlan.single2 ? 1.0 : 2.0, beMode == BeMode.alertOnly ? 0.0 : beMode == BeMode.off ? 1.0 : 2.0, slMode == SlMode.ltfSwing ? 0.0 : slMode == SlMode.sweepExtreme ? 1.0 : 2.0, gateMode == GateMode.strictNearest ? 0.0 : 1.0, trailMode == TrailMode.off ? 0.0 : 1.0, ltfFvgMinATR, float(ifvgLookback), float(maxPendingLTF), cancelOnRunR, slBuffer, minStop, tp1R, tp2R, tp3FallbackR, tp3MinGapR, tp3MaxR, tpBuffer, minRR, minNetRR, roomMinR, ozPerLot, commissionPerLot, float(maxTradesPerDay), float(maxConsecLosses), dailyLossPct, weeklyLossPct, float(newsPre1), float(newsPost1), float(fomcPre), float(fomcPost), float(newsPre2), float(newsPost2))))
+    TCFG := f_hex(f_h(array.from(riskPct, maxRiskPctMin, spreadUSD, entryMode == EntryMode.confirmClose ? 0.0 : entryMode == EntryMode.limitFvgCe ? 1.0 : entryMode == EntryMode.limitIfvgCe ? 2.0 : 3.0, tpMode == TpMode.hybrid ? 0.0 : tpMode == TpMode.rOnly ? 1.0 : 2.0, exitPlan == ExitPlan.auto ? 0.0 : exitPlan == ExitPlan.single1 ? 1.0 : exitPlan == ExitPlan.single2 ? 2.0 : exitPlan == ExitPlan.single3 ? 3.0 : exitPlan == ExitPlan.half ? 4.0 : 5.0, beMode == BeMode.alertOnly ? 0.0 : beMode == BeMode.off ? 1.0 : 2.0, slMode == SlMode.ltfSwing ? 0.0 : slMode == SlMode.sweepExtreme ? 1.0 : slMode == SlMode.obDistal ? 2.0 : 3.0, gateMode == GateMode.strictNearest ? 0.0 : 1.0, trailMode == TrailMode.off ? 0.0 : 1.0, ltfFvgMinATR, float(ifvgLookback), float(maxPendingLTF), cancelOnRunR, slBuffer, minStop, tp1R, tp2R, tp3FallbackR, tp3MinGapR, tp3MaxR, tpBuffer, minRR, minNetRR, roomMinR, ozPerLot, commissionPerLot, float(maxTradesPerDay), float(maxConsecLosses), dailyLossPct, weeklyLossPct, float(newsPre1), float(newsPost1), float(fomcPre), float(fomcPost), float(newsPre2), float(newsPost2))))
 
 // ── retire() (14.5) and the end of a WATCH ──────────────────────────────────────────────────────────
 // a WATCH that ends without a candidate: delete its marker and log the drop code (14.4)
@@ -2258,8 +2285,12 @@ f_endWin(Win w, string code) =>
     true
 // a signal or shadow reached CLOSED / CANCELLED: statistics + OUT log, one alert if published, every drawing deleted
 f_term(Pos p) =>
-    log.info("OUT;" + BUILD + ";" + CFG + ";SWEEP;" + str.tostring(p.id) + ";" + f_nyIso(time) + ";" + f_stName(p.st) + (p.st == 16 ? " " + p.why : "") + ";" + str.tostring(p.resR, "0.00") + ";" + str.tostring(p.resUSD, "0.00") + ";" + str.tostring(p.mfe, "0.00") + ";" + str.tostring(p.mae, "0.00") + ";pub=" + (p.pub ? "1" : "0") + ";shadow=" + (p.isShadow ? "1" : "0") + ";bypass=" + (debugBypassV3Gates ? "1" : "0"))
-    if p.isShadow
+    log.info("OUT;" + BUILD + ";" + CFG + ";" + p.fam + ";" + str.tostring(p.id) + ";" + f_nyIso(time) + ";" + f_stName(p.st) + (p.st == 16 ? " " + p.why : "") + ";" + str.tostring(p.resR, "0.00") + ";" + str.tostring(p.resUSD, "0.00") + ";" + str.tostring(p.mfe, "0.00") + ";" + str.tostring(p.mae, "0.00") + ";pub=" + (p.pub ? "1" : "0") + ";shadow=" + (p.isShadow ? "1" : "0") + ";bypass=" + (debugBypassV3Gates ? "1" : "0"))
+    if p.isShadow and p.fam == "NY60"
+        S.n6N += 1
+        S.n6W += nz(p.resR) > 0.05 ? 1 : 0
+        S.n6Sum += nz(p.resR)
+    else if p.isShadow
         float r = nz(p.resR)
         if p.allowed
             S.sA += 1
@@ -2315,9 +2346,56 @@ f_taps() =>
                 Swp sw = f_findSweep(d, o, time)
                 Win w = Win.new(d, o, time, endT, d == 1 ? low : high, kzNow, sw)
                 if inCalc and (resMode or (showWatch and bias == d and x15 != -d and not na(sw)))
-                    w.mk := label.new(time, close, (resMode ? "SETUP · UNVERIFIED " : "WATCH ") + f_dirTxt(d), xloc.bar_time, d == 1 ? yloc.belowbar : yloc.abovebar, color.new(C_AMB, 85), d == 1 ? label.style_label_up : label.style_label_down, color.new(C_FG, 40), size.tiny, tooltip = zNm + " order block " + f_px(o.bot) + "–" + f_px(o.top) + " touched for the first time in the " + f_kzName(kzNow) + ". Watching the M5 chart for an MSS / IFVG close until " + f_pht(endT) + " PHT. This is NOT a signal.")
+                    w.mk := label.new(time, close, (resMode ? "PRACTICE · FORMING " : "WATCH ") + f_dirTxt(d), xloc.bar_time, d == 1 ? yloc.belowbar : yloc.abovebar, color.new(C_AMB, 85), d == 1 ? label.style_label_up : label.style_label_down, color.new(C_FG, 40), size.tiny, tooltip = zNm + " order block " + f_px(o.bot) + "–" + f_px(o.top) + " touched for the first time in the " + f_kzName(kzNow) + ". Watching the M5 chart for an MSS / IFVG close until " + f_pht(endT) + " PHT. This is NOT a signal.")
                 WIN.set(wi, w)
     true
+
+// new signals are queued and drawn once per candle by ONE call site (keeps the compiled script small)
+var array<Pos> DQ = array.new<Pos>()
+// drawings of a PUBLISHED signal: every handle belongs to the signal and retire() deletes them (LIFE-07)
+f_drawLive(Pos lp) =>
+    int d = lp.dir
+    string grade = lp.grade
+    string tip = lp.tip
+    float rpm = lp.rpm
+    string riskSt = lp.riskSt
+    float en = lp.entry
+    int tR = time + projBars * chartMs
+    float tgt = lp.plan == 1 ? lp.tp1 : lp.plan == 3 ? lp.tp3 : lp.tp2
+    float usdT = lp.lots * ozPerLot * d * (tgt - en) - lp.lots * commissionPerLot
+    float usdSL = lp.lots * ozPerLot * lp.R + lp.lots * commissionPerLot
+    string bs = lp.isLimit ? line.style_dashed : line.style_solid
+    lp.bxTP := box.new(time, math.max(en, tgt), tR, math.min(en, tgt), f_bB(bmTp, bxTpB), 1, bs, extend.none, xloc.bar_time, f_bF(bmTp, lp.isLimit ? f_light(bxTpF) : bxTpF), "", size.tiny, bxTpT)
+    lp.bxSL := box.new(time, math.max(en, lp.sl), tR, math.min(en, lp.sl), f_bB(bmSl, bxSlB), 1, bs, extend.none, xloc.bar_time, f_bF(bmSl, lp.isLimit ? f_light(bxSlF) : bxSlF))
+    lp.lnE  := line.new(time, en, tR, en, xloc.bar_time, extend.none, color.new(C_FG, 15), line.style_solid, 2)
+    lp.lnT1 := line.new(time, lp.tp1, tR, lp.tp1, xloc.bar_time, extend.none, C_UP, lp.plan == 1 ? line.style_solid : line.style_dashed, 2)
+    bool one = lp.tp3 == lp.tp1
+    lp.lnT3 := line.new(time, lp.tp3, tR, lp.tp3, xloc.bar_time, extend.none, one ? C_NONE : C_UP, line.style_dashed, 2)
+    lp.lbTP := label.new(tR, tgt, "TARGET " + f_px(tgt) + " · +" + str.tostring(d * (tgt - en) / lp.R, "0.#") + "R · +$" + f_pa(usdT), xloc.bar_time, yloc.price, C_NONE, label.style_label_left, C_UP, TS)
+    lp.lbE  := label.new(tR, en, (lp.demo ? "DEMO " : "") + f_dirTxt(d) + " " + str.tostring(lp.lots, "0.00") + " @ " + f_px(en) + (lp.isLimit ? " LIMIT" : "") + " · risk $" + f_pa(usdSL) + " (" + str.tostring(rpm, "0.0") + "%) " + riskSt, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, riskSt == "AMBER" ? C_AMB : C_FG, TS, tooltip = tip)
+    lp.lbSL := label.new(tR, lp.sl, "SL " + f_px(lp.sl) + " · -1R · -$" + f_pa(usdSL), xloc.bar_time, yloc.price, C_NONE, label.style_label_left, C_DN, TS)
+    lp.lbT1 := label.new(tR, lp.tp1, "TP1 " + f_px(lp.tp1) + " · 1R", xloc.bar_time, yloc.price, C_NONE, label.style_label_left, color.new(C_UP, 30), size.tiny)
+    lp.lbT3 := label.new(tR, lp.tp3, one ? "" : "TP3 ref " + f_px(lp.tp3), xloc.bar_time, yloc.price, C_NONE, label.style_label_left, color.new(C_UP, 30), size.tiny)
+    lp.mk := label.new(time, close, (lp.demo ? "DEMO " : "") + f_dirTxt(d) + " " + grade + " · " + lp.fam, xloc.bar_time, d == 1 ? yloc.belowbar : yloc.abovebar, d == 1 ? C_UP : C_DN, d == 1 ? label.style_label_up : label.style_label_down, #FFFFFF, TS, tooltip = tip)
+    true
+// PRACTICE drawing of an unpublished setup: clearly visible, tagged, with the explanation and the measured backtest in
+// its tooltip; it follows its shadow trade and is deleted when that ends or at the 17:00 New York roll (LIFE-08)
+f_drawPractice(Pos sh) =>
+    int d = sh.dir
+    string head = sh.head
+    string tip = sh.tip
+    float en = sh.entry
+    int tR = time + projBars * chartMs
+    float tgt = sh.plan == 1 ? sh.tp1 : sh.tp2
+    color rc = color.new(d == 1 ? C_UP : C_DN, 35)
+    sh.bxTP := box.new(time, math.max(en, tgt), tR, math.min(en, tgt), rc, 1, line.style_dashed, extend.none, xloc.bar_time, color.new(C_UP, 88))
+    sh.bxSL := box.new(time, math.max(en, sh.sl), tR, math.min(en, sh.sl), rc, 1, line.style_dashed, extend.none, xloc.bar_time, color.new(C_DN, 88))
+    sh.lbB := label.new(time, close, head, xloc.bar_time, d == 1 ? yloc.belowbar : yloc.abovebar, color.new(C_AMB, 20), d == 1 ? label.style_label_up : label.style_label_down, #000000, TS, tooltip = tip)
+    true
+// plain-English explanation of a SET-SWEEP setup (so the chart teaches while you trade)
+f_coachSweep(int d, Win w, OB o, bool mss, float en, float sl, float tp1, float tp2, float R, float rpm, string verdict, string ff, string why) =>
+    string side = d == 1 ? "BUY" : "SELL"
+    (ff != "" ? "BLOCKED (" + ff + "): " + why + " — study it, do not take it.\n" : "") + "WHY " + side + ": " + (bias == d ? "H4 and H1 structure both point " + (d == 1 ? "up" : "down") + ". " : "H4 and H1 do NOT both point " + (d == 1 ? "up" : "down") + " (trading against the trend). ") + (na(w.sw) ? "No external liquidity was swept first. " : w.sw.name + (w.sw.failed ? " was swept but the sweep FAILED (price accepted beyond it) at " : " was swept at ") + f_pht(w.sw.t) + " PHT" + (w.sw.failed ? ". " : " (stops beyond it were taken and price closed back inside). ")) + "Price then came back to the " + zNm + " order block " + f_px(o.bot) + "–" + f_px(o.top) + " for the FIRST time inside a killzone, and the M5 chart confirmed with " + (mss ? "a market-structure shift (a close beyond the last M5 swing that left a gap)." : "an inversion fair value gap (a gap the other way closed through).") + "\nENTRY " + f_px(en) + " at the M5 close (" + (d == 1 ? "a buy fills at the ask" : "a sell fills at the bid") + ").\nSTOP " + f_px(sl) + ": beyond the " + (d == 1 ? "lowest low" : "highest high") + " since the touch + $" + f_pa(slBuffer) + ". If price gets there the idea is wrong.\nTARGET TP2 " + f_px(tp2) + " = 2R; TP1 " + f_px(tp1) + " = 1R (you may move the stop to entry there).\nCANCEL IF an " + zNm + " candle closes through the block, the killzone ends, news starts, or H4/H1 flip.\nRISK at 0.01 lot: $" + f_pa(R * 0.01 * ozPerLot) + " = " + str.tostring(rpm, "0.0") + "% of $" + f_pa(equity) + (rpm > maxRiskPctMin ? " — TOO BIG for your account (needs a stop ≤ $" + f_pa(equity * maxRiskPctMin / 100 / (0.01 * ozPerLot) - spreadUSD) + ")" : "") + ".\nHONEST CHECK: " + verdict
 
 // ── M5 trigger inside the window → candidate → gates → PUB-01 ───────────────────────────────────────
 f_cand(Win w, bool mss) =>
@@ -2380,11 +2458,9 @@ f_cand(Win w, bool mss) =>
     // PUB-01: published only if every gate passes with no bypass, the family's status is shown in this mode, the grade
     // reaches the cutoff, the risk fits, no breaker is on and the live slot is free (a pending opposite limit gives way, C8)
     Pos lv = na
-    int lvi = -1
-    for [j, p] in POS
-        if not p.isShadow
+    for p in POS
+        if not p.isShadow and p.st < 10
             lv := p
-            lvi := j
     bool statusOK = not resMode and (FAM_SWEEP_STATUS == "VALIDATED" or (demoMode and FAM_SWEEP_STATUS == "CANDIDATE"))
     bool wouldPub = allowed and grade == FAM_SWEEP_CUTOFF and not byp and not acctBrk
     bool preempt = wouldPub and statusOK and not na(lv) and lv.st == 0 and lv.dir == -d
@@ -2404,13 +2480,14 @@ f_cand(Win w, bool mss) =>
         lv.resUSD := 0.0
         lv.grossR := 0.0
         lv.ev := f_pre(lv.demo) + "fam=SWEEP id=" + str.tostring(lv.id) + " | [CANCEL] C8 OPPOSITE | delete your pending order"
-        f_term(lv)
-        POS.remove(lvi)
+        // retired by f_reap() on this same candle
     float usd2 = lots * ozPerLot * d * (nz(tp2) - en) - lots * commissionPerLot
     float usdSL = lots * ozPerLot * R + lots * commissionPerLot
     string planTxt = plan == 2 ? "one exit at TP2" : plan == 1 ? "one exit at TP1" : plan == 3 ? "one exit at TP3" : plan == 4 ? "half at TP1, half at TP2" : "thirds at TP1, TP2, TP3"
-    string tip = (pub ? "" : resMode ? "UNVERIFIED — research (not a signal). " : "NOT PUBLISHED (" + unpub + "). ") + f_dirTxt(d) + " — " + (allowed ? "Grade " + grade + " (" + str.tostring(score) + "/6)" : "BLOCKED by " + ff + ": " + why) + " — " + sessTag + (na(w.sw) ? "" : " (" + w.sw.name + " swept " + f_pht(w.sw.t) + " PHT)") + "\nEntry " + f_px(en) + (isLim ? " (limit)" : " (market at the " + (d == 1 ? "ask" : "bid") + ", M5 " + (mss ? "MSS" : "IFVG") + " close)") + " · SL " + f_px(sl) + " (R $" + f_pa(R) + ", spread included)\nTP1 " + f_px(tp1) + " (" + str.tostring(tp1R) + "R" + (plan == 4 or plan == 5 or plan == 1 ? ", exit" : ", reference") + ") · TP2 " + f_px(tp2) + " (" + str.tostring(d * (tp2 - en) / R, "0.0") + "R" + (plan == 3 ? ", reference" : ", EXIT") + ") · TP3 " + f_px(tp3) + " (" + tp3Tag + ", " + str.tostring(d * (tp3 - en) / R, "0.0") + "R)\n0.01 lot risks $" + f_pa(R * 0.01 * ozPerLot) + " = " + str.tostring(rpm, "0.0") + "% of $" + f_pa(equity) + " (" + riskSt + ")\n" + f_ck(G, str.split(gateNm, ",")) + "\nScore: " + f_ck(SC, str.split(scoreNm, ",")) + "\n" + (note != "" ? note + " — " : "") + planTxt + "."
-    Cand cd = Cand.new(sid, d, time, sessTag, bits, ff, why, sbits, score, grade, grade7, chopSel, atrRatio, en, sl, tp1, tp2, tp3, tp3Tag, nearR, rpm, riskSt, allowed, R, lots, plan, rrNet, note, isLim ? "LIMIT" : "MARKET", tip)
+    string tip = (pub ? "" : resMode ? "PRACTICE — not a proven signal. " : "NOT PUBLISHED (" + unpub + "). ") + f_dirTxt(d) + " — " + (allowed ? "Grade " + grade + " (" + str.tostring(score) + "/6)" : "BLOCKED by " + ff + ": " + why) + " — " + sessTag + (na(w.sw) ? "" : " (" + w.sw.name + " swept " + f_pht(w.sw.t) + " PHT)") + "\nEntry " + f_px(en) + (isLim ? " (limit)" : " (market at the " + (d == 1 ? "ask" : "bid") + ", M5 " + (mss ? "MSS" : "IFVG") + " close)") + " · SL " + f_px(sl) + " (R $" + f_pa(R) + ", spread included)\nTP1 " + f_px(tp1) + " (" + str.tostring(tp1R) + "R" + (plan == 4 or plan == 5 or plan == 1 ? ", exit" : ", reference") + ") · TP2 " + f_px(tp2) + " (" + str.tostring(d * (tp2 - en) / R, "0.0") + "R" + (plan == 3 ? ", reference" : ", EXIT") + ") · TP3 " + f_px(tp3) + " (" + tp3Tag + ", " + str.tostring(d * (tp3 - en) / R, "0.0") + "R)\n0.01 lot risks $" + f_pa(R * 0.01 * ozPerLot) + " = " + str.tostring(rpm, "0.0") + "% of $" + f_pa(equity) + " (" + riskSt + ")\n" + f_ck(G, str.split(gateNm, ",")) + "\nScore: " + f_ck(SC, str.split(scoreNm, ",")) + "\n" + (note != "" ? note + " — " : "") + planTxt + "."
+    string coach = f_coachSweep(d, w, o, mss, en, sl, tp1, tp2, R, rpm, BT_SWEEP, ff, why)
+    S.coach := coach
+    Cand cd = Cand.new(sid, d, time, sessTag, bits, ff, why, sbits, score, grade, grade7, chopSel, atrRatio, en, sl, tp1, tp2, tp3, tp3Tag, nearR, rpm, riskSt, allowed, R, lots, plan, rrNet, note, isLim ? "LIMIT" : "MARKET", coach + "\n\n" + tip)
     cd.pubSt := pub ? "PUBLISHED" : unpub
     CANDS.push(cd)
     if CANDS.size() > 20
@@ -2441,29 +2518,20 @@ f_cand(Win w, bool mss) =>
             POS.push(lp)
             if not isLim
                 S.dayTrades += 1
+            lp.tip := coach + "\n\n" + tip
+            lp.rpm := rpm
+            lp.riskSt := riskSt
             if inCalc
-                string bs = isLim ? line.style_dashed : line.style_solid
-                bool t1x = plan == 1 or plan == 4 or plan == 5
-                bool t3x = plan == 3 or plan == 5
-                lp.bxTP := box.new(time, math.max(en, tp2), tR, math.min(en, tp2), f_bB(bmTp, bxTpB), 1, bs, extend.none, xloc.bar_time, f_bF(bmTp, isLim ? f_light(bxTpF) : bxTpF), boxText == BoxText.full and bmTp != 3 ? "RR 1:" + str.tostring(tp2R, "0.0") : "", size.tiny, bxTpT)
-                lp.bxSL := box.new(time, math.max(en, sl), tR, math.min(en, sl), f_bB(bmSl, bxSlB), 1, bs, extend.none, xloc.bar_time, f_bF(bmSl, isLim ? f_light(bxSlF) : bxSlF))
-                lp.lnE  := line.new(time, en, tR, en, xloc.bar_time, extend.none, color.new(C_FG, 15), line.style_solid, 2)
-                lp.lnT1 := line.new(time, tp1, tR, tp1, xloc.bar_time, extend.none, C_UP, t1x ? line.style_solid : line.style_dashed, 2)
-                lp.lnT3 := line.new(time, tp3, tR, tp3, xloc.bar_time, extend.none, C_UP, t3x ? line.style_solid : line.style_dashed, 2)
-                lp.lbTP := label.new(tR, tp2, "TP2 " + f_px(tp2) + " · +" + str.tostring(tp2R, "0.#") + "R · +$" + f_pa(usd2), xloc.bar_time, yloc.price, C_NONE, label.style_label_left, C_UP, TS)
-                lp.lbE  := label.new(tR, en, (lp.demo ? "DEMO " : "") + f_dirTxt(d) + " " + str.tostring(lots, "0.00") + " @ " + f_px(en) + (isLim ? " LIMIT" : "") + " · risk $" + f_pa(usdSL) + " (" + str.tostring(rpm, "0.0") + "%) " + riskSt, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, riskSt == "AMBER" ? C_AMB : C_FG, TS, tooltip = tip)
-                lp.lbSL := label.new(tR, sl, "SL " + f_px(sl) + " · -1R · -$" + f_pa(usdSL), xloc.bar_time, yloc.price, C_NONE, label.style_label_left, C_DN, TS)
-                lp.lbT1 := label.new(tR, tp1, "TP1 " + (t1x ? "" : "ref ") + f_px(tp1) + " · " + str.tostring(tp1R, "0.#") + "R", xloc.bar_time, yloc.price, C_NONE, label.style_label_left, color.new(C_UP, 30), size.tiny)
-                lp.lbT3 := label.new(tR, tp3, "TP3 " + (t3x ? "" : "ref ") + f_px(tp3) + " · " + tp3Tag, xloc.bar_time, yloc.price, C_NONE, label.style_label_left, color.new(C_UP, 30), size.tiny)
-                lp.mk := label.new(time, close, (lp.demo ? "DEMO " : "") + f_dirTxt(d) + " " + grade, xloc.bar_time, d == 1 ? yloc.belowbar : yloc.abovebar, d == 1 ? C_UP : C_DN, d == 1 ? label.style_label_up : label.style_label_down, #FFFFFF, TS, tooltip = tip)
+                DQ.push(lp)
             if alEntry and (not lp.demo or demoAlerts)
                 S.AL := f_join(S.AL, f_pre(lp.demo) + "[ENTRY] | fam=SWEEP id=" + str.tostring(sid) + " | " + f_dirTxt(d) + " " + grade + " | " + (isLim ? "LIMIT " : "MARKET ") + f_pa(en) + " | SL " + f_pa(sl) + " | TP2 " + f_pa(tp2) + " | R $" + f_pa(R) + " | risk $" + f_pa(usdSL) + " " + str.tostring(rpm, "0.0") + "% " + riskSt + " | TP1 " + f_pa(tp1) + " ref | TP3 " + f_pa(tp3) + " " + tp3Tag + (isLim ? " | cancel if not filled by " + f_pht(sh.expT) : "") + " | " + f_pht(time) + " PHT")
         else if resMode and inCalc
-            // research: every candidate drawn faint and tagged; it follows its shadow and is never alerted (PUB-02, LIFE-08)
-            color rc = color.new(d == 1 ? C_UP : C_DN, 70)
-            sh.bxTP := box.new(time, math.max(en, tp2), tR, math.min(en, tp2), rc, 1, line.style_dotted, extend.none, xloc.bar_time, color.new(C_UP, 92))
-            sh.bxSL := box.new(time, math.max(en, sl), tR, math.min(en, sl), rc, 1, line.style_dotted, extend.none, xloc.bar_time, color.new(C_DN, 92))
-            sh.lbB := label.new(time, d == 1 ? math.max(en, tp2) : math.min(en, tp2), "UNVERIFIED — research · " + f_dirTxt(d) + " " + (allowed ? grade : "SKIP " + ff), xloc.bar_time, yloc.price, C_NONE, d == 1 ? label.style_label_down : label.style_label_up, color.new(C_FG, 45), size.tiny, tooltip = tip)
+            // PRACTICE: every candidate drawn and explained; it follows its shadow and alerts only if asked (PUB-02 as amended)
+            sh.head := "PRACTICE " + f_dirTxt(d) + " " + (allowed ? grade : "· SKIP " + ff) + " · SWEEP · backtest −0.12R/trade"
+            sh.tip := coach + "\n\n" + tip
+            DQ.push(sh)
+            if practiceAlerts
+                S.AL := f_join(S.AL, f_pre(false) + "[PRACTICE] fam=SWEEP id=" + str.tostring(sid) + " | " + f_dirTxt(d) + " " + (allowed ? grade : "SKIP " + ff) + " | " + f_pa(en) + " | SL " + f_pa(sl) + " | TP2 " + f_pa(tp2) + " | no proven edge: study on demo | " + f_pht(time) + " PHT")
     true
 
 f_trig() =>
@@ -2514,7 +2582,7 @@ f_manage() =>
                         if p.ev != "" and alMgmt and (not p.demo or demoAlerts)
                             S.AL := f_join(S.AL, p.ev)
                         if tier1Beg and p.st >= 1 and alNews and (not p.demo or demoAlerts)
-                            S.AL := f_join(S.AL, f_pre(p.demo) + "fam=SWEEP id=" + str.tostring(p.id) + " | [INFO] open position into tier-1 news " + f_nTxt(nIdx) + " | stop NOT moved")
+                            S.AL := f_join(S.AL, f_pre(p.demo) + "fam=" + p.fam + " id=" + str.tostring(p.id) + " | [INFO] open position into tier-1 news " + f_nTxt(nIdx) + " | stop NOT moved")
                         if not na(p.lbT1) and st0 < 2 and p.st >= 2
                             p.lbT1.set_text(p.lbT1.get_text() + " " + G_OK)
                         if not na(p.bxTP)
@@ -2532,26 +2600,156 @@ f_manage() =>
                             if st0 == 0 and p.st == 1
                                 p.bxTP.set_bgcolor(f_bF(bmTp, bxTpF))
                                 p.bxSL.set_bgcolor(f_bF(bmSl, bxSlF))
-                // CLOSED or CANCELLED: retire() on this same candle
-                if p.st >= 10
-                    f_term(p)
-                    POS.remove(k)
+    true
+// CLOSED or CANCELLED (st ≥ 10): retire() on this same candle — one place for every family and every path (LIFE-07)
+f_reap() =>
+    int m = POS.size()
+    if m > 0
+        for k = m - 1 to 0
+            Pos p = POS.get(k)
+            if p.st >= 10
+                f_term(p)
+                POS.remove(k)
     if f_limHit() and not S.limSent
         S.limSent := true
         if alLimit
             S.AL := f_join(S.AL, f_pre(false) + "[INFO] LIMIT | " + limTxt + " | nothing more is published until it resets")
     true
 
+// ── NY60: New York 60-minute range breakout (family C8; backtest in BT_NY60) ─────────────────────────────
+// 08:20–09:20 New York builds the range. At 09:20 two pending stop orders (OCO) go 1 spread outside it; the first one
+// hit is the trade, the other is cancelled. Stop = the other side of the range, target = 1R, exit at 13:30 New York.
+// Not taken when both sides are hit on one candle (ambiguous) or when the spread is more than 3% of the risk.
+f_n6Del() =>
+    box.delete(S.n6Bx)
+    line.delete(S.n6Up)
+    line.delete(S.n6Dn)
+    label.delete(S.n6Lb)
+    S.n6Bx := na
+    S.n6Up := na
+    S.n6Dn := na
+    S.n6Lb := na
+    true
+f_coachNy60(int d, float H, float L, float en, float sl, float tp, float rpm) =>
+    "WHY " + (d == 1 ? "BUY" : "SELL") + ": the first hour after 08:20 New York (" + f_pht(time - (mNY - 500) * 60000) + " PHT) built a range " + f_px(L) + "–" + f_px(H) + " ($" + f_pa(H - L) + "). Price broke " + (d == 1 ? "above" : "below") + " it, so the pending " + (d == 1 ? "buy stop" : "sell stop") + " filled. The idea: in fast markets the first New York break tends to keep going for a while.\nENTRY " + f_px(en) + " (a stop order, placed at 09:20 New York; delete the other one now).\nSTOP " + f_px(sl) + " = the other side of the range.\nTARGET " + f_px(tp) + " = 1R. If neither is hit, close at 13:30 New York (" + f_pht(time - (mNY - 810) * 60000) + " PHT).\nRISK at 0.01 lot: $" + f_pa(d * (en - sl) * 0.01 * ozPerLot) + " = " + str.tostring(rpm, "0.0") + "% of $" + f_pa(equity) + (rpm > maxRiskPctMin ? " — TOO BIG for your account: watch it, do not trade it." : "") + "\nHONEST CHECK: " + BT_NY60
+f_ny60() =>
+    if newGD
+        S.n6H := na
+        S.n6L := na
+        S.n6Done := false
+        f_n6Del()
+    if mNY >= 500 and mNY < 560
+        S.n6H := na(S.n6H) ? high : math.max(S.n6H, high)
+        S.n6L := na(S.n6L) ? low : math.min(S.n6L, low)
+        if mNY >= 555 and inCalc and (resMode or demoMode)
+            // the range is complete: show the two pending stop orders for the next 2 h 10 min
+            int tE = time + 135 * 60000
+            float bu = S.n6H + spreadUSD
+            float se = S.n6L - spreadUSD
+            S.n6Bx := box.new(time - 55 * 60000, S.n6H, time + 5 * 60000, S.n6L, color.new(C_AMB, 30), 1, line.style_solid, extend.none, xloc.bar_time, color.new(C_AMB, 92))
+            S.n6Up := line.new(time, bu, tE, bu, xloc.bar_time, extend.none, color.new(C_UP, 20), line.style_dashed, 2)
+            S.n6Dn := line.new(time, se, tE, se, xloc.bar_time, extend.none, color.new(C_DN, 20), line.style_dashed, 2)
+            float rk = S.n6H - S.n6L + spreadUSD
+            S.n6Lb := label.new(tE, bu, "NY60 " + (resMode ? "PRACTICE" : "DEMO") + " · BUY STOP " + f_px(bu) + " / SELL STOP " + f_px(se) + " · risk $" + f_pa(rk) + " per 0.01" + (100 * rk * 0.01 * ozPerLot / equity > maxRiskPctMin ? " · TOO BIG for $" + f_pa(equity) : ""), xloc.bar_time, yloc.price, C_NONE, label.style_label_left, C_AMB, TS, tooltip = "New York 60-minute range " + f_px(S.n6L) + "–" + f_px(S.n6H) + ". Place a BUY STOP at " + f_px(bu) + " and a SELL STOP at " + f_px(se) + "; when one fills, delete the other. Stop = other side, target 1R, close at 13:30 New York. Cancel both if nothing fills by 11:30 New York.\n" + BT_NY60)
+    else if mNY >= 560 and mNY < 690 and not S.n6Done and not na(S.n6H)
+        float H = S.n6H
+        float L = S.n6L
+        bool up = high >= H
+        bool dn = low <= L - spreadUSD
+        S.n6Done := up or dn
+        if up or dn
+            f_n6Del()
+        if up != dn and spreadUSD / (H - L + 2 * spreadUSD) <= 0.03
+            int d = up ? 1 : -1
+            float en = up ? math.max(H + spreadUSD, open + spreadUSD) : math.min(L - spreadUSD, open)
+            float sl = up ? L : H
+            float R = d * (en - sl)
+            float tp = en + d * R
+            // one exit at 1R, so 0.01 lot (the account cannot hold more): risk = R × 1 oz-lot + commission
+            float rpm = 100 * (R * 0.01 * ozPerLot + 0.01 * commissionPerLot) / equity
+            int sid = int(time / 60000) * 10 + 5 + (d == 1 ? 1 : 2)
+            Pos sh = Pos.new(sid, d, false, true, en, sl, tp, tp, tp, "1R", R, 0.01, 1, 0.01, 0.0, 0.0, 0.01)
+            sh.fam := "NY60"
+            sh.st := 1
+            sh.placeT := time
+            sh.fillT := time
+            sh.tExit := time + (810 - mNY) * 60000
+            sh.allowed := rpm <= maxRiskPctMin
+            sh.grade := "C8"
+            sh.rpm := rpm
+            sh.riskSt := rpm <= riskPct ? "OK" : rpm <= maxRiskPctMin ? "AMBER" : "TOO BIG"
+            POS.push(sh)
+            string coach = f_coachNy60(d, H, L, en, sl, tp, rpm)
+            S.coach := coach
+            log.info("CAND;" + BUILD + ";" + CORE_HASH + ";" + CFG + ";" + TCFG + ";NY60;" + str.tostring(sid) + ";" + f_nyIso(time) + ";" + str.tostring(d) + ";" + f_pa(H) + ";" + f_pa(L) + ";" + f_pa(en) + ";" + f_pa(sl) + ";" + f_pa(tp) + ";" + str.tostring(rpm, "0.00"))
+            Pos lv = na
+            for p in POS
+                if not p.isShadow and p.st < 10
+                    lv := p
+            // PUB-01 for NY60: CANDIDATE → only in Forward test (demo), only if it fits the account and the slot is free
+            bool pub = demoMode and FAM_NY60_STATUS != "RESEARCH" and rpm <= maxRiskPctMin and not f_limHit() and not acctBrk and na(lv)
+            if pub
+                Pos lp = sh.copy()
+                lp.isShadow := false
+                lp.pub := true
+                lp.demo := FAM_NY60_STATUS == "CANDIDATE"
+                POS.push(lp)
+                S.dayTrades += 1
+                lp.tip := coach
+                if inCalc
+                    DQ.push(lp)
+                if alEntry and demoAlerts
+                    S.AL := f_join(S.AL, f_pre(true) + "[ENTRY] | fam=NY60 id=" + str.tostring(sid) + " | " + f_dirTxt(d) + " STOP FILLED " + f_pa(en) + " | SL " + f_pa(sl) + " | TP " + f_pa(tp) + " (1R) | delete the other stop order | exit 13:30 NY | " + f_pht(time) + " PHT")
+            else if resMode and inCalc
+                sh.head := "PRACTICE " + f_dirTxt(d) + " · NY60 breakout" + (rpm > maxRiskPctMin ? " · TOO BIG $" + f_pa(R) : "") + " · backtest +0.01R/trade"
+                sh.tip := coach
+                DQ.push(sh)
+                if practiceAlerts
+                    S.AL := f_join(S.AL, f_pre(false) + "[PRACTICE] fam=NY60 id=" + str.tostring(sid) + " | " + f_dirTxt(d) + " " + f_pa(en) + " | SL " + f_pa(sl) + " | TP " + f_pa(tp) + " | risk $" + f_pa(R) + " per 0.01 | study on demo | " + f_pht(time) + " PHT")
+    else if mNY >= 690 and not S.n6Done and not na(S.n6H)
+        // 11:30 New York and nothing filled: both pending orders are cancelled
+        S.n6Done := true
+        f_n6Del()
+    true
+
+// ── Volatility regime: M5 ATR(14) ÷ its usual level at this New York hour (≈ last 20 days) ────────────────
+// FAST > 1.3 → moves are big: scalp quick 1R targets and expect wide stops; SLOW < 0.8 → small moves: fewer, longer
+// day-trades or no trade. In the 2024–26 backtest momentum (breakouts) did better in FAST hours and worse in SLOW ones.
+var array<float> HRA = array.new<float>(24, na)
+float atr14 = ta.atr(14)   // computed on every bar (not inside a condition), as Pine requires for ta.* functions
+f_regime() =>
+    int hNY = int(mNY / 60)
+    float a = atr14
+    float u = HRA.get(hNY)
+    S.regR := na(u) or u <= 0 ? na : a / u
+    // the usual level moves slowly: an average over the last ~20 days at this hour (12 M5 bars per hour)
+    HRA.set(hNY, na(u) ? a : u + (a - u) / 240.0)
+    true
+
 // fixed order on every confirmed M5 candle (LIFE-05): manage, then arm WATCH, then triggers (Signals run on M5 only)
+// pass 0 manages open trades and retires the finished ones (so today's limits are current before anything new);
+// pass 1 looks for new setups and retires a pending signal that a new one replaced (C8)
 if conf and isM5
-    f_manage()
-    f_taps()
-    f_trig()
+    for pass = 0 to 1
+        if pass == 0
+            f_manage()
+        else
+            f_taps()
+            f_trig()
+            f_ny60()
+        f_reap()
+    f_regime()
+    for q in DQ
+        if q.isShadow
+            f_drawPractice(q)
+        else
+            f_drawLive(q)
+    DQ.clear()
 
 
 
 // ── 10. Dashboards and panels ──────────────────────────────────────────────────────────────────────
-const int TROWS = 16      // rows of the market dashboard and of the trade panel (f_render clears exactly these)
+const int TROWS = 20      // rows of the market dashboard and of the trade panel (f_render clears exactly these)
 var array<string> DK = array.new<string>()
 var array<string> DV = array.new<string>()
 var array<color>  DC = array.new<color>()
@@ -2580,24 +2778,32 @@ var table ST = table.new(f_pos(summaryPosS), 11, 2, frame_color = color.new(C_GR
 var table GT = table.new(position.middle_left, 2, 12, frame_color = color.new(C_GRY, 70), frame_width = 1)
 // trade panel (Signals): the honest status first (§14.8), then news, the signal and — only when published — its plan
 f_sigRows(Pos live, Cand cs, Win aw) =>
-    bool anyVal = FAM_SWEEP_STATUS == "VALIDATED" or (demoMode and FAM_SWEEP_STATUS == "CANDIDATE")
-    string ban = not isM5 ? "Signals run on the M5 chart (context only here)" : debugBypassV3Gates ? "DEBUG — NOT A SIGNAL (a gate bypass is on)" : acctBrk ? "ACCOUNT BREAKER — back to demo" : resMode ? "Research mode: alerts OFF · faint = UNVERIFIED" : not anyVal ? "TESTING — no setup family is validated yet. Live entry signals are OFF." : demoMode ? "DEMO signals: trade them on your MT5 demo only" : "Validated signals ON"
-    f_dr("Status", ban, debugBypassV3Gates ? C_BEAR : resMode or not anyVal ? C_AMB : C_BULL, "PUB-01: a BUY / SELL with entry, stop and targets is drawn and alerted only when all nine gates pass, the family's status is allowed by the display mode, the grade reaches the family cutoff (A before calibration), 0.01 lot risks at most " + str.tostring(maxRiskPctMin) + "%, no breaker is on and the live slot is free.\nNo family is validated yet, so 'Validated only' shows no entry signals. The next step is the backtest against placebo setups after costs. To study the unverified setups now: Display mode → Research / log-all (faint, never alerted).\nAfter you change a setting, your balance or the news list, delete and re-create the alert.")
-    f_dr("Families", "SWEEP " + FAM_SWEEP_STATUS + " (cutoff " + FAM_SWEEP_CUTOFF + ") · OB VPA VPB VPC SDC SDA: later builds", color(na), "Reliability ladder (PUB-03): RESEARCH → CANDIDATE (beat placebo setups after costs, out of sample) → VALIDATED (passed the demo forward test). The status is a constant in the code and changes only in a new build that cites a validation report. Build r1 implements SET-SWEEP (the v3 core); the other six families follow in later builds.")
+    bool anyVal = FAM_SWEEP_STATUS == "VALIDATED" or FAM_NY60_STATUS == "VALIDATED" or (demoMode and (FAM_SWEEP_STATUS == "CANDIDATE" or FAM_NY60_STATUS == "CANDIDATE"))
+    string ban = not isM5 ? "Signals run on the M5 chart (context only here)" : debugBypassV3Gates ? "DEBUG — NOT A SIGNAL (a gate bypass is on)" : acctBrk ? "ACCOUNT BREAKER — back to demo" : resMode ? "PRACTICE — every setup is drawn and explained. None has a proven edge yet: learn on demo." : not anyVal ? "VALIDATED ONLY — no setup has passed its tests yet, so no entries are shown." : demoMode ? "FORWARD TEST — DEMO signals for your MT5 demo account only" : "Validated signals ON"
+    f_dr("Status", ban, debugBypassV3Gates ? C_BEAR : resMode or not anyVal ? C_AMB : C_BULL, "Why you rarely see a 'real' signal: a BUY / SELL is published only when its setup family has PASSED a test against random entries at the same times, after the spread, on data it was not built on. In the 2024–26 backtest the SWEEP setup (your v3 strategy) did NOT pass (it lost slightly more than random entries), and the NY60 breakout passed only barely.\nSo the honest default is PRACTICE: every setup is drawn in amber with its full explanation (hover the label), its stop and target, and a running result, so you learn the method and can see for yourself how often it works. Practice alerts are optional (settings).\nForward test (demo) publishes DEMO signals for CANDIDATE families that fit your account. Validated only shows nothing until a family passes the demo forward test.\nAfter you change a setting, your balance or the news list, delete and re-create the alert.")
+    f_dr("Families", "SWEEP " + FAM_SWEEP_STATUS + " −0.12R · NY60 " + FAM_NY60_STATUS + " +0.01R" + (S.n6N > 0 ? " (here " + str.tostring(S.n6N) + ": " + f_sg(S.n6Sum / S.n6N, "0.00") + "R)" : ""), color(na), "SWEEP (liquidity sweep → first touch of the zone order block in a killzone → M5 MSS / IFVG): " + BT_SWEEP + "\nNY60 (New York 60-minute range breakout): " + BT_NY60 + "\n'here' = NY60 trades simulated on this chart's history, all shown or not.\nNine other families (Asian-range breakout and fade, volatility straddle, Bollinger fade, end-of-day momentum, overnight long) were tested and showed no edge after the spread.\nLadder: RESEARCH → CANDIDATE (beat random entries after costs, out of sample) → VALIDATED (passed a demo forward test).")
     string skTx = ""
     array<string> gc = array.from("BIAS", "STRUCT", "LIQ", "POI", "TRIG", "CHOP", "RR", "TIME", "SIZE")
     for j = 0 to 8
         if TSK.get(j) > 0
             skTx += " " + gc.get(j) + " " + str.tostring(TSK.get(j))
     f_dr("Today", "candidates " + str.tostring(S.tCand) + " · would publish if validated " + str.tostring(S.tWould) + " · TOO BIG " + str.tostring(S.tBig) + (skTx != "" ? " · SKIP" + skTx : ""), color(na), "Since the last 17:00 New York roll. 'Would publish if validated' = every gate passed with grade A and the risk fits; only the family's status holds it back. TOO BIG = 0.01 lot would risk more than " + str.tostring(maxRiskPctMin) + "% of $" + f_pa(equity) + " (never drawn).")
+    float rg = S.regR
+    string spd = na(rg) ? "learning (needs a day of M5 history)" : (rg > 1.3 ? "FAST" : rg < 0.8 ? "SLOW" : "NORMAL") + " ×" + str.tostring(rg, "0.0") + (rg > 1.3 ? " → fewer trades: most stops too wide for you" : rg < 0.8 ? " → your stop fits: patient day-trade" : " → normal")
+    f_dr("Speed", spd, na(rg) ? color(na) : rg > 1.3 ? C_AMB : color(na), "How fast gold is moving now compared with what is USUAL at this hour (M5 ATR14 ÷ its ~20-day average at the same New York hour). Comparing with the same hour matters: 08:30 New York is always faster than 03:00, so a plain ATR mostly tells you the time of day.\nWhat it means for YOUR account: the biggest stop you can afford is about $" + f_pa(equity * maxRiskPctMin / 100 / (0.01 * ozPerLot) - spreadUSD) + ". In a FAST market that is about one M5 candle, so a trade is decided in a few minutes, where gold moves mostly at random (on M5, random entries did as well as every rule tested). Setups with proper structure stops are mostly TOO BIG. → Trade less; take only setups whose stop fits; no averaging down.\nIn a SLOW market the same stop lasts 30–60 minutes or more, which is a day trade — the horizon where the momentum and news-timing evidence lives. → This is where your stop size works best; be patient, the London (14:00–17:00 PHT) and New York (20:00–23:00 PHT) opens are where slow days wake up.\nIn R terms (stops sized to the structure, not to your account) the 2024–26 test found breakout / trend-shift setups slightly better in FAST hours (+0.12R/trade over 204 trades for the trend shift without a sweep; exploratory) — but those stops did not fit $" + f_pa(equity) + ".\nNot a signal: it tells you how much to trade and how long a trade will last, not which way. Source: reports/Intraday gold strategy evidence.md.")
+    float mxS = equity * maxRiskPctMin / 100 / (0.01 * ozPerLot) - spreadUSD
+    f_dr("Account", "$" + f_pa(equity) + " · 0.01 lot · max stop $" + f_pa(mxS) + " at " + str.tostring(maxRiskPctMin) + "%", mxS < 5 ? C_AMB : color(na), "At 0.01 lot every $1 of stop costs $" + f_pa(0.01 * ozPerLot) + ". With $" + f_pa(equity) + " and a " + str.tostring(maxRiskPctMin) + "% cap the stop (plus spread) can be at most $" + f_pa(mxS) + ".\nIn 2026 an average M5 candle is about $4 high-to-low, the median SWEEP stop was $6.78 (only 31% fitted $4.78 of risk) and the median NY60 stop $18 (none fitted). That is why most setups show TOO BIG — it is the account size, not the strategy.\nOptions: practise on demo with the same balance; a cent account (there 0.01 lot moves 1¢ per $1 instead of $1, so the rules fit); or add capital before trading these setups live.")
+    if learningMode
+        string c0 = S.coach == "" ? "no setup yet today · hover to learn the setups" : str.split(S.coach, "\n").get(0)
+        f_dr("Coach", str.length(c0) > 70 ? str.substring(c0, 0, 70) + "…" : c0, color(na), S.coach == "" ? "SWEEP: price takes the stops above / below an obvious high or low (Asian range, previous day), closes back inside, comes back to a fresh order block in a killzone and the M5 chart shifts structure → entry with the stop beyond the sweep.\nNY60: 08:20–09:20 New York builds a range; a break of it is followed with stop orders; target 1R; out by 13:30 New York.\nEvery setup drawn on the chart explains itself: hover its amber label." : S.coach)
     string nTip = newsBlock ? "NEWS BLOCK: " + NWN.get(nIdx) + " (tier " + (NWTi.get(nIdx) == 3 ? "FOMC" : str.tostring(NWTi.get(nIdx))) + ") at " + f_pht(NWT.get(nIdx)) + " PHT (" + str.format_time(NWT.get(nIdx), "HH:mm", NY) + " New York)" + (NWQ.get(nIdx) ? " (unconfirmed)" : "") + ". No new trades " + f_pht(NWF.get(nIdx)) + "–" + f_pht(NWTo.get(nIdx)) + " PHT.\nSpreads often jump several dollars at the release; a $4 stop can be hit by spread alone.\nIf you are in a trade, the stop is NOT moved for you." : newsSoon ? "Next: " + NWN.get(nNext) + " at " + f_pht(NWT.get(nNext)) + " PHT" + (NWQ.get(nNext) ? " (unconfirmed)" : "") + ". Block " + f_pht(NWF.get(nNext)) + "–" + f_pht(NWTo.get(nNext)) + " PHT." : "Pine has no live economic calendar. This list is typed in the settings (New York time)."
     f_dr("News", newsTxt, newsCol, nTip + "\nList valid to " + validTo + (S.nBad > 0 ? ". " + str.tostring(S.nBad) + " lines could not be read — check their format: YYYY-MM-DD HH:MM NAME TIER [?]." : "."))
-    string sig = limHit ? "STOP: " + limTxt : not na(live) ? (live.demo ? "DEMO " : "") + (live.st == 0 ? "PENDING " : "") + f_dirTxt(live.dir) + " " + live.grade + " · id " + str.tostring(live.id) + (live.st == 2 ? " · TP1 " + G_OK : "") : not na(aw) ? zNm + " OB " + f_px(aw.ob.bot) + "–" + f_px(aw.ob.top) + " touched · watching M5 until " + f_pht(aw.endT) : not na(cs) ? (resMode ? "Research: " : "Latest setup (not published): ") + f_dirTxt(cs.dir) + " " + (cs.allowed ? cs.grade : "SKIP " + cs.ff) + " · " + f_pht(cs.t) + " · " + cs.pubSt : bias == 0 ? "Wait: H4 and H1 must agree" : warm or ntz ? "Wait: no-trade zone" : "Wait: sweep + " + zNm + " break + first touch in a killzone"
+    string sig = limHit ? "STOP: " + limTxt : not na(live) ? (live.demo ? "DEMO " : "") + (live.st == 0 ? "PENDING " : "") + f_dirTxt(live.dir) + " " + live.grade + " · id " + str.tostring(live.id) + (live.st == 2 ? " · TP1 " + G_OK : "") : not na(aw) ? zNm + " OB " + f_px(aw.ob.bot) + "–" + f_px(aw.ob.top) + " touched · watching M5 until " + f_pht(aw.endT) : not na(cs) ? (resMode ? "Practice: " : "Latest setup (not published): ") + f_dirTxt(cs.dir) + " " + (cs.allowed ? cs.grade : "SKIP " + cs.ff) + " · " + f_pht(cs.t) + " · " + cs.pubSt : bias == 0 ? "Wait: H4 and H1 must agree" : warm or ntz ? "Wait: no-trade zone" : "Wait: sweep + " + zNm + " break + first touch in a killzone"
     f_dr("Signal", sig, limHit ? C_BEAR : not na(live) ? (live.dir == 1 ? C_BULL : C_BEAR) : not na(aw) ? C_AMB : color(na), na(cs) ? "A setup needs all nine gates: trend (H4+H1), " + zNm + " structure, an external sweep, the FIRST touch of a fresh " + zNm + " order block inside a killzone, an M5 MSS / IFVG close, no chop, room ≥ " + str.tostring(minRR) + "R, no news / rollover, and a 0.01-lot risk ≤ " + str.tostring(maxRiskPctMin) + "%." : cs.tip)
-    // the plan is shown only for a published signal, or for the latest candidate in Research mode (tagged UNVERIFIED)
+    // the plan is shown only for a published signal, or for the latest candidate in Practice mode (tagged PRACTICE)
     Cand pc = not na(live) or resMode ? cs : na
     bool hasC = not na(pc) and not na(pc.tp2)
-    string tg = not na(live) ? "" : "UNVERIFIED · "
+    string tg = not na(live) ? "" : "PRACTICE · "
     string noTx = "— (no published signal)"
     if fullDash
         f_dr("Entry", hasC ? tg + f_px(pc.entry) + (pc.mode == "LIMIT" ? " LIMIT" : " market") : noTx, color(na), "Entry = the real fill: a long market order at the ask (M5 close + spread), a short at the bid. LIMIT = an order that may never fill (cancelled C1–C12).")
@@ -2634,14 +2840,14 @@ f_sigRows(Pos live, Cand cs, Win aw) =>
 f_sigPanels(Pos live, Cand cs, Win aw) =>
     Cand pc = not na(live) or resMode ? cs : na
     bool hasC = not na(pc) and not na(pc.tp2)
-    bool anyVal = FAM_SWEEP_STATUS == "VALIDATED" or (demoMode and FAM_SWEEP_STATUS == "CANDIDATE")
+    bool anyVal = FAM_SWEEP_STATUS == "VALIDATED" or FAM_NY60_STATUS == "VALIDATED" or (demoMode and (FAM_SWEEP_STATUS == "CANDIDATE" or FAM_NY60_STATUS == "CANDIDATE"))
     if showSummary
         Swp ls = na
         for sw in SW
             if sw.gd == gdK
                 ls := sw
         bool msToday = S.lastMssDir != 0 and f_gd(S.lastMssT) == gdK
-        string sgTx = not na(live) ? (live.demo ? "DEMO " : "") + f_dirTxt(live.dir) + " " + live.grade : not na(aw) ? "WATCH " + f_dirTxt(aw.dir) : resMode and not na(cs) ? "UNVERIFIED " + f_dirTxt(cs.dir) + " " + (cs.allowed ? cs.grade : "SKIP " + cs.ff) : not anyVal ? "TESTING" : bias == 0 ? "WAIT" : "—"
+        string sgTx = not na(live) ? (live.demo ? "DEMO " : "") + f_dirTxt(live.dir) + " " + live.grade : not na(aw) ? "WATCH " + f_dirTxt(aw.dir) : resMode and not na(cs) ? "PRACTICE " + f_dirTxt(cs.dir) + " " + (cs.allowed ? cs.grade : "SKIP " + cs.ff) : not anyVal ? "TESTING" : bias == 0 ? "WAIT" : "—"
         color sgC = not na(live) ? (live.dir == 1 ? C_BULL : C_BEAR) : not na(aw) or not anyVal ? C_AMB : C_GRY
         array<string> hd = array.from("Symbol", "Trend", "Structure", "Liquidity", "Market Shift", "Signal", "Entry", "TP1", "TP2", "SL", "RR")
         array<string> vl = array.from(syminfo.ticker, bias == 1 ? G_UP + " Bullish" : bias == -1 ? G_DN + " Bearish" : "WAIT", SWQ.size() == 2 ? SWQ.get(0) + " → " + SWQ.get(1) : "—", na(ls) ? "Waiting" : G_OK + " Swept " + ls.name, msToday ? "Confirmed " + (S.lastMssDir == 1 ? G_UP : G_DN) : "—", sgTx, hasC ? f_px(pc.entry) : "—", hasC ? f_px(pc.tp1) : "—", hasC ? f_px(pc.tp2) : "—", hasC ? f_px(pc.sl) : "—", hasC ? "1 : " + str.tostring(pc.dir * (pc.tp2 - pc.entry) / pc.R, "0.0") : "—")
@@ -2680,8 +2886,8 @@ if barstate.islast
     f_sigRows(live, cs, aw)
     f_sigPanels(live, cs, aw)
 
-// ── 11. Alerts: one combined message per closed bar (PUB-09); never in Research mode ───────────────────
-if conf and str.length(S.AL) > 0 and not resMode
+// ── 11. Alerts: one combined message per closed bar (PUB-09); in Practice mode only if Practice alerts is on ──
+if conf and str.length(S.AL) > 0 and (not resMode or practiceAlerts)
     alert(S.AL, alert.freq_once_per_bar_close)
 plot(rH4, "x4 (H4 row)", display = display.data_window)
 plot(rH1, "x1 (H1 row)", display = display.data_window)

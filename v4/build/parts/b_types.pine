@@ -260,6 +260,12 @@ type Pos
     label  mk          // the BUY / SELL marker of a published signal (LIFE-07: owned by the signal)
     bool   pub = false // published per PUB-01 (live slot, alerts, limits)
     bool   demo = false
+    string fam = "SWEEP"
+    int    tExit       // planned time exit (NY60: 13:30 New York); na = none
+    string tip = ""    // explanation shown in the tooltips (coach text + checklist)
+    string head = ""   // PRACTICE label text
+    float  rpm         // % of the account that 0.01 lot risks
+    string riskSt = ""
 
 // One candidate (tap + trigger), allowed or blocked. Every candidate is logged and simulated.
 type Cand
@@ -358,6 +364,18 @@ type St
     int    tWould = 0
     int    tBig = 0
     float  wkPnL = 0.0     // realised $ of published trades this gold week (RISK-06)
+    float  n6H             // NY60 family: today's 08:20-09:20 New York range
+    float  n6L
+    bool   n6Done = false
+    float  regR            // volatility regime: M5 ATR(14) / its usual level at this New York hour (last closed bar)
+    string coach = ""      // plain-English explanation of the latest setup
+    int    n6N = 0         // NY60 trades simulated on this chart (all, shown or not) and their R
+    int    n6W = 0
+    float  n6Sum = 0.0
+    box    n6Bx            // today's NY60 range and its two pending stop orders (deleted at 11:30 or on a fill)
+    line   n6Up
+    line   n6Dn
+    label  n6Lb
 
 // ── Global state ────────────────────────────────────────────────────────────────────────────────────
 var St S = St.new()

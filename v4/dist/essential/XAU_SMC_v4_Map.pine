@@ -1,7 +1,7 @@
 // This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 //@version=6
 // =====================================================================================================
-// XAU SMC v3 — candle-locked Smart Money Concepts indicator for intraday XAUUSD
+// XAU v4 — candle-locked Smart Money Concepts indicator for intraday XAUUSD
 // H4 bias → H1 trend → M15 structure + order block → M5 entry.
 // M5 chart = trade chart (signals, position box). M15 chart = plan chart (SETUP alerts). Others = map.
 // Educational tool. Not financial advice. Read README.md (v3 folder) before trading with it.
@@ -13,8 +13,8 @@
 indicator("XAU v4 · Map v4.0-r1", "XAU v4 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v4.0-r1"
-const string CORE_HASH = "83bd7591"   // first 8 hex of sha256 of the shared core (filled in by the build)
+const string BUILD = "v4.0-r2"
+const string CORE_HASH = "57b28d7d"   // first 8 hex of sha256 of the shared core (filled in by the build)
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -598,6 +598,18 @@ type St
     int    tWould = 0
     int    tBig = 0
     float  wkPnL = 0.0     // realised $ of published trades this gold week (RISK-06)
+    float  n6H             // NY60 family: today's 08:20-09:20 New York range
+    float  n6L
+    bool   n6Done = false
+    float  regR            // volatility regime: M5 ATR(14) / its usual level at this New York hour (last closed bar)
+    string coach = ""      // plain-English explanation of the latest setup
+    int    n6N = 0         // NY60 trades simulated on this chart (all, shown or not) and their R
+    int    n6W = 0
+    float  n6Sum = 0.0
+    box    n6Bx            // today's NY60 range and its two pending stop orders (deleted at 11:30 or on a fill)
+    line   n6Up
+    line   n6Dn
+    label  n6Lb
 
 // ── Global state ────────────────────────────────────────────────────────────────────────────────────
 var St S = St.new()
@@ -1085,7 +1097,7 @@ f_hex(float x) =>
     o
 var string CFG = ""
 if barstate.isfirst
-    array<float> cv = array.from(float(intLen), penMax, acceptBuf, float(reclaimBarsLevel), float(confirmBars), dispMin, eqTolATR, float(srPivLen), float(obMaxDays), float(signalWindow), mssFvgATR, float(chopLen), chopHi, chopLo, chopExitHyst, float(whipLookback), float(whipFlips), float(eqCrossMax), float(atrFast), float(atrSlow), atrDeadRatio, atrShockRatio, useADX ? 1.0 : 0.0, float(adxLen), float(adxSmooth), adxMin, useER ? 1.0 : 0.0, float(erLen), erMin, htfChopWait ? 1.0 : 0.0, spreadUSD, float(roundStep), useWeeklyLevels ? 1.0 : 0.0, useLondonClose ? 1.0 : 0.0, htfFor5m == ZoneTf.m15 ? 0.0 : 1.0, pdSource == PdSrc.intraday ? 0.0 : 1.0, kzNYAMEnd == KzEnd.ten ? 0.0 : 1.0, fvgPick == FvgPick.latest ? 0.0 : fvgPick == FvgPick.largest ? 1.0 : 2.0)
+    array<float> cv = array.from(float(intLen), penMax, acceptBuf, float(reclaimBarsLevel), float(confirmBars), dispMin, eqTolATR, float(srPivLen), float(obMaxDays), float(signalWindow), mssFvgATR, float(chopLen), chopHi, chopLo, chopExitHyst, float(whipLookback), float(whipFlips), float(eqCrossMax), float(atrFast), float(atrSlow), atrDeadRatio, atrShockRatio, useADX ? 1.0 : 0.0, float(adxLen), float(adxSmooth), adxMin, useER ? 1.0 : 0.0, float(erLen), erMin, htfChopWait ? 1.0 : 0.0, spreadUSD, float(roundStep), useWeeklyLevels ? 1.0 : 0.0, useLondonClose ? 1.0 : 0.0, htfFor5m == ZoneTf.m15 ? 0.0 : 1.0, pdSource == PdSrc.intraday ? 0.0 : 1.0, kzNYAMEnd == KzEnd.ten ? 0.0 : 1.0, fvgPick == FvgPick.latest ? 0.0 : fvgPick == FvgPick.largest ? 1.0 : 2.0, chopTF == "60" ? 1.0 : 0.0)
     for ss in array.from(asiaSess, lonSess, nySess, kzAsia, kzLondon, kzNYAM, kzLC, rollBlock)
         cv.push(f_hm(ss, 0))
         cv.push(f_hm(ss, 5))
@@ -1512,7 +1524,7 @@ f_zoneA() =>
     float zc = eZ.gC(zi)
     float za = nz(eZ.atrV)
     if dumpBars and dbg
-        log.info("BAR;v3;" + f_nyIso(zt) + ";" + f_pa(eZ.gO(zi)) + ";" + f_pa(zh) + ";" + f_pa(zl) + ";" + f_pa(zc))
+        log.info("BAR;" + BUILD + ";" + CFG + ";" + f_nyIso(zt) + ";" + f_pa(eZ.gO(zi)) + ";" + f_pa(zh) + ";" + f_pa(zl) + ";" + f_pa(zc))
     // whipsaw and EQ-cross counters (no-trade zone)
     float eqv = (eZ.rgLo + eZ.rgHi) / 2
     float zpc = zi - 1 >= eZ.base ? eZ.gC(zi - 1) : na
@@ -1807,7 +1819,7 @@ f_mapTaps() =>
             o.st := 1
             o.tapT := time
     true
-if conf and not warm
+if conf
     f_mapTaps()
 bool deadVol  = isM5 and atrRatio < atrDeadRatio
 bool shockVol = isM5 and atrRatio > atrShockRatio
@@ -2183,7 +2195,7 @@ if refresh
     f_refresh()
 
 // ── 10. Dashboards and panels ──────────────────────────────────────────────────────────────────────
-const int TROWS = 16      // rows of the market dashboard and of the trade panel (f_render clears exactly these)
+const int TROWS = 20      // rows of the market dashboard and of the trade panel (f_render clears exactly these)
 var array<string> DK = array.new<string>()
 var array<string> DV = array.new<string>()
 var array<color>  DC = array.new<color>()
@@ -2242,7 +2254,7 @@ f_mapRows() =>
         if o.st == 0 and o.dir == bias and math.abs(close - (o.top + o.bot) / 2) < nd
             nd := math.abs(close - (o.top + o.bot) / 2)
             nob := o
-    f_dr("Watch", bias == 0 ? "Wait: H4 and H1 must agree" : warm or ntz ? "Wait: no-trade zone" : "Sweep + " + zNm + " break" + (na(nob) ? "" : " · next OB " + f_px(nob.bot) + "–" + f_px(nob.top)), bias == 0 or warm or ntz ? C_GRY : C_AMB, "What the market still needs before a setup can appear. The entry, the gate checklist and the alerts are in the XAU SMC v3 · Signals script.")
+    f_dr("Watch", bias == 0 ? "Wait: H4 and H1 must agree" : warm or ntz ? "Wait: no-trade zone" : "Sweep + " + zNm + " break" + (na(nob) ? "" : " · next OB " + f_px(nob.bot) + "–" + f_px(nob.top)), bias == 0 or warm or ntz ? C_GRY : C_AMB, "What the market still needs before a setup can appear. The entry, the gate checklist and the alerts are in the XAU v4 · Signals script.")
     string lvTx = "PDH " + (na(S.pdhV) ? "—" : f_px(S.pdhV)) + " · PDL " + (na(S.pdlV) ? "—" : f_px(S.pdlV)) + (S.dolI >= 0 ? " · DOL " + (bias == 1 ? G_UP : G_DN) + " " + f_px(LV.get(S.dolI).price) : "") + (pdSource == PdSrc.daily and not dFeedOK ? " · D bar ≠ gold day → intraday PDH/PDL" : "") + (useWeeklyLevels and S.wMissing ? " · W missing" : "")
     f_dr("Levels", lvTx, color(na), "D bar opens " + dOpenNY + " NY (gold day = 17:00-17:00 NY). DOL = the nearest untaken liquidity level in the bias direction (a reference, not a prediction).")
     if showDash
@@ -2253,7 +2265,7 @@ f_mapPanels() =>
     if showPanel
         string hdr = "XAU v4 · Map " + BUILD + " · " + (pI == 0 ? "Simple" : pI == 1 ? "Standard" : pI == 2 ? "Pro" : "Custom") + " · CORE " + CORE_HASH + " · CFG " + CFG
         FT.cell(0, 0, "♛", text_color = C_AMB, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Entries, TP / SL boxes, the trade panel and alerts come from the XAU SMC v3 · Signals script. Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
+        FT.cell(1, 0, hdr, text_color = C_AMB, text_halign = text.align_left, text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = "Entries, TP / SL boxes, the trade panel and alerts come from the XAU v4 · Signals script. Educational tool, not financial advice. Placebo tests found order blocks and gaps no better than random zones; use this to log and forward-test on demo first.")
         array<bool>   fOn = array.from(true, true, true, showSessBoxes and ltfC, showSessLines and ltfC)
         array<string> fNm = array.from("Liquidity sweeps : ON", "Market structure (" + zNm + ") : ON", "Smart money zones : ON", "Session boxes : " + (showSessBoxes and ltfC ? "ON" : "OFF"), "Session lines : " + (showSessLines and ltfC ? "ON" : "OFF"))
         for [j, fon] in fOn

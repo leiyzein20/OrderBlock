@@ -7,8 +7,8 @@
 // cover it. Sessions are written in each city's own time (daylight saving is automatic) and the gold day
 // rolls at 17:00 New York, exactly like XAU v4 · Map. Educational tool, not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Sessions v4.0-r1", "XAU v4 Sessions", overlay = false)
-const string BUILD = "v4.0-r1"
+indicator("XAU v4 · Sessions v4.0-r2", "XAU v4 Sessions", overlay = false)
+const string BUILD = "v4.0-r2"
 
 const string NY   = "America/New_York"
 const string PHT  = "Asia/Manila"
