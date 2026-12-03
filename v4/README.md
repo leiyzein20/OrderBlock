@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r14, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r15, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r14** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r15** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,46 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r15 in short — 14 older years tested (Kaggle): the default signals lost money in every year
+
+You asked me to try the Kaggle dataset
+[XAUUSD Gold Price Historical Data](https://www.kaggle.com/datasets/novandraanugrah/xauusd-gold-price-historical-data-2004-2024).
+It downloaded (Kaggle's own library, no login): gold 1-minute and 5-minute candles with tick volume, June 2004 →
+30 Jan 2026. Every earlier test used Dec 2023 → Dec 2026. **2010–2023 is 14 years that none of these rules were
+built or tested on**, so it is the fairest check we have. The rules were frozen and pushed first
+(`research/prereg_v4.md` Addendum N); the full results are in `research/reports/backtest_kaggle.md`.
+
+**The Scalper's default signals (Intraday fast: Stop-hunt + Breakout + Trend dip, H1 trend, confirmation candle,
+2R, stop after 2 losses a day), 2010–2023, $0.30 spread:**
+
+| Signals | Trades | Won | Per $1 risked | $ a trade at 0.01 lot | $ total at 0.01 lot | 2010–16 | 2017–23 | vs random entries at the same times |
+|---|---|---|---|---|---|---|---|---|
+| All default signals | 8,826 (2.5 a day) | 36% | −0.10 | −$0.28 | −$2,473 | −0.10 | −0.11 | slightly better, not clearly (t 1.30) |
+| Intraday mode (H1 + H4) | 6,426 | 36% | −0.10 | −$0.27 | −$1,753 | −0.08 | −0.11 | not clearly better (t 1.19) |
+| Stop-hunt reversal only | 1,447 | 40% | −0.10 | −$0.34 | −$494 | −0.09 | −0.10 | worse (t −1.37) |
+| Breakout only | 5,272 | 36% | −0.10 | −$0.25 | −$1,292 | −0.10 | −0.11 | not clearly better (t 1.16) |
+| Trend dip only | 7,916 | 35% | −0.09 | −$0.25 | −$1,960 | −0.08 | −0.10 | better (t 2.09), but still lost after the spread |
+
+* **Every one of the 14 years lost** for the default signals (from −0.05 in 2013 and 2017 to −0.14 in 2010, 2014
+  and 2019, per $1 risked).
+* **Why:** before the spread the signals made almost nothing (+0.02 per $1 risked). Their median stop was $2.26,
+  so the $0.30 spread cost about 0.12 of the risk per trade on average, far more than the edge. In the Dec 2023 – Dec 2026
+  test the median stop was $5.57 (gold moves more now), so the spread cost less (about 0.07) and the result was
+  close to break-even (−0.016) — still not a profit.
+* **Is the Kaggle data the problem?** No. On the same dates (12 Dec 2023 → 12 Sep 2025) the two data feeds give
+  1,200 and 1,199 default trades, 36% won in both, −0.045 and −0.059 per $1 risked, and 739 trades at exactly the
+  same candle and side.
+* **Tick volume, 14 rules** (the volume rules tested before with US-exchange GLD volume, now with the broker's tick
+  volume in all hours): **none passed; every one lost** in both halves. A breakout on high volume was clearly worse
+  than random entries (−0.18 per $1 risked, t −2.50). Volume filters did not rescue the default signals (high
+  volume −0.12, low volume −0.10). So no volume rule was added.
+
+**What changed in the Scalper (r15): text only.** The Mode tooltip now carries this warning, and the header notes it.
+No setting, setup or default was changed: the frozen rule leaves that to you, because a change picked by looking at
+these years could not be checked on any untouched data. My honest reading: there is no evidence that these signals
+make money after the spread, on recent years or older ones. Please use them on a **demo account** (IC Markets gives
+one free) to learn the setups, not as a reason to place real trades.
 
 ## r14 in short — US news times tested; a news blackout you can switch on
 

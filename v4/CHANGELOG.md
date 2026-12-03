@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.0-r15 — Addendum N (Kaggle 2010–2023): text-only warning; no rule changed
+
+* Data: Kaggle `novandraanugrah/xauusd-gold-price-historical-data-2004-2024` v11 via `kagglehub` (XAUUSD M1 / M5 with
+  broker tick volume, 2004-06 → 2026-01-30; server time = New York + 7 h). `research/tools/kaggle_merge.py`;
+  `research/data/README.md` documents the time zone, volume and gaps.
+* Research: prereg_v4.md Addendum N (19 rows, frozen and pushed before testing), `research/xauval/families_kaggle.py`,
+  `research/run_backtest_kaggle.py`, `research/reports/backtest_kaggle.md/json`. `evaluate()` gained `split` and
+  `near_days`; `placebo()` can draw its days within ±60 gold days of the trade. Dev 2010–2016, holdout 2017–2023.
+* Results: all 19 RESEARCH. Default system 8,826 trades, 36% won, −0.101 R net (gross +0.023), −$0.28 a trade at 0.01
+  lot, negative in all 14 years; median stop $2.26. Setups alone −0.09 to −0.10. 14 tick-volume rows all negative in
+  both halves (high-volume breakout −0.175, t −2.50 vs placebo). Feed check 2023-12-12 → 2025-09-12: Twelve Data
+  1,200 trades −0.045 R, Kaggle 1,199 trades −0.059 R, 739 identical.
+* Scalper: build r15; Mode tooltip and header carry the 2010–2023 result (frozen rule: N_SYS net ≤ 0). No logic or
+  default change. Offline checks pass; estimated size unchanged (26.8k inlined tokens).
+
 ## v4.0-r14 — news blackout input (off); Addendum M (news times, intraday momentum)
 
 * Scalper: inputs "News blackout" (nwOn, off) and "News times, Philippine time" (nwTx). f_news() → inNews: the

@@ -30,20 +30,23 @@
 //  News blackout (r14, OFF by default): type today's US news times (PHT); signals from 30 minutes before to
 //                60 minutes after them become grey "skipped" notes. Tested (Addendum M, backtest_news.md): the
 //                default signals near news were not worse per $1 risked, so it is off unless you switch it on.
+//  r15 (text only): the default signals on 14 older years (2010–2023, Kaggle XAUUSD, Addendum N,
+//                research/reports/backtest_kaggle.md) lost money in every year: 8,826 trades, 36% won,
+//                −$0.28 a trade at 0.01 lot after the $0.30 spread. Tick-volume rules: none passed. No rule changed.
 //
 //  Honest status: in the 3-year test (XAU/USD M5, Dec 2023 – Dec 2026, $0.30 spread) NONE of these made
 //  money after the spread, and two targets + take-profit-now raised the win rate but lowered the average
 //  (research/reports/backtest_peak.md). M1 was not tested. Every decision is taken on CLOSED candles; the
 //  M15 swings come from closed M15 candles ([1] + lookahead_on). Nothing repaints. Not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Scalper v4.0-r14", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200, max_boxes_count = 50)
-const string BUILD = "v4.0-r14"
+indicator("XAU v4 · Scalper v4.0-r15", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200, max_boxes_count = 50)
+const string BUILD = "v4.0-r15"
 const string PHT   = "Asia/Manila"
 const string NY    = "America/New_York"
 
 // ── Inputs ────────────────────────────────────────────────────────────────────────────────────────────
 const string G0 = "Trend filter (multi-timeframe) and confirmation"
-string mode   = input.string("Intraday fast: trade with the H1 trend (signals most days)", "Mode", options = ["Intraday fast: trade with the H1 trend (signals most days)", "Intraday: trade with the H1 + H4 trend", "Scalping: trade with the M15 + H1 trend", "No trend filter (not recommended)"], group = G0, tooltip = "Intraday fast (default): a BUY only when the 1-hour trend is up (EMA20 above EMA50 on its last closed candle), a SELL only when it is down; held up to 4 hours, take profit 2 × the risk. In the 3-year test it gave a signal on 99% of days (longest gap 1 day), with about the same results as H1 + H4 (neither proven). Intraday: the H1 AND H4 trends must agree: no signal on 1 day in 5, gaps of up to 4 trading days (e.g. all of 3 Dec 2026, when H1 was up and H4 still down). Scalping: the 15-minute and 1-hour trends, held up to 60 minutes.")
+string mode   = input.string("Intraday fast: trade with the H1 trend (signals most days)", "Mode", options = ["Intraday fast: trade with the H1 trend (signals most days)", "Intraday: trade with the H1 + H4 trend", "Scalping: trade with the M15 + H1 trend", "No trend filter (not recommended)"], group = G0, tooltip = "Intraday fast (default): a BUY only when the 1-hour trend is up (EMA20 above EMA50 on its last closed candle), a SELL only when it is down; held up to 4 hours, take profit 2 × the risk. In the 3-year test it gave a signal on 99% of days (longest gap 1 day), with about the same results as H1 + H4 (neither proven). Intraday: the H1 AND H4 trends must agree: no signal on 1 day in 5, gaps of up to 4 trading days (e.g. all of 3 Dec 2026, when H1 was up and H4 still down). Scalping: the 15-minute and 1-hour trends, held up to 60 minutes. Warning: on 14 older years (2010–2023, Addendum N) the default signals LOST money in every single year: 8,826 trades, 36% won, −$0.28 a trade at 0.01 lot after a $0.30 spread (H1 + H4: −$0.27 a trade).")
 bool   cnf    = input.bool(true, "Wait for a confirmation candle", group = G0, tooltip = "After a setup appears, the NEXT candle must close beyond the signal candle (above its high for a BUY, below its low for a SELL). Only then is the BUY / SELL drawn, at that close. Fewer signals; in the test every setup did better with it.")
 const string G1 = "BUY / SELL setups (M1 or M5 chart)"
 bool   onPK   = input.bool(false,  "Peak: a new 2-hour high / low fails, trade the turn", group = G1, tooltip = "Price makes the highest high of the last 2 hours, then the NEXT candle closes below that peak candle's low (a failed push). SELL at that close; stop above the peak + $0.40. Mirror for BUY at a 2-hour low. This is the earliest signal at a swing top / bottom that does not repaint: the exact top is only known after price turns.")
