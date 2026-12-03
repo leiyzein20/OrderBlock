@@ -1,5 +1,17 @@
 # Changelog
 
+## v4.0-r13 — Scalper: r11 defaults again; Bait reversal setup (off); tick volume on signals
+
+* Defaults back to r11: "Skip signals whose stop is bigger than my max risk" off, "Take profit in $" 0 (2 × risk).
+* New setup 9, Bait reversal (onBT, off): dip to / past the lowest low of candles 3–48 back (ll46) under the M5 20 EMA,
+  then a bullish engulfing or hammer closing back above it → entry at the close via f_openL, stop under the dip low,
+  2R, 240 minutes; mirror for sells. Arrays SN / SW / SU / LX / FN / FS / FT / FM grown to 10.
+* Every signal box shows the candle's tick volume against its 20-candle average (vr). Estimated size 27.0k inlined
+  tokens.
+* Research: prereg_v4.md Addendum K (research/xauval/families_rev.py, `run_backtest_liq rev`,
+  reports/backtest_rev.md): 4 rows, all RESEARCH; K_RV_H1 4,537 trades, 31% won, −0.110R → ships off by the frozen
+  rule.
+
 ## v4.0-r12 — Scalper: big-stop setups become a "skipped" note; $5 target
 
 * "Skip signals whose stop is bigger than my max risk" defaults to ON and no longer hides silently: f_skip draws a

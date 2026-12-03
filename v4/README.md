@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r12, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r13, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r12** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r13** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,39 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r13 in short — back to r11's behaviour, plus a "bait reversal" setup you can switch on
+
+You preferred r11 (your file "XAU_SMC_v4_Scalper_6.pine" is r11 exactly). r13 keeps r11's defaults: every signal is
+drawn (✗ when the stop is bigger than your max risk) and the target is 2 × the risk. r12's "skip big stops" and "$
+take profit" stay as inputs, switched off.
+
+**New setup: Bait reversal** (input, OFF by default). It is the closest a closed candle can get to the low of a "bait"
+dip: price dips to (or up to 2 ATR past) the lowest low of the last 4 hours, where the stops sit, while it is under
+the M5 20 EMA; then a bullish engulfing or hammer candle closes back above that low → BUY at that close, stop just
+under the dip low (mirror for SELL). On 3 Dec 2026 it would have bought at about 3,656 (the 16:40 PHT engulfing after
+the 3,648 low), stop about 3,648.4 ($7.40 at 0.01 lot), 2R target reached in about an hour.
+
+Tested first (prereg_v4.md Addendum K, research/reports/backtest_rev.md), all RESEARCH:
+
+| Row | Trades (3 years) | Won | Average a trade at 0.01 lot | Note |
+|---|---|---|---|---|
+| With the H1 trend (as the Scalper uses it) | 4,537 (about 6 a day) | 31% | −$0.31 (−0.11R) | worse than random entries at the same times |
+| Both directions, no trend filter | 8,927 | 31% | −$0.30 | |
+| H1 trend, stops ≤ $4.78 only | 3,538 | 30% | −$0.38 | |
+| H1 trend, stops ≤ $4.78, $5 target | 3,567 | 32% | −$0.37 | |
+
+The rule written down before the run said it ships ON only if the H1 row is −0.05R or better; it is −0.11R, so it
+ships OFF. The pattern that caught 3,648 also fires on about 6 other dips a day, and most of those keep falling.
+
+**An entry at the exact low is not possible in real time.** The low is only known after price has left it; the
+earliest moment a candle can show "buyers took over" is its close (3,655.6 on 3 Dec, $7 above the low). Buying before
+that (a limit at the low) was tested in Addendum H: every version lost.
+
+**Tick volume** is now shown on every signal ("tick vol 1.8× avg"): the signal candle's volume against its 20-candle
+average. Information only: on IC Markets it counts price changes, not contracts, and the 3-year test data has no
+volume, so no volume rule could be tested. A volume footprint (buy vs sell volume at each price) needs real exchange
+volume and TradingView's footprint data (`request.footprint`), which is not available on the Essential plan.
 
 ## r12 in short — no BUY / SELL with a stop your account can't take; $5 target
 

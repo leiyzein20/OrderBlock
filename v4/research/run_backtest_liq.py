@@ -1,7 +1,7 @@
 """Liquidity limit ("sniper") entries (prereg_v4.md Addendum H) and, with the argument `reclaim`, reclaim entries at
 the same pools (Addendum I). Same data and verdict rule as run_backtest.py.
 
-Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim | small]
+Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim | small | rev]
 Outputs: v4/research/reports/backtest_liq.json / .md (or backtest_reclaim.json / .md)"""
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from .xauval.families2 import prep
 from .xauval.families_scalp3 import SESSIONS, session_of
 from .xauval.families_liq import families_liq, families_reclaim
 from .xauval.families_mtf import families_small
+from .xauval.families_rev import families_rev
 from .xauval.features import build
 from .xauval.stats import summary
 
@@ -38,7 +39,7 @@ def main():
     df, _ = drop_filler_days(df)
     f = prep(df, build(df))
     results = []
-    for name, gen in {"liq": families_liq, "reclaim": families_reclaim, "small": families_small}[tag]().items():
+    for name, gen in {"liq": families_liq, "reclaim": families_reclaim, "small": families_small, "rev": families_rev}[tag]().items():
         r = evaluate(f, name, gen)
         tr = gen(f, 0.30)
         rs = np.array([t["r"] for t in tr])
@@ -68,10 +69,14 @@ def main():
         json.dump({"meta": {"bars": int(len(df)), "first": str(df.index[0]), "last": str(df.index[-1])},
                    "results": results}, fh, indent=1, default=float)
     L = ["# Backtest — " + {"liq": "liquidity limit (\"sniper\") entries", "reclaim": "reclaim entries at liquidity pools",
-                            "small": "affordable stops and a $5 target (Addendum J)"}[tag]
+                            "small": "affordable stops and a $5 target (Addendum J)",
+                            "rev": "bait reversal at a recent low / high (Addendum K)"}[tag]
          + ", XAU/USD M5 "
          + str(df.index[0])[:10] + " → " + str(df.index[-1])[:10], "",
-         ("Rules: prereg_v4.md Addendum J (frozen before these numbers were computed). The Scalper r10 default system "
+         ("Rules: prereg_v4.md Addendum K (frozen before these numbers were computed). Engulfing or hammer closing back "
+          "above (below) the 4-hour low (high) after a dip below (above) the M5 20 EMA; entry at that close, stop under "
+          "the bait extreme." if tag == "rev" else
+          "Rules: prereg_v4.md Addendum J (frozen before these numbers were computed). The Scalper r10 default system "
           "with stops capped or fixed at $4.78 / $3.19 and a $5 target." if tag == "small" else
           "Rules: prereg_v4.md Addendum I (frozen before these numbers were computed). Market entry when a candle "
           "closes back inside a liquidity pool within 3 candles of trading through it; stops and targets as written there."
