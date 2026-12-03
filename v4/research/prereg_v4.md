@@ -81,3 +81,35 @@ as a secondary result, because the user scalps when the market is fast.
 * SC_RETEST (break and retest) — after a SC_RALLY-type break of level L (trend true at the break), within the next 12
   candles the first candle whose low reaches L and that closes back above L and up. Cancelled if a candle closes below
   L first. Stop reference = the retest candle's low.
+
+## Addendum C — all-session scalps, no higher-timeframe gate (frozen 2026-12-03, before any outcome statistic)
+
+Asked for by the user, who trades a real account during the Philippine day (the Asian session) and wants entry
+signals without the H4/H1 agreement. Rules written once here from the common YouTube / TradingView scalping patterns
+(liquidity sweep + market-structure shift as taught by Smart Risk / ICT-style channels; EMA pullback, momentum break
+and break-and-retest; displacement fair-value-gap retrace; Bollinger + RSI fade for ranging hours). Same data, fills,
+costs, controls and verdict rule as above.
+
+Common rules: every hour of the gold day (entry candle 18:00–16:29 New York); market entry at the signal candle's close
+unless stated; stop at least $1.50 from the entry; target 1.5R unless stated; time exit 60 minutes after entry (and
+16:55); one open trade per family; a new signal only after the previous trade closed. Trend (where used) = M5 EMA20
+vs EMA50 only — no H1 / H4 condition. Reported by session (New York clock): ASIA 19:00–02:00 (08:00–15:00 Philippine
+time), LONDON 02:00–07:00 (15:00–20:00 PHT), NEW YORK 07:00–12:00 (20:00–01:00 PHT), LATE 12:00–19:00. The "with
+trend" rows of C1 and C6 are secondary.
+
+* C1 SWEEP_MSS (the user's own trade on 3 Dec) — liquidity = the latest confirmed M15 swing high (2 M15 candles each
+  side, visible only after confirmation), each used once. Sweep = an M5 high above it. MSS level = the latest
+  confirmed M5 swing low (2 each side) at the sweep candle, which must be below the swept level. Within the next 12
+  M5 candles, the first close below the MSS level → short at that close. Stop = the highest high since the sweep
+  + $0.40. Mirror for longs (swing low swept, close above the latest M5 swing high). A newer sweep replaces a pending one.
+* C2 PULL_ALL — Addendum B SC_PULL with the EMA-only trend, every hour.
+* C3 RALLY_ALL — Addendum B SC_RALLY with the EMA-only trend, every hour.
+* C4 RETEST_ALL — Addendum B SC_RETEST with the EMA-only trend, every hour.
+* C5 FVG_DISP — candle j−1 is a displacement candle (body ≥ ATR14 at j−2, closing in the direction); bullish gap when
+  low[j] > high[j−2]. Buy limit at low[j] (top of the gap), valid for candles j+1…j+12, filled when the ask reaches
+  it; cancelled if a candle closes below high[j−2] first. Stop = low[j−2] − $0.40. Stop checked on the fill candle.
+  Mirror for shorts.
+* C6 BB_FADE — a close above the upper Bollinger band (20, 2) with RSI(7) ≥ 80 arms a short; the next candle that
+  closes back inside the band and down (close < open), within 3 candles, is the entry. Stop = highest high of the last
+  3 candles + $0.40. Target = the 20-period middle band at entry; skipped if that is less than 0.5R away. Mirror for
+  longs (RSI(7) ≤ 20).
