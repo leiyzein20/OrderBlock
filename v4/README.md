@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r6, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r7, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r6** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r7** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart (Peak, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,24 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r7 in short — Peak entries, two take-profits, TAKE PROFIT NOW, daily loss stop
+
+* **Peak** (on by default): a new 2-hour high (low) fails, i.e. the next candle closes below the peak candle's low
+  (above the low candle's high) → SELL (BUY) at that close, stop beyond the peak + $0.40. It is the earliest signal at a
+  swing top / bottom that does not repaint; the exact top is only known after price turns.
+* **Exit plan** (default *Two targets + take profit now*): close half at **TP1** = 1 × risk and move the stop to the
+  entry (a TP1 mark and alert tell you); the rest goes to **TP2** = 2 × risk. **💰 TAKE PROFIT NOW** appears on the
+  closed candle where price has given back half of a profit that reached at least half the risk. The panel shows the
+  open profit live and warns while the current candle is giving profit back.
+* **Daily loss stop** (default 2 losing trades per gold day) and a **lot input** — type the lot you really trade
+  (0.02 / 0.03) so every $ figure and ✓ / ✗ uses it. Snap-back is now off by default (−$109.75 in 179 trades on the
+  user's M5 chart).
+* Test (prereg_v4.md Addendum D, frozen before the run; research/reports/backtest_peak.md), 3 years of M5 after a
+  $0.30 spread: Peak one target 7,558 trades, 41% won, −0.05R (−$0.15 a trade at 0.01, −$0.46 at 0.03); two targets
+  46% won, −0.09R; two targets + take profit now 51% won, −0.08R. Pin-bar and day-extreme versions were worse. Only
+  1 in 3 Peak signals moved $5 in the trade's favour before the exit. **None passed.** The two-target plan wins more
+  often but loses more on average, because it cuts winners while losers still reach the full stop.
 
 ## r6 in short — plain BUY / SELL, M1 or M5
 

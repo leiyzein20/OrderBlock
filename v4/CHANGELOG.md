@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.0-r7 — Scalper: Peak entries, TP1 / TP2, TAKE PROFIT NOW, daily loss stop
+
+* New Peak setup (prereg_v4.md Addendum D, D2 PEAK_ENGULF; research/xauval/families_peak.py,
+  run_backtest_peak.py, reports/backtest_peak.md). All peak and management variants RESEARCH.
+* Exit plan input: two targets + take profit now (default), two targets, one target; TP1 mark and alert with the stop
+  moved to the entry; 💰 TAKE PROFIT NOW mark and alert; live open profit and give-back warning in the panel.
+* Daily loss stop (default 2 losing trades per gold day); lot input drives every $ figure; Snap-back off by default.
+
 ## v4.0-r6 — Scalper: plain BUY / SELL signals, M1 or M5
 
 * Big ▲ BUY / ▼ SELL marker on the closed candle plus a box with entry, one plain-language reason, stop loss, take
