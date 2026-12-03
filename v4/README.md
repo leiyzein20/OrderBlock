@@ -43,7 +43,7 @@ lot, marked ✗ (over the $4.78 max risk) but still drawn as a big BUY. In r12:
 
   No rule with a small stop and a $5 target won more often than it lost, or made money after the spread. Small stops
   are the problem: in 2026 an ordinary 5-minute candle on gold is $4–10 long, so a $3–5 stop is inside the normal
-  noise. In 2026 only about 1 signal in 6 had a stop of $4.78 or less (150 trades in 11 months).
+  noise. In 2026 only about 1 signal in 4 had a stop of $4.78 or less (about 150 of 650 in 11 months).
 
 **Why no BUY at the 3,648 low (16:35 PHT)?** The H1 trend was up all day (EMA20 3,654 > EMA50 3,643), so BUYs were
 allowed, but none of the switched-on setups was complete: 3,648 was a higher low (the 13:30–14:00 PHT low was 3,646.6,
