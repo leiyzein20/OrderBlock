@@ -169,3 +169,20 @@ decided on CLOSED candles; higher-timeframe values come from the last CLOSED can
   - SWEEP — Addendum C C1 (sweep of an M15 swing, close through the last M5 swing within 12 candles).
   - BRK — Addendum C C3 (strong close through the last M5 swing with the M5 EMA trend). Stop ref = the candle.
 * Scalp targets: 1.5R (PULL, SWEEP, BRK), 2R (DIP). Rows: each base × {S, S+C, I, I+C} = 16 rows, all reported.
+
+## Addendum F — the Scalper r8 defaults as one system (frozen 2026-12-03, before any outcome statistic)
+
+Asked for by the user ("Did you already backtest it?"). Addendum E tested each base on its own; this tests the three
+bases the Scalper r8 turns on by default, run together the way the script runs them. Same data, fills, costs,
+controls and verdict rule as Addendum C.
+
+* Bases: SWEEP (Stop-hunt), BRK (Breakout), PULL (Trend dip), exactly as in Addendum E, Intraday filter (H1 + H4
+  trend agree on the signal candle AND on the entry candle), confirmation candle on, target 2R, time exit 240 minutes
+  (and 16:55), entry candle 18:00–16:29 New York.
+* One trade at a time across all three: a signal is taken only if its entry candle comes after the exit candle of the
+  open trade. Two bases on the same signal candle: the first stored wins, in the script's order SWEEP, BRK, PULL.
+* Daily stop: after 2 losing trades (net $ < 0) in one gold day (18:00 New York to 18:00), no new entries until the
+  next gold day.
+* Rows: F_R8 (all of the above) and F_R8_NOSTOP (the same without the daily stop), both reported. Extra numbers, not
+  part of the verdict: $ at 0.01 lot per trade, per day and per month; the worst day, worst month, longest losing
+  run and the largest drop from a peak (in $ at 0.01 lot).
