@@ -146,3 +146,26 @@ away, time exit 60 minutes and 16:55, one open trade per family). ATR = ATR14 on
   - M2 TP1_BE_PROTECT — M1, plus "take profit now": once the best open profit (from candle highs / lows) has reached
     0.5R, a candle that CLOSES with half or more of that best profit given back closes everything still open at that
     close.
+
+## Addendum E — multi-timeframe trend + confirmation candle (frozen 2026-12-03, before any outcome statistic)
+
+Asked for by the user after the Scalper sold into a $110 rally on 3 Dec ("act like a pro trader: multi-timeframe,
+confirmation candles"). Same data, fills, costs, controls and verdict rule as Addendum C. Every signal is still
+decided on CLOSED candles; higher-timeframe values come from the last CLOSED candle of that timeframe.
+
+* Trend on a timeframe = EMA20 vs EMA50 of its closes (up when EMA20 > EMA50, down when below).
+* Scalp filter **S**: the trade direction must equal BOTH the M15 trend and the H1 trend. Time exit 60 minutes (and
+  16:55).
+* Intraday filter **I**: the trade direction must equal BOTH the H1 trend and the H4 trend. Time exit 240 minutes
+  (and 16:55). Target 2R for every base.
+* Confirmation **+C**: the base signal fires on candle j; candle j+1 must close beyond candle j's extreme in the trade
+  direction (buy: close[j+1] > high[j]; sell: close[j+1] < low[j]). Entry at candle j+1's close; the stop reference
+  becomes the most extreme of the base reference and candle j+1. No confirmation → no trade. The filter is checked on
+  the entry candle.
+* Bases (each candle that meets the rule is a signal; one open trade per row; entry candle 18:00–16:29 New York):
+  - PULL — Addendum C C2 (M5 EMA20 / EMA50 trend, dip to EMA20 and close back, stop ref = last 3 candles).
+  - DIP — the D2 failed-extreme rule with a 12-candle (1 hour) window, i.e. the end of a pullback: a new 1-hour low
+    whose next candle closes above that candle's high and up → buy (mirror sell). Stop ref = the extreme.
+  - SWEEP — Addendum C C1 (sweep of an M15 swing, close through the last M5 swing within 12 candles).
+  - BRK — Addendum C C3 (strong close through the last M5 swing with the M5 EMA trend). Stop ref = the candle.
+* Scalp targets: 1.5R (PULL, SWEEP, BRK), 2R (DIP). Rows: each base × {S, S+C, I, I+C} = 16 rows, all reported.
