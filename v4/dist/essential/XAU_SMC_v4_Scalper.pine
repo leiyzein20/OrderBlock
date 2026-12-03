@@ -22,8 +22,8 @@
 //  (research/reports/backtest_peak.md). M1 was not tested. Every decision is taken on CLOSED candles; the
 //  M15 swings come from closed M15 candles ([1] + lookahead_on). Nothing repaints. Not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Scalper v4.0-r8", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200)
-const string BUILD = "v4.0-r8"
+indicator("XAU v4 · Scalper v4.0-r9", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200)
+const string BUILD = "v4.0-r9"
 const string PHT   = "Asia/Manila"
 const string NY    = "America/New_York"
 
@@ -450,6 +450,17 @@ f_flush() =>
         S.xBar := -1
     true
 
+// A direction is allowed only when it agrees with both trend timeframes (or the filter is off).
+f_dOk(int d) => MD == 0 or (d == tA and d == tB)
+// Stop-hunt: the stop distance the signal would have (entry near the trigger level, stop beyond the spike), and
+// whether GET READY should be shown: the trade must be allowed by the trend AND its stop must fit your max risk.
+f_swStop(int d) => d == -1 ? math.max(S.psX + BUF + spr - S.psLv, MIN_STOP) : math.max(S.plLv + spr - (S.plX - BUF), MIN_STOP)
+f_swOk(int d) => f_dOk(d) and f_swStop(d) * k100 <= maxUsd
+f_swTx(int d) =>
+    string sd = d == -1 ? "SELL" : "BUY"
+    float lv = d == -1 ? S.psLv : S.plLv
+    not f_dOk(d) ? "price grabbed the stops, but a " + sd + " would be against the trend: no signal" : f_swOk(d) ? "get ready to " + sd + " if a candle closes " + (d == -1 ? "below " : "above ") + f_px(lv) : sd + " level " + f_px(lv) + " is too far from price: the stop would risk about $" + f_px(f_swStop(d) * k100) + ", over your $" + f_px(maxUsd) + ": skip"
+
 // ── GET READY marks (stop-hunt) ───────────────────────────────────────────────────────────────────────
 f_unwatch(int d) =>
     if d == -1
@@ -503,6 +514,8 @@ f_sweep() =>
             f_unwatch(-1)
             if onSW and okT and not f_busy(0)
                 f_open(0, -1, S.psX, na, TP_R, HOLD, "Price spiked above the high " + f_px(S.psQ) + " to grab the stops there, then fell back below " + f_px(S.psLv) + ". Buyers are trapped: SELL.", "price swept the M15 swing high " + f_px(S.psQ) + ", then closed below the last swing low " + f_px(S.psLv) + " (structure turned down). Stop above the spike high + $0.40.")
+        else if not f_swOk(-1)
+            f_unwatch(-1)
     if S.plE >= 0
         S.plX := math.min(S.plX, low)
         if bar_index > S.plE
@@ -513,6 +526,8 @@ f_sweep() =>
             f_unwatch(1)
             if onSW and okT and not f_busy(0)
                 f_open(0, 1, S.plX, na, TP_R, HOLD, "Price dipped below the low " + f_px(S.plQ) + " to grab the stops there, then climbed back above " + f_px(S.plLv) + ". Sellers are trapped: BUY.", "price swept the M15 swing low " + f_px(S.plQ) + ", then closed above the last swing high " + f_px(S.plLv) + " (structure turned up). Stop below the spike low − $0.40.")
+        else if not f_swOk(1)
+            f_unwatch(1)
     if not na(S.liqH) and high > S.liqH
         if not na(S.mL) and S.mL < S.liqH
             f_unwatch(-1)
@@ -520,7 +535,7 @@ f_sweep() =>
             S.psX := high
             S.psQ := S.liqH
             S.psE := bar_index + 12
-            if onSW and showW and not (one and TR.size() > 0) and not f_brk() and (MD == 0 or (tA < 0 and tB < 0))
+            if onSW and showW and not (one and TR.size() > 0) and not f_brk() and f_swOk(-1)
                 f_watch(-1)
         S.liqH := na
     if not na(S.liqL) and low < S.liqL
@@ -530,7 +545,7 @@ f_sweep() =>
             S.plX := low
             S.plQ := S.liqL
             S.plE := bar_index + 12
-            if onSW and showW and not (one and TR.size() > 0) and not f_brk() and (MD == 0 or (tA > 0 and tB > 0))
+            if onSW and showW and not (one and TR.size() > 0) and not f_brk() and f_swOk(1)
                 f_watch(1)
         S.liqL := na
     if not na(ph5)
@@ -707,8 +722,8 @@ f_now(int f) =>
     for t in TR
         if one or t.fam == f
             isOpen := true
-    string w = f == 8 ? "waiting for a new 2-hour high or low that fails (2-hour high " + f_px(hh24) + " · low " + f_px(ll24) + ")" : f == 0 ? (S.psE >= bar_index ? "get ready to SELL if a candle closes below " + f_px(S.psLv) : S.plE >= bar_index ? "get ready to BUY if a candle closes above " + f_px(S.plLv) : "waiting for price to grab the stops" + (na(S.liqH) ? "" : " above " + f_px(S.liqH)) + (na(S.liqH) or na(S.liqL) ? "" : " or") + (na(S.liqL) ? "" : " below " + f_px(S.liqL))) : f == 1 ? (S.bbS >= bar_index ? "price stretched UP: SELL if a candle closes back down inside" : S.bbL >= bar_index ? "price stretched DOWN: BUY if a candle closes back up inside" : "waiting for price to run too far, too fast") : f == 2 ? (trE == 0 ? "no trend" : trE == 1 ? "uptrend: waiting for a dip to the 20 EMA " + f_px(e20) : "downtrend: waiting for a rally to the 20 EMA " + f_px(e20)) : f == 3 ? "waiting for a strong candle through the last high / low" : f == 4 ? (S.rtD != 0 ? "broke " + f_px(S.rtL) + ": waiting for a retest" : "waiting for a break") : f == 5 ? (S.fbE >= 0 ? "BUY limit waiting at " + f_px(S.fbLim) : S.fsE >= 0 ? "SELL limit waiting at " + f_px(S.fsLim) : "waiting for a big candle that leaves a gap") : f == 6 ? (upT ? "uptrend: waiting for 3 red candles + 1 big green" : dnT ? "downtrend: waiting for 3 green candles + 1 big red" : "no clear moving-average trend") : (S.rN < 44 ? "range forms 00:00–04:00 New York" : S.arm == 1 ? "broke above " + f_px(S.rH) + ": SELL if a candle closes back inside" : S.arm == -1 ? "broke below " + f_px(S.rL) + ": BUY if a candle closes back inside" : "range " + f_px(S.rL) + "–" + f_px(S.rH) + ": waiting for a break")
-    isOpen ? "paused: a trade is open" : f_brk() ? "stopped for today" : not okT ? "no new signals around the daily close" : w
+    string w = f == 8 ? "waiting for a new 2-hour high or low that fails (2-hour high " + f_px(hh24) + " · low " + f_px(ll24) + ")" : f == 0 ? (S.psE >= bar_index ? f_swTx(-1) : S.plE >= bar_index ? f_swTx(1) : "waiting for price to grab the stops" + (na(S.liqH) ? "" : " above " + f_px(S.liqH)) + (na(S.liqH) or na(S.liqL) ? "" : " or") + (na(S.liqL) ? "" : " below " + f_px(S.liqL))) : f == 1 ? (S.bbS >= bar_index ? "price stretched UP: SELL if a candle closes back down inside" : S.bbL >= bar_index ? "price stretched DOWN: BUY if a candle closes back up inside" : "waiting for price to run too far, too fast") : f == 2 ? (trE == 0 ? "no trend" : not f_dOk(trE) ? "M5 trend is against the bigger trend: no signal" : trE == 1 ? "uptrend: waiting for a dip to the 20 EMA " + f_px(e20) : "downtrend: waiting for a rally to the 20 EMA " + f_px(e20)) : f == 3 ? "waiting for a strong candle through the last high / low" : f == 4 ? (S.rtD != 0 ? "broke " + f_px(S.rtL) + ": waiting for a retest" : "waiting for a break") : f == 5 ? (S.fbE >= 0 ? "BUY limit waiting at " + f_px(S.fbLim) : S.fsE >= 0 ? "SELL limit waiting at " + f_px(S.fsLim) : "waiting for a big candle that leaves a gap") : f == 6 ? (upT ? "uptrend: waiting for 3 red candles + 1 big green" : dnT ? "downtrend: waiting for 3 green candles + 1 big red" : "no clear moving-average trend") : (S.rN < 44 ? "range forms 00:00–04:00 New York" : S.arm == 1 ? "broke above " + f_px(S.rH) + ": SELL if a candle closes back inside" : S.arm == -1 ? "broke below " + f_px(S.rL) + ": BUY if a candle closes back inside" : "range " + f_px(S.rL) + "–" + f_px(S.rH) + ": waiting for a break")
+    isOpen ? "paused: a trade is open" : f_brk() ? "stopped for today" : not okT ? "no new signals around the daily close" : MD != 0 and not (tA * tB > 0) ? "paused: the trends disagree" : w
 var table T = table.new(f_pos(posSel), 1, 5, frame_color = color.new(chart.fg_color, 80), frame_width = 1, border_color = color.new(chart.fg_color, 90), border_width = 1)
 if barstate.islast and showPanel
     color bg = color.new(chart.bg_color, 10)
@@ -727,19 +742,21 @@ if barstate.islast and showPanel
     else if f_brk()
         nowTx := "DONE FOR TODAY: " + str.tostring(S.dLoss) + " losing trades.\nNo new signals until 18:00 New York (07:00 PHT in winter)."
         nowBg := color.new(cShort, 30)
-    else if S.cfBar == bar_index - 1 and S.cfBar >= 0
+    else if MD != 0 and not (tA * tB > 0)
+        nowTx := "NO SIGNAL: the " + (MD == 2 ? "H1 and H4" : "M15 and H1") + " trends disagree\nNo BUY or SELL until both point the same way. Wait."
+    else if S.cfBar == bar_index - 1 and S.cfBar >= 0 and f_dOk(S.cfD)
         nowTx := (S.cfD == 1 ? "⏳ BUY setup: waiting for confirmation\nBUY only if this candle closes above " + f_px(S.cfH) : "⏳ SELL setup: waiting for confirmation\nSELL only if this candle closes below " + f_px(S.cfL))
         nowBg := color.new(color.orange, 15)
-    else if onSW and S.psE >= bar_index
+    else if onSW and S.psE >= bar_index and f_swOk(-1)
         nowTx := "⚠ GET READY TO SELL\nonly if a candle closes below " + f_px(S.psLv)
         nowBg := color.new(color.orange, 15)
-    else if onSW and S.plE >= bar_index
+    else if onSW and S.plE >= bar_index and f_swOk(1)
         nowTx := "⚠ GET READY TO BUY\nonly if a candle closes above " + f_px(S.plLv)
         nowBg := color.new(color.orange, 15)
-    else if onBB and S.bbS >= bar_index
+    else if onBB and S.bbS >= bar_index and f_dOk(-1)
         nowTx := "⚠ GET READY TO SELL\nprice is stretched up: sell only if a candle closes back down inside the band"
         nowBg := color.new(color.orange, 15)
-    else if onBB and S.bbL >= bar_index
+    else if onBB and S.bbL >= bar_index and f_dOk(1)
         nowTx := "⚠ GET READY TO BUY\nprice is stretched down: buy only if a candle closes back up inside the band"
         nowBg := color.new(color.orange, 15)
     else if not okT

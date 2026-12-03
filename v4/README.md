@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r8, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r9, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r8** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r9** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,22 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r9 in short — no GET READY against the trend or with a stop you can't afford
+
+On 3 Dec (price 3,764, H1 up, H4 down) the panel said "⚠ GET READY TO SELL only if a candle closes below 3,720.63"
+although its own trend row said "trends disagree: no signals". r8 checked the trend before drawing GET READY marks on
+the chart but not in the panel. Also, the stop-hunt trigger is the last M5 swing low (high), which in a fast rally
+can be far away: that SELL would have needed a stop of about $46. r9 (display only; which signals fire is unchanged):
+
+* The panel's big row says **"NO SIGNAL: the H1 and H4 trends disagree"** when they disagree, and every setup line
+  says "paused: the trends disagree".
+* GET READY (panel and chart) only appears when the BUY / SELL it waits for is allowed by the trend **and** its stop
+  (from near the trigger level to beyond the spike) fits your max risk. Otherwise the Stop-hunt line says why, e.g.
+  "SELL level 3,720.63 is too far from price: the stop would risk about $46, over your $4.78: skip". A mark already on
+  the chart is removed when that becomes true.
+* "Waiting for confirmation" is only shown if the trend still allows that side; Trend dip says when the M5 trend is
+  against the bigger trend.
 
 ## r8 in short — trade only with the higher-timeframe trend, after a confirmation candle
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.0-r9 — Scalper: GET READY only with the trend and an affordable stop
+
+* Fix: the panel showed "⚠ GET READY TO SELL" while the H1 / H4 trends disagreed (the chart mark was already
+  guarded). New f_dOk / f_swOk / f_swStop / f_swTx: GET READY (panel and chart) needs the trend to allow that side and
+  the stop-hunt's stop (trigger level to the spike + $0.40 + spread, min $1.50) to fit the max risk; otherwise the
+  status line says why. NOW row: "NO SIGNAL: the trends disagree"; setup lines "paused: the trends disagree".
+* Display only: signal logic, stops and targets unchanged. Estimated size 20.0k inlined tokens.
+
 ## v4.0-r8 — Scalper: multi-timeframe trend filter and confirmation candle
 
 * Mode input (Intraday H1 + H4 / Scalping M15 + H1 / off) blocks every signal and GET READY mark against the trend;
