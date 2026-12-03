@@ -186,3 +186,57 @@ controls and verdict rule as Addendum C.
 * Rows: F_R8 (all of the above) and F_R8_NOSTOP (the same without the daily stop), both reported. Extra numbers, not
   part of the verdict: $ at 0.01 lot per trade, per day and per month; the worst day, worst month, longest losing
   run and the largest drop from a peak (in $ at 0.01 lot).
+
+## Addendum G — the user's documents and transcripts: untested setups, and signal frequency (frozen 2026-12-03, before any outcome statistic)
+
+Asked for by the user ("review all the documents, strategies, transcriptions I sent … the last signal was a week
+ago"). Inventory of every entry setup in the uploads (courses 1–3, unified strategy v4, reliability review, M5
+strategy, scalping review, 4 transcripts) and where each was already tested: SET-SWEEP simplified (base prereg),
+VP-A / VP-C and VP value-area rows (Addendum A), Asian range / NY60 / straddle (base), EMA pullback, momentum break,
+retest, FVG retrace, BB fade, sweep + MSS (B, C), peaks (D), multi-timeframe filters (E, F); 4HR, 3LS and 9MA only in
+the user's own review (not with these controls). Never tested: the order-block / zone chains (SET-OB, SD-C, Smart
+Risk A / B / C) and the IFVG entry. Same data, fills, costs, controls and verdict rule as Addendum C. Entry candle
+18:00–16:29 New York unless stated; one open trade per row; stop via the usual rule (reference extreme ∓ $0.40, at
+least $1.50); market entry at the trigger close.
+
+**Part 1 — zone chains.** Higher-timeframe (HTF) candles are resampled from M5 and used only after they close.
+HTF swings: 2 candles each side, usable once confirmed. A bullish HTF BOS = an HTF close above the latest confirmed
+HTF swing high not broken before (each swing broken once); mirror for bearish. At a bullish BOS on HTF candle p: leg
+low bar k = the lowest low of HTF candles p−10…p; the order block (OB) = the last down-close candle at k or up to 3
+candles before it; OB zone = [low of candle k, high of the OB candle]. No down-close candle → no OB. The leg's FVG =
+the first bullish HTF FVG (low[q] > high[q−2]) with k+2 ≤ q ≤ p; zone = [high[q−2], low[q]]. A zone becomes active on
+the first M5 candle after HTF candle p has closed and replaces the previous zone of that direction; it expires after
+96 M5 candles (M15 zones) or 288 (H1 zones). Before the tap, an M5 close below the zone bottom deletes it. Tap = the
+first M5 candle whose low reaches the zone top (with depth: top − depth × height). From the tap candle, a 12-candle
+window; the zone is used once. In the window an M5 close below the zone bottom cancels. Triggers: **MSS** = an M5
+close above the latest confirmed M5 swing high (2 each side) with the previous close at or below it; **IFVG** = the
+first M5 close above the top (low[k−2]) of the latest bearish M5 FVG (high[k] < low[k−2]) formed since the zone
+became active and not yet closed through. Stop reference = the lowest low since the tap. Target 2R, time exit 240
+minutes (and 16:55). Mirror everything for shorts. Rows:
+* G_A_OB15_IFVG — Smart Risk A: M15 BOS whose leg low swept the previous confirmed M15 swing low (leg low below the
+  latest swing low confirmed before bar k), M15 OB, any touch, IFVG trigger.
+* G_A_OB15_MSS — the same with the MSS trigger (closest to SET-SWEEP's full chain).
+* G_OB15_MSS — SET-OB: any M15 BOS (no sweep needed), M15 OB, MSS trigger.
+* G_B_OBH1_MSS — Smart Risk B / SD-C: the H1 BOS must be the 2nd bullish BOS in a row; H1 OB; tap needs 30% depth;
+  MSS trigger.
+* G_C_FVGH1_IFVG — Smart Risk C: an H1 CHoCH (a bullish BOS after 3 bearish BOS in a row); the FVG of its leg; any
+  touch; IFVG trigger.
+
+**Part 2 — transcript setups with these controls** (rules from the user's review §9, written there before this run):
+* G_4HR — range = M5 candles 00:00–04:00 New York (≥ 44 of 48). After 04:00 a close above the high arms a short
+  (below the low a long); a close beyond the other side replaces it; the extreme is tracked from the arming candle.
+  The next close strictly inside the range triggers; the setup is used. Stop = extreme ∓ $0.40 (min $1.50); 2R; flat
+  16:55; same gold day only. G_4HR_H1 — the same, taken only when the H1 trend (EMA20 vs EMA50) agrees.
+* G_3LS — SMMA (Wilder) 21 > 50 > 200, close > SMMA200, SMMA50 > SMMA50 12 candles ago, both gaps > 0.25 × ATR14,
+  RSI14 > 50; candles i−3…i−1 down with falling closes; candle i up, open ≤ close[i−1], close ≥ close[i−1] + 0.5 ×
+  (open[i−3] − close[i−1]). Stop = entry − 2 × candle i's range (min $1.50); target 1R; exit after 6 candles. Mirror.
+* G_9MA — SMA9 > SMA9 3 candles ago, close and SMA9 above SMA50, low ≤ SMA9 < close, candle is a bullish engulfing
+  (previous candle down, open ≤ previous close, close ≥ previous open) or a hammer (lower wick ≥ 2 × body, upper wick
+  ≤ body); 03:00–12:00 New York; stop = candle low − $0.40 (min $1.50); 1R; 2-hour exit. Mirror.
+
+**Part 3 — signal frequency.** The Addendum E bases with the **H1 trend only** (no H4), confirmation candle, 2R, 240
+minutes: G_BRK_H1C, G_PULL_H1C, G_SWEEP_H1C; and G_R10 = Addendum F's system with the H1-only filter (SWEEP + BRK +
+PULL, one trade at a time, stop after 2 losses a day).
+
+Extra numbers for every row (not part of the verdict): trades per day, share of gold days with at least one trade,
+the longest run of gold days with no trade, $ at 0.01 lot per trade.
