@@ -327,3 +327,59 @@ so no volume condition is tested.
   (K_RV_H1 without entries whose stop risk is over $4.78), K_RV_H1_CAP_T5 (as _CAP with a $5.00 target). 4 rows.
 * Default rule for the Scalper, fixed now: the new setup ships switched ON only if K_RV_H1 has net mean R ≥ −0.05
   (about break-even, like the setups already on); otherwise it ships OFF with its record shown.
+
+## Addendum L — volume: GLD exchange volume at the bait, climax, absorption, delta, breakouts, volume profile (frozen 2026-12-04, before any outcome statistic)
+
+Asked for by the user ("how can you know and verify volume strategies"). The XAU/USD feed has no volume, so volume
+comes from the SPDR Gold Shares ETF (GLD), whose shares are traded on a US exchange with real, reported volume.
+Prices, fills, costs, controls (placebo = same New York clock minute on 20 other gold days; mirror), the dev / 2026
+split and the CANDIDATE rule are those of Addendum C. Rules frozen now, before any volume statistic was computed
+against trade outcomes (the only checks run so far: row counts, time alignment and the GLD / XAU price ratio).
+
+**Data**
+* GLD 5-minute bars, regular hours only (09:30–15:55 bar opens, New York), Twelve Data, 2023-12-01 → 2026-12-03
+  (`data/gld_m5_utc.csv`, built by `tools/gld_merge.py`, 58,506 bars, 754 sessions). Each bar is matched to the
+  XAU/USD candle with the same UTC open time. So every volume condition can only be true while GLD trades:
+  22:30–05:00 Philippine time (21:30–04:00 during US daylight saving).
+* GLD 1-minute bars, regular hours (`data/gld_m1_utc.csv`, same tool) for the delta.
+* RVt[j] = GLD volume of candle j ÷ the mean GLD volume in the same New York clock slot over the previous 20 sessions
+  that have that slot (at least 10 needed, past data only). Undefined → every condition using it is false.
+* dr[j] (delta ratio) = (up − down) ÷ (up + down) over the five GLD 1-minute bars inside candle j; a 1-minute bar's
+  volume is "up" if it closes above its open, "down" if below; if close = open it follows the previous 1-minute close
+  (unchanged: half each). All five bars must exist, else undefined.
+* L / H, ATR, EMA20 and the H1 trend exactly as Addendum K (L = lowest low of candles j−48 … j−3).
+
+**Rows** (entry at the close of candle j; stop = the shared `_stops`: the reference extreme − $0.40, at least $1.50;
+target 2R; time exit 240 minutes and 16:55; one open trade per row; not 16:30–18:00 New York)
+1. L_K_RTH — Addendum K_RV_H1 signals on candles that have RVt (baseline for rows 2–4, no volume condition).
+2. L_K_VHI — L_K_RTH with max(RVt[j], RVt[j−1]) ≥ 1.5 ("big volume at the bait").
+3. L_K_VLO — L_K_RTH with max(RVt[j], RVt[j−1]) < 1.0 ("quiet dip").
+4. L_K_DLT — L_K_RTH with dr[j] ≥ +0.2 for a BUY (≤ −0.2 for a SELL).
+5. L_CLX — volume climax at the 4-hour extreme: RVt[j] ≥ 3, low[j] ≤ L + 0.5·ATR, close[j] ≥ low[j] + 0.6·range[j]
+   → BUY, reference = low[j]; mirror for SELL. Both sides.
+6. L_CLX_H1 — L_CLX in the H1 trend direction only.
+7. L_ABS — absorption (big effort, small result): RVt[j] ≥ 2, range[j] ≤ 0.6·ATR, low[j] ≤ L + 0.5·ATR, close[j] ≥
+   the candle's midpoint → BUY, reference = low[j]; mirror. Both sides.
+8. L_DLT_SW — delta at a sweep: low[j] < L, close[j] > L, dr[j] ≥ +0.3 → BUY, reference = low[j]; mirror. Both sides.
+9. L_BRK — breakout without volume (baseline for 10): close[j] > the highest high of candles j−12 … j−1, body ≥ 50% of
+   the range, H1 trend up, candle j has RVt → BUY, reference = low[j]; mirror.
+10. L_VBRK — L_BRK with RVt[j] ≥ 2.
+11. L_VP — value-area rejection on the previous GLD session's volume profile: each XAU candle of that session spreads
+    its GLD volume evenly over $0.50 price bins from its low to its high; POC = the biggest bin; value area = 70 % of
+    the volume, grown from the POC by adding the bigger neighbouring bin. Levels are live from the end of that session
+    to the end of the next one (all hours). BUY: the first candle of the period whose low ≤ VAL while the previous
+    close > VAL starts the touch; within that candle and the next 5, the first green candle closing above VAL → BUY,
+    reference = the lowest low since the touch. SELL mirror at VAH. One touch per level per period.
+12. L_VP_H1 — L_VP in the H1 trend direction only.
+13. L_SYS_RTH — the Scalper default system (Addendum J base: SWEEP + BRK + PULL, H1 trend on signal and entry candle,
+    confirmation candle, 2R, 240 minutes, stop after 2 losing trades a day) — its trades whose signal candle has RVt
+    (baseline for 14–15). The filter is applied to the finished trade list.
+14. L_SYS_VHI — L_SYS_RTH trades with RVt[signal candle] ≥ 1.5.
+15. L_SYS_VLO — L_SYS_RTH trades with RVt[signal candle] < 1.0.
+
+**Ship rule for the Scalper, fixed now.** A row is added switched ON only if its verdict is CANDIDATE (for the filter
+rows 2–4, 10, 14–15 the filtered row itself must be CANDIDATE, not just better than its baseline). It would read GLD
+volume with `request.security("AMEX:GLD", "5", volume)` (and `request.security_lower_tf` for the delta), so it
+could only fire during GLD hours. If no row is CANDIDATE, no volume rule is added and the tick-volume number on the
+signal boxes stays information only. 15 rows are tested, so one passing by luck is possible; that is reported with
+the result. Results are reported either way.
