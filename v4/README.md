@@ -1,21 +1,48 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r4, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r5, Essential bundle)
 
-Four TradingView indicators that follow the **unified v4 rulebook**. Signals decides the SWEEP trades; Volume &
-Zones runs the volume-profile and **scalp practice** setups; Map and Sessions only draw context.
+Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
+session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
+Sessions only draw context.
 
 | File (dist/essential/) | Name on the chart | Job |
 |---|---|---|
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r5** | BUY / SELL entries on the M5 chart in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
-Your plan (Essential) allows 5 indicators per chart, so all four fit.
+Your plan (Essential) allows 5 indicators per chart, so all five fit.
 
-> **Not compiled here.** TradingView's Pine Editor is the only compiler. All four files passed a syntax parse and
+> **Not compiled here.** TradingView's Pine Editor is the only compiler. All five files passed a syntax parse and
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r5 in short — Scalper: entries in every session, no H4 / H1 gate
+
+**Why a new script.** Signals only shows a SWEEP trade when H4 and H1 agree, and it has no validated setup, so in
+"Validated only" it stays empty and in Practice it is marked practice. You asked for entries for scalping and intraday
+on a real account. Signals is close to TradingView's size limit, so the entries live in a fifth script, **XAU v4
+Scalper** (add it on the **M5** chart). It never waits for H4 or H1: the only trend filter, where a setup uses one, is
+the M5 EMA20 / EMA50 (or the SMMA 21 / 50 / 200 for 3LS).
+
+| Setup | Entry rule (short) | 3-year test after a $0.30 spread | Default |
+|---|---|---|---|
+| **SWEEP** | Price trades beyond the last M15 swing (stops taken) → ⚠ WATCH mark; within 12 candles a close through the last M5 swing the other way → entry. Stop beyond the sweep extreme + $0.40, target 1.5R, out after 60 min. | 1,908 trades (≈ 2.5 a day), 45% won, −0.06R; median stop $9.35 | on |
+| **BB-FADE** | Close outside BB(20, 2) with RSI(7) ≥ 80 / ≤ 20, then within 3 candles a candle closes back inside → fade to the middle band. | 3,954 trades, 39% won, −0.05R (+0.04R before costs; break-even spread ≈ $0.14) | on |
+| PULL | EMA20 / EMA50 trend; a candle dips to EMA20 and closes back on the trend side. | 10,417 trades, 41% won, −0.08R | off |
+| RALLY | Strong candle closes through the last M5 swing with the EMA trend. | 7,718 trades, 40% won, −0.07R | off |
+| RETEST | That break, then a retest of the level that holds within 12 candles. | 2,102 trades, 37% won, −0.13R | off |
+| FVG | Buy / sell limit at the edge of a gap left by a candle with body ≥ ATR. | 10,793 trades, 40% won, −0.11R | off |
+| 3LS | Three-line strike in a fanned SMMA 21 / 50 / 200 trend (The Moving Average). | 389 trades, 48% won, −0.015R (your review) | off |
+| 4HR | False breakout of the 00:00–04:00 New York range (Data Trader). | 998 trades, 26% hit 2R, −0.07R (your review) | off |
+
+Rules: research/prereg_v4.md Addendum C, frozen before the run; results: research/reports/backtest_scalp_all.md.
+**None of these made money after a $0.30 spread**, and none is called proven or validated. Every label shows its
+record, your risk in dollars and ✓ / ✗ against your max risk (3% of $159.34 = $4.78 at 0.01 lot). If you also run
+Volume & Zones, switch its *Scalp practice setups* off: the Scalper's PULL / RALLY / RETEST are the same ideas without
+the H1 filter.
 
 ## r4 in short — scalping, and why the bar says "TESTING"
 

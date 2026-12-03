@@ -1,5 +1,16 @@
 # Changelog
 
+## v4.0-r5 — Scalper: entry signals in every session, no H4 / H1 gate
+
+* **New XAU v4 Scalper** (dist/essential/XAU_SMC_v4_Scalper.pine), the fifth indicator: BUY / SELL entries on closed
+  M5 candles with entry, stop, target, risk in $ (✓ / ✗ against the account's max risk) and each setup's test record
+  in the label and tooltip; SWEEP watch marks; one alert stream for watch, entry and exit; panel with what each setup
+  is waiting for, results on the loaded chart and the last signal in PHT.
+* Eight setups (prereg_v4.md Addendum C, frozen before the run; research/xauval/families_scalp3.py and
+  run_backtest_scalp_all.py; reports/backtest_scalp_all.md): SWEEP, BB-FADE (on), PULL, RALLY, RETEST, FVG (off),
+  plus 3LS and 4HR from the strategy review document (off). All lose after a $0.30 spread; none is called validated.
+* Signals, Map, Sessions and Volume & Zones unchanged.
+
 ## v4.0-r4 — scalp practice setups; screenshot fixes
 
 * **Scalping families** (prereg_v4.md Addendum B, frozen before the run; reports/backtest_scalp.md): SC_PULL (trend
