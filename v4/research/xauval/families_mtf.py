@@ -99,7 +99,7 @@ BASES = {"PULL": (pull_raw, 1.5), "DIP": (dip_raw, 2.0), "SWEEP": (sweep_raw, 1.
 def mtf(f, s=SPREAD, base="PULL", mode="S", confirm=False, fam=""):
     gen, tp_scalp = BASES[base]
     T = _htf_trends(f)
-    a, b = ("M15", "H1") if mode == "S" else ("H1", "H4")
+    a, b = ("M15", "H1") if mode == "S" else ("H1", "H1") if mode == "H" else ("H1", "H4")   # H = H1 only (Addendum G)
     hold = 60 if mode == "S" else 240
     tp_r = tp_scalp if mode == "S" else 2.0
     h, l, c = f["h"], f["l"], f["c"]
@@ -138,7 +138,7 @@ def families_mtf():
 COMBO = ("SWEEP", "BRK", "PULL")      # the script stores the first of these that fires on a candle
 
 
-def combo(f, s=SPREAD, stop_after=2, fam="F_R8"):
+def combo(f, s=SPREAD, stop_after=2, fam="F_R8", tf=("H1", "H4")):
     """SWEEP + BRK + PULL, Intraday filter (H1 + H4) on the signal and the entry candle, confirmation candle, 2R,
     240-minute exit, one trade at a time, no new entry after `stop_after` losing trades in a gold day (None = off)."""
     T = _htf_trends(f)
@@ -151,12 +151,12 @@ def combo(f, s=SPREAD, stop_after=2, fam="F_R8"):
         je = j + 1
         if j == stored_j or j < busy or je >= n - 1:
             continue
-        if not _ok_time(f, j) or T["H1"][j] != d or T["H4"][j] != d:
+        if not _ok_time(f, j) or T[tf[0]][j] != d or T[tf[1]][j] != d:
             continue
         if stop_after is not None and losses.get(gd[j], 0) >= stop_after:
             continue
         stored_j = j                              # this candle's pending setup; later bases on it are ignored
-        if not _ok_time(f, je) or T["H1"][je] != d or T["H4"][je] != d:
+        if not _ok_time(f, je) or T[tf[0]][je] != d or T[tf[1]][je] != d:
             continue
         if stop_after is not None and losses.get(gd[je], 0) >= stop_after:
             continue
