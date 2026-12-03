@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.0-r6 — Scalper: plain BUY / SELL signals, M1 or M5
+
+* Big ▲ BUY / ▼ SELL marker on the closed candle plus a box with entry, one plain-language reason, stop loss, take
+  profit, risk / win in $ and ✓ / ✗; the marker keeps the result when the trade ends (last 30).
+* Panel top row: trade open / GET READY / NO SIGNAL: WAIT. Plain setup names. Results on the chart in $.
+* New input "One trade at a time" (default on). Runs on M1 or M5 (M1 untested, flagged). Rules unchanged.
+
 ## v4.0-r5 — Scalper: entry signals in every session, no H4 / H1 gate
 
 * **New XAU v4 Scalper** (dist/essential/XAU_SMC_v4_Scalper.pine), the fifth indicator: BUY / SELL entries on closed

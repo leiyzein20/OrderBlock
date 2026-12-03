@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r5, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r6, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r5** | BUY / SELL entries on the M5 chart in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r6** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,19 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r6 in short — plain BUY / SELL, M1 or M5
+
+* Every signal is a big **▲ BUY** or **▼ SELL** on the candle that closed, plus a box: "SELL NOW at …", **one
+  sentence why** (e.g. "Price shot up too far, too fast and this candle turned back down"), stop loss, take profit,
+  risk / win in $ at your lot, ✓ or ✗ against your max risk. Hover for the exact rule and the test record.
+* The panel's top row says what to do now: **▲ BUY / ▼ SELL trade open** (with its levels), **⚠ GET READY**
+  (only if a candle closes beyond a price), or **NO SIGNAL: WAIT**.
+* Setup names in plain words: Stop-hunt (was SWEEP), Snap-back (was BB-FADE), Trend dip, Breakout, Retest, Gap fill,
+  3-candle, Fake breakout.
+* **One trade at a time** (on by default): no new signal while one is open, so a BUY and a SELL never show together.
+* Runs on **M1 or M5**. Only M5 was tested; on M1 the panel and tooltips say so.
+* When a trade ends, its arrow stays with the result (e.g. "SELL ✓ +$4.10"); the last 30 are kept.
 
 ## r5 in short — Scalper: entries in every session, no H4 / H1 gate
 
