@@ -52,6 +52,45 @@ average. Information only: on IC Markets it counts price changes, not contracts,
 volume, so no volume rule could be tested. A volume footprint (buy vs sell volume at each price) needs real exchange
 volume and TradingView's footprint data (`request.footprint`), which is not available on the Essential plan.
 
+## Volume, tested (Addendum L) — no volume rule passed, so the Scalper is unchanged (still r13)
+
+The XAU/USD test data has no volume and IC Markets' XAUUSD volume is tick volume (price changes, not contracts). So
+the test used the gold ETF **GLD**, which trades on a US exchange with real share volume: 3 years of 5-minute and
+1-minute bars from Twelve Data (data/README.md). Its 5-minute moves track spot gold closely (correlation 0.87). Its
+volume exists only 09:30–16:00 New York = **22:30–05:00 Philippine time** (21:30–04:00 in US summer), so every
+volume rule can only fire then. Dukascopy's 24-hour tick data was tried first; its server refused the download
+("Too Many Requests").
+
+15 rules were written down and committed before any result was computed (prereg_v4.md Addendum L), then tested on
+every candle from Dec 2023 to Dec 2026 against random entries at the same clock time and against the same trades taken
+the other way (research/reports/backtest_vol.md). "Volume" = the candle's volume ÷ its normal volume at that time of
+day; "delta" = buy volume minus sell volume from the 1-minute bars inside the candle (the closest thing to a footprint
+that bar data allows).
+
+| Idea | Trades | Won | Average a trade (R) | Verdict |
+|---|---|---|---|---|
+| Bait reversal (r13 setup), US hours, no volume check | 1,125 | 35% | −0.064 | RESEARCH |
+| … only when volume is big (≥ 1.5× normal) | 359 | 36% | −0.050 | RESEARCH |
+| … only when volume is quiet (< 1× normal) | 717 | 35% | −0.053 | RESEARCH |
+| … only when the candle's delta shows buyers (sellers for a sell) | 790 | 37% | −0.013 | RESEARCH |
+| Volume climax (≥ 3× normal) at the 4-hour low / high | 337 | 32% | −0.078 | RESEARCH |
+| … with the H1 trend | 139 | 36% | +0.023 | RESEARCH (fails the cost, random and reverse checks) |
+| Absorption (big volume, small candle) at the 4-hour low / high | 128 | 25% | −0.241 | RESEARCH |
+| Delta at a sweep (low taken, buyers' delta ≥ 0.3) | 1,201 | 36% | −0.014 | RESEARCH |
+| 1-hour breakout with the H1 trend, no volume check | 1,736 | 36% | −0.020 | RESEARCH |
+| … only with volume ≥ 2× normal | 454 | 36% | −0.008 | RESEARCH |
+| Volume profile: rejection at yesterday's value-area low / high | 733 | 35% | −0.093 | RESEARCH |
+| … with the H1 trend | 373 | 34% | −0.120 | RESEARCH |
+| Scalper default signals in US hours | 307 | 41% | −0.021 | RESEARCH |
+| … only when the signal candle's volume is big (≥ 1.5×) | 55 | 44% | +0.093 | RESEARCH (55 trades in 3 years; 2026 −0.236) |
+| … only when it is quiet (< 1×) | 207 | 40% | −0.076 | RESEARCH |
+
+What it means: in this test, adding volume changed the results by a few hundredths of R. Big volume at a dip did not
+tell the dips that turned (like 3,648 on 3 Dec) apart from the ones that kept falling. No row beat random entries at the
+same times by the required margin (best t = 1.50, needed 2). By the rule fixed before the run, no volume rule is added
+and the "tick vol" number on the signal boxes stays information only. Limits: one volume source (GLD, US hours only),
+one set of thresholds, 3 years.
+
 ## r12 in short — no BUY / SELL with a stop your account can't take; $5 target
 
 On 3 Dec 2026 at 22:32 PHT the Scalper drew a Trend dip BUY at 3,757.41 with the stop at 3,738.03: $19.38 at 0.01

@@ -1,5 +1,15 @@
 # Changelog
 
+## Research after v4.0-r13 — volume (Addendum L); no Pine change
+
+* Data: GLD 5-minute (58,506 bars) and 1-minute (289,444 bars) regular-hours bars with exchange volume, Twelve Data,
+  Dec 2023 → Dec 2026 (`research/tools/gld_merge.py`, `research/data/README.md`). Dukascopy refused the download (HTTP
+  429 on every request).
+* prereg_v4.md Addendum L (15 rows: bait reversal × volume / delta, climax, absorption, delta at a sweep, breakout ×
+  volume, previous-session value area, Scalper defaults × volume), `research/xauval/families_vol.py`,
+  `run_backtest_liq vol`, `research/reports/backtest_vol.md`. All 15 RESEARCH; none beats the placebo at t ≥ 2. By the
+  frozen rule nothing is added to the Scalper.
+
 ## v4.0-r13 — Scalper: r11 defaults again; Bait reversal setup (off); tick volume on signals
 
 * Defaults back to r11: "Skip signals whose stop is bigger than my max risk" off, "Take profit in $" 0 (2 × risk).
