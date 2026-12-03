@@ -1,7 +1,7 @@
 """Liquidity limit ("sniper") entries (prereg_v4.md Addendum H) and, with the argument `reclaim`, reclaim entries at
 the same pools (Addendum I). Same data and verdict rule as run_backtest.py.
 
-Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim | small | rev]
+Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim | small | rev | vol]
 Outputs: v4/research/reports/backtest_liq.json / .md (or backtest_reclaim.json / .md)"""
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from .xauval.families_scalp3 import SESSIONS, session_of
 from .xauval.families_liq import families_liq, families_reclaim
 from .xauval.families_mtf import families_small
 from .xauval.families_rev import families_rev
+from .xauval.families_vol import families_vol
 from .xauval.features import build
 from .xauval.stats import summary
 
@@ -39,7 +40,7 @@ def main():
     df, _ = drop_filler_days(df)
     f = prep(df, build(df))
     results = []
-    for name, gen in {"liq": families_liq, "reclaim": families_reclaim, "small": families_small, "rev": families_rev}[tag]().items():
+    for name, gen in {"liq": families_liq, "reclaim": families_reclaim, "small": families_small, "rev": families_rev, "vol": families_vol}[tag]().items():
         r = evaluate(f, name, gen)
         tr = gen(f, 0.30)
         rs = np.array([t["r"] for t in tr])
@@ -70,10 +71,16 @@ def main():
                    "results": results}, fh, indent=1, default=float)
     L = ["# Backtest — " + {"liq": "liquidity limit (\"sniper\") entries", "reclaim": "reclaim entries at liquidity pools",
                             "small": "affordable stops and a $5 target (Addendum J)",
-                            "rev": "bait reversal at a recent low / high (Addendum K)"}[tag]
+                            "rev": "bait reversal at a recent low / high (Addendum K)",
+                            "vol": "volume rules with GLD exchange volume (Addendum L)"}[tag]
          + ", XAU/USD M5 "
          + str(df.index[0])[:10] + " → " + str(df.index[-1])[:10], "",
-         ("Rules: prereg_v4.md Addendum K (frozen before these numbers were computed). Engulfing or hammer closing back "
+         ("Rules: prereg_v4.md Addendum L (frozen before these numbers were computed). Volume = GLD (SPDR Gold Shares) "
+          "regular-hours exchange volume matched to the XAU/USD candle with the same open time, so volume conditions can "
+          "only be true 09:30–16:00 New York (22:30–05:00 Philippine time, an hour earlier in US summer). RVt = volume "
+          "÷ its average at the same clock time over the previous 20 sessions; delta from GLD 1-minute bars. 15 rows "
+          "tested, so one CANDIDATE by luck is possible." if tag == "vol" else
+          "Rules: prereg_v4.md Addendum K (frozen before these numbers were computed). Engulfing or hammer closing back "
           "above (below) the 4-hour low (high) after a dip below (above) the M5 20 EMA; entry at that close, stop under "
           "the bait extreme." if tag == "rev" else
           "Rules: prereg_v4.md Addendum J (frozen before these numbers were computed). The Scalper r10 default system "

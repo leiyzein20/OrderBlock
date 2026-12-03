@@ -64,3 +64,25 @@ python3 v4/research/tools/td_merge.py path/to/mcp-Twelve_Data-get_time_series-*.
 The inputs are the JSON dumps (`{"result": "<csv>"}`) that the harness saved
 for the large `get_time_series` responses. Use only the XAU/USD 5min dumps; the
 script rejects rows whose timestamps are not on 5-minute marks.
+
+## gld_m5_utc.csv and gld_m1_utc.csv (volume, Addendum L)
+
+GLD (SPDR Gold Shares ETF) 5-minute and 1-minute bars **with exchange volume**, regular US hours only (bar opens
+09:30–15:55 New York), in UTC. Not committed (`*.csv` is ignored). Rebuild with `tools/gld_merge.py`.
+
+- **Why GLD:** the XAU/USD feed has no volume, and a CFD broker's XAUUSD volume (IC Markets on TradingView) is tick
+  volume: the number of price changes, not contracts. GLD holds physical gold and trades on a US exchange with real,
+  reported share volume. Its 5-minute moves track XAU/USD closely (return correlation 0.87 at the same time stamp,
+  0.06 and 0.00 one bar either side), and XAU/USD has been 10.79–10.92 × the GLD price (1st–99th percentile).
+- **Source:** Twelve Data `time_series`, symbol `GLD`, `interval` 5min (13 requests of 85 calendar days,
+  2023-12-01 → 2026-12-03, 58,506 bars, 754 sessions, 78 bars a full session) and 1min (16-calendar-day requests,
+  2023-12-12 → 2026-12-03). Fetched through the Twelve Data MCP connector on 2026-12-03 / 04 (Philippine time).
+  Timestamps are New York wall-clock time and are converted to UTC with `zoneinfo`.
+- **Limit:** GLD trades only 09:30–16:00 New York (22:30–05:00 Philippine time; 21:30–04:00 during US daylight
+  saving). Outside those hours there is no volume in these files. Half-day sessions (24 Dec, the day after
+  Thanksgiving) have fewer bars.
+- **Columns:** `time_utc,open,high,low,close,volume` (GLD prices, not gold prices).
+
+Dukascopy (`datafeed.dukascopy.com`) was tried first for 24-hour XAUUSD tick volume. Its tick files decode fine
+(about 25,000 ticks an hour on 3 Dec 2026), but the service answered "429 Too Many Requests" to every request from
+this cloud machine, even one request a second, so 3 years (about 17,000 hourly files) could not be downloaded.
