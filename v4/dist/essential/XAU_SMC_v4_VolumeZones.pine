@@ -1,34 +1,61 @@
 // This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 //@version=6
 // =====================================================================================================
-// XAU v4 · Volume & Zones — Course 3 context for intraday XAUUSD (display only: no signals, no alerts).
+// XAU v4 · Volume & Zones — Course 3 volume context + volume-profile PRACTICE setups for intraday XAUUSD.
 //  • The prior gold day's volume profile (unified v4 §8): POC, 70% value area (VAH / VAL), the main
 //    high-volume node (HVN) and the low-volume nodes (LVN) beside it, and naked POCs of earlier days.
-//    Built once at the 17:00 New York roll from closed chart bars. On spot gold the "volume" is your
-//    broker's TICK volume, not exchange volume: a POC $0.50 away from another feed's POC is noise.
+//    Built once at the 17:00 New York roll from closed chart bars. Default: TIME AT PRICE (each candle
+//    weighs 1), the profile the backtest used, because the test data has no volume. "Chart tick volume"
+//    uses your broker's tick volume instead (not exchange volume).
 //  • H1 supply and demand zones (DEF-SD): a base of small candles, a big leg-out candle that breaks the
 //    last swing and leaves a gap. States: fresh → tapped → 30% mitigated; removed when an H1 candle body
 //    closes beyond the far edge.
-//  Evidence (research report): no published controlled test of POC, value-area, HVN/LVN or S&D-zone rules
-//  exists on any market (grade C). These are context, not signals. Every decision is taken on closed
-//  candles; H1 data is read with [1] + lookahead_on, so nothing repaints.
+//  • r3: four volume-profile PRACTICE setups on the M5 chart, each with the explanation and its backtest
+//    record (XAU/USD M5, Dec 2023 – Nov 2026, prereg_v4.md Addendum A, reports/backtest_vp.md):
+//      VP-BRK  value-area breakout with the H4 + H1 trend — passed the pre-set checks but is FRAGILE
+//      VP-80   the 80% rule — failed (2026 negative, no better than random entries)
+//      VP-POC  Data Trader's video rule 1 (prior POC bounce) — failed (−0.29R per trade)
+//      VP-REV  value-area rejection — failed (−0.05R per trade)
+//    A trade is drawn with entry / stop / target, managed on closed candles (stop, target, or 16:55 New
+//    York) and deleted when it ends; a small result tag stays. Optional [PRACTICE] alerts.
+//  • Speed row (this hour's ATR vs the same hour on the last 20 days) and Account row (largest stop your
+//    risk allows) — moved here from Signals in r3.
+//  Every decision is taken on closed candles; H1 / H4 data is read with [1] + lookahead_on, so nothing
+//  repaints. Educational tool, not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Volume & Zones v4.0-r2", "XAU v4 V&Z", overlay = true, max_boxes_count = 120, max_lines_count = 120, max_labels_count = 60)
-const string BUILD = "v4.0-r2"
+indicator("XAU v4 · Volume & Zones v4.0-r3", "XAU v4 V&Z", overlay = true, max_boxes_count = 120, max_lines_count = 150, max_labels_count = 100)
+const string BUILD = "v4.0-r3"
 const string NY    = "America/New_York"
 const int    HOUR  = 3600000
+const string SRC_T = "Time at price (as backtested)"
+const string SRC_V = "Chart tick volume"
 
 // ── Inputs ────────────────────────────────────────────────────────────────────────────────────────────
 const string G1 = "Volume profile (prior gold day)"
 bool   showVP    = input.bool(true, "Show the prior gold day's profile levels", group = G1)
-string vpSrc     = input.string("Chart tick volume", "Volume source", options = ["Chart tick volume", "Time only"], group = G1, tooltip = "VP-02. Chart tick volume: each candle weighs its volume. Time only: each candle weighs 1 (a time-at-price profile that needs no volume). If more than 20% of the day's candles have no volume, the day is built Time only and tagged 'no volume'.")
-int    vpRows    = input.int(60, "Price rows", minval = 20, maxval = 150, group = G1)
+string vpSrc     = input.string(SRC_T, "Profile built from", options = [SRC_T, SRC_V], group = G1, tooltip = "VP-02. Time at price (default): each candle weighs 1 — the profile the backtest used (the test data has no volume). Chart tick volume: each candle weighs your broker's tick volume; if more than 20% of the day's candles have no volume, the day is built from time anyway and tagged 'no volume'.")
+int    vpRows    = input.int(60, "Price rows", minval = 20, maxval = 150, group = G1, tooltip = "The setups were tested with 60 rows and a 70% value area.")
 float  vpVA      = input.float(70.0, "Value area %", minval = 50.0, maxval = 90.0, step = 1.0, group = G1)
 bool   showNodes = input.bool(true, "Main HVN and the LVNs beside it", group = G1)
 int    keepNaked = input.int(5, "Naked POCs kept", minval = 0, maxval = 10, group = G1, tooltip = "VP-09: an earlier day's POC that no later candle has touched. Its line stops at the candle that touches it.")
 color  cPoc      = input.color(#E040FB, "Colours: POC / value area / HVN", group = G1, inline = "vc")
 color  cVA       = input.color(#B388FF, "", group = G1, inline = "vc")
 color  cHvn      = input.color(#7C4DFF, "", group = G1, inline = "vc")
+const string G3 = "Practice setups (M5 chart only)"
+bool   setOn     = input.bool(true, "Run the volume-profile practice setups", group = G3, tooltip = "PRACTICE: none of these is a proven signal. Each label shows the setup's backtest record. They need an M5 chart and one complete gold day of M5 candles (at least 150).")
+bool   onBRK     = input.bool(true, "VP-BRK  value-area breakout with the H4 + H1 trend (passed the checks, fragile)", group = G3)
+bool   on80      = input.bool(true, "VP-80  80% rule (failed the checks)", group = G3)
+bool   onPOC     = input.bool(true, "VP-POC  Data Trader video rule 1: prior POC bounce (failed)", group = G3)
+bool   onREV     = input.bool(false, "VP-REV  value-area rejection (failed)", group = G3)
+bool   showRes   = input.bool(true, "Keep a small result tag where each practice trade ended (last 12)", group = G3)
+bool   pAlerts   = input.bool(false, "[PRACTICE] alerts on entry and exit", group = G3, tooltip = "Create ONE alert on this script with 'Any alert() function call'. Messages start with [PRACTICE].")
+color  cLong     = input.color(#26A69A, "Long / short colour", group = G3, inline = "lc")
+color  cShort    = input.color(#EF5350, "", group = G3, inline = "lc")
+const string G4 = "Account and costs"
+float  equity    = input.float(159.34, "Account equity ($)", minval = 1.0, step = 1.0, group = G4)
+float  riskPct   = input.float(3.0, "Max risk per trade (%)", minval = 0.1, maxval = 10.0, step = 0.1, group = G4)
+float  lotSz     = input.float(0.01, "Lot size (1 lot = 100 oz)", minval = 0.01, step = 0.01, group = G4)
+float  spr       = input.float(0.30, "Spread ($)", minval = 0.0, step = 0.01, group = G4, tooltip = "The chart shows BID prices: a long buys at bid + spread, a short buys back at bid + spread. The test used $0.30 (and $0.75 as a stress test).")
 const string G2 = "Supply & demand zones (H1)"
 bool   showSD    = input.bool(true, "Show H1 supply / demand zones", group = G2)
 float  sdLegATR  = input.float(1.2, "Leg-out candle range at least (x ATR14)", minval = 0.5, maxval = 3.0, step = 0.1, group = G2)
@@ -42,18 +69,29 @@ color  cDem      = input.color(#26A69A, "Demand / supply colour / fill transpare
 color  cSup      = input.color(#EF5350, "", group = G2, inline = "sc")
 int    sdFill    = input.int(88, "", minval = 0, maxval = 100, group = G2, inline = "sc")
 string txtSel    = input.string("Small", "Text size", options = ["Tiny", "Small", "Normal"])
+string posSel    = input.string("Top left", "Panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"])
+bool   learn     = input.bool(true, "Coach row: explain the latest setup in plain words")
 string TS        = txtSel == "Tiny" ? size.tiny : txtSel == "Normal" ? size.normal : size.small
 color  C_NONE    = color.new(#000000, 100)
 
-bool conf  = barstate.isconfirmed
-bool okTF  = timeframe.in_seconds() <= 900
-bool okH1  = timeframe.in_seconds() <= 3600
+bool  conf   = barstate.isconfirmed
+bool  okTF   = timeframe.in_seconds() <= 900
+bool  okH1   = timeframe.in_seconds() <= 3600
+bool  isM5   = timeframe.isminutes and timeframe.multiplier == 5
 f_px(float x) => str.tostring(x, "#,##0.00")
 f_gd(int t) =>
     int tt = t + 7 * HOUR
     year(tt, NY) * 10000 + month(tt, NY) * 100 + dayofmonth(tt, NY)
-int  gdK   = f_gd(time)
-bool newGD = bar_index > 0 and gdK != gdK[1]
+int   gdK    = f_gd(time)
+bool  newGD  = bar_index > 0 and gdK != gdK[1]
+// New York minute of the candle's open; killzones and the 16:55 exit exactly as in the backtest (features.py)
+int   nym    = hour(time, NY) * 60 + minute(time, NY)
+bool  inKZ   = (nym >= 120 and nym < 300) or (nym >= 420 and nym < 600)
+bool  dayEnd = nym >= 16 * 60 + 55 and nym < 18 * 60
+float atr14  = ta.atr(14)
+float c1     = close[1]
+float o1     = open[1]
+float maxUsd = equity * riskPct / 100
 
 // ── Volume profile of the prior gold day (VP-01 … VP-09) ─────────────────────────────────────────────
 var array<float> DH = array.new<float>()
@@ -62,23 +100,35 @@ var array<float> DC = array.new<float>()
 var array<float> DV = array.new<float>()
 // everything that changes from day to day lives in ONE object (Pine functions cannot reassign globals)
 type VS
-    bool  full = false     // false until the chart has seen a whole gold day (no profile from a partial day)
-    float poc
-    float vah
-    float val
-    bool  noVol = false
-    bool  hit = false      // today's pdPOC was touched (so it will not become a naked POC)
-    int   lastLeg = 0
-    int   lastH1 = 0
-    line  lnPoc
-    line  lnVah
-    line  lnVal
-    line  lnLu
-    line  lnLd
-    box   bxHvn
-    label lbPoc
-    label lbVah
-    label lbVal
+    bool   full = false     // false until the chart has seen a whole gold day (no profile from a partial day)
+    float  poc
+    float  vah
+    float  val
+    bool   noVol = false
+    bool   hit = false      // today's pdPOC was touched (so it will not become a naked POC)
+    int    lastLeg = 0
+    int    lastH1 = 0
+    line   lnPoc
+    line   lnVah
+    line   lnVal
+    line   lnLu
+    line   lnLd
+    box    bxHvn
+    label  lbPoc
+    label  lbVah
+    label  lbVal
+    bool   okSet = false    // practice setups (per-day state, reset at the roll): the profile came from a complete M5 day (>= 150 candles), as in the test
+    int    out = 0          // the prior day closed above VAH (1) / below VAL (-1) / inside (0)
+    bool   brkDone = false
+    bool   revDone = false
+    int    pocSt = 0        // 0 waiting for the first touch, 1 watching up to 6 candles, 2 done
+    int    pocD = 0
+    int    pocTb = 0
+    float  pocExt
+    int    s80 = 0          // 02:00 open above VAH (1) / below VAL (-1)
+    int    c80 = 0
+    bool   d80 = false
+    string coach = ""
 var VS V = VS.new()
 var array<float> NPp = array.new<float>()
 var array<line>  NPl = array.new<line>()
@@ -94,7 +144,7 @@ f_build() =>
     for v in DV
         if na(v) or v <= 0
             nz0 += 1
-    bool tOnly = vpSrc == "Time only" or nz0 > 0.2 * n
+    bool tOnly = vpSrc == SRC_T or nz0 > 0.2 * n
     for i = 0 to n - 1
         float h = DH.get(i)
         float l = DL.get(i)
@@ -197,13 +247,17 @@ f_vpRoll() =>
     V.vah := na
     V.val := na
     V.hit := false
+    V.okSet := false
+    V.out := 0
     if V.full and DH.size() > 3
         [poc, vah, val, hL, hH, lU, lD, tOnly] = f_build()
         V.poc := poc
         V.vah := vah
         V.val := val
-        V.noVol := tOnly and vpSrc != "Time only"
-        V.hit := false
+        V.noVol := tOnly and vpSrc == SRC_V
+        V.okSet := isM5 and DH.size() >= 150
+        float lastC = DC.last()
+        V.out := lastC > vah ? 1 : lastC < val ? -1 : 0
         if showVP
             V.lnPoc := line.new(time, poc, time + 1, poc, xloc.bar_time, extend.right, cPoc, line.style_solid, 2)
             V.lnVah := line.new(time, vah, time + 1, vah, xloc.bar_time, extend.right, cVA, line.style_dashed, 1)
@@ -222,12 +276,280 @@ f_vpRoll() =>
     DC.clear()
     DV.clear()
     true
+
+// ── Higher-timeframe trend for VP-BRK: features.py structure_trend (swings of 2 candles each side; the
+// direction of the last candle CLOSE beyond the latest confirmed swing). Read from the last CLOSED H1 / H4
+// candle ([1] + lookahead_on): no repainting, one M5 candle later than the test at the top of each hour.
+f_trend() =>
+    float ph = ta.pivothigh(high, 2, 2)
+    float pl = ta.pivotlow(low, 2, 2)
+    var float lh = na
+    var float ll = na
+    var int cur = 0
+    if not na(ph)
+        lh := ph
+    if not na(pl)
+        ll := pl
+    if not na(lh) and close > lh
+        cur := 1
+        lh := na
+    else if not na(ll) and close < ll
+        cur := -1
+        ll := na
+    nz(cur[1])
+int trH1 = request.security(syminfo.tickerid, "60", f_trend(), lookahead = barmerge.lookahead_on)
+int trH4 = request.security(syminfo.tickerid, "240", f_trend(), lookahead = barmerge.lookahead_on)
+int bias = trH1 == trH4 and trH1 != 0 ? trH1 : 0
+
+// ── Speed: ATR14 (M5) ÷ the median ATR at the same New York hour over the last 20 gold days (features.py
+// regime). > 1.3 FAST, < 0.8 SLOW. Learned from the chart's own M5 history (needs 5 days).
+var array<float> HM = array.new<float>(24 * 20, na)
+var array<int>   HN = array.new<int>(24, 0)
+var array<float> CS = array.new<float>(24, 0.0)
+var array<int>   CC = array.new<int>(24, 0)
+f_spRoll() =>
+    for h = 0 to 23
+        int cc = CC.get(h)
+        if cc > 0
+            int n = HN.get(h)
+            HM.set(h * 20 + n % 20, CS.get(h) / cc)
+            HN.set(h, n + 1)
+        CS.set(h, 0.0)
+        CC.set(h, 0)
+    true
+f_speed() =>
+    int h = hour(time, NY)
+    array<float> b = array.new<float>()
+    for k = 0 to 19
+        float x = HM.get(h * 20 + k)
+        if not na(x)
+            b.push(x)
+    b.size() >= 5 and not na(atr14) and b.median() > 0 ? atr14 / b.median() : na
+f_spTxt(float r) =>
+    string x = na(r) ? "" : " ×" + str.tostring(r, "0.00") + " the usual ATR for this hour"
+    na(r) ? (isM5 ? "learning — needs 5 gold days of M5 candles on the chart" : "needs an M5 chart") : r > 1.3 ? "FAST" + x + ": big, quick moves — scalp pace; a $4 stop can be hit in minutes" : r < 0.8 ? "SLOW" + x + ": quiet — day-trade pace; targets can take hours" : "NORMAL" + x
+
+// ── Practice setups (prereg_v4.md Addendum A; Python twin: research/xauval/families_vp.py) ────────────
+const float BUF      = 0.40   // stop beyond the reference extreme
+const float MIN_STOP = 1.50   // and at least this far from the entry
+type Trd
+    int    fam
+    int    d
+    float  en
+    float  sl
+    float  tp
+    float  risk
+    int    t0
+    string tip
+    line   lE
+    line   lS
+    line   lT
+    label  lb
+var array<Trd>    TR = array.new<Trd>()
+var array<int>    SN = array.new<int>(4, 0)
+var array<int>    SW = array.new<int>(4, 0)
+var array<float>  SR = array.new<float>(4, 0.0)
+var array<string> ST = array.new<string>(4, "")
+var array<label>  RM = array.new<label>()
+var array<bool>   PW = array.new<bool>()
+var array<bool>   PD = array.new<bool>()
+var array<string> FN = array.from("VP-BRK", "VP-80", "VP-POC", "VP-REV")
+// backtest record per setup (reports/backtest_vp.md; time-at-price profile; net of a $0.30 spread)
+var array<string> FT = array.from(
+     "PASSED the pre-set checks but FRAGILE. 145 trades in 3 years (about 1 a week), 41% wins, +0.19R per trade after a $0.30 spread (+0.07R at $0.75). 2024 LOST (−0.21R, 53 trades); 2025 +0.48R; 2026 +0.32R. 95% range −0.05 to +0.44R: zero is inside. Without the trend filter: +0.01R. Only the trades whose stop fit $4.78: +0.06R. By speed: FAST +0.49R (23 trades), NORMAL +0.18R (87), SLOW +0.02R (35).",
+     "FAILED the checks. 103 trades, 42% wins, +0.19R per trade overall, but 2026 −0.05R and no better than random entries at the same times (t 1.0). Median stop $5.56: only 43% fit $4.78.",
+     "FAILED the checks. Data Trader's video rule 1 (no extra filters): 78 trades, 24% wins, −0.29R per trade; every year negative. With a killzone + trend filter it fired only 6 times in 3 years.",
+     "FAILED the checks. 414 trades, 33% wins, −0.05R per trade after the spread (−0.14R at $0.75).")
+f_on(int f) => f == 0 ? onBRK : f == 1 ? on80 : f == 2 ? onPOC : onREV
+
+// open a practice trade at this candle's close: the stop beyond `ext` by $0.40 and at least $1.50 away;
+// target = tgt, or 2R when tgt is na. Returns false when the target is not beyond the entry.
+f_open(int fam, int d, float ext, float tgt, string why) =>
+    float en = d == 1 ? close + spr : close
+    float sl = d == 1 ? math.min(ext - BUF, close - MIN_STOP) : math.max(ext + BUF + spr, close + spr + MIN_STOP)
+    float risk = math.abs(en - sl)
+    float tp = na(tgt) ? en + d * 2.0 * risk : tgt
+    bool ok = risk > 0 and d * (tp - en) > 0
+    if ok
+        float usd = risk * lotSz * 100
+        bool fits = usd <= maxUsd
+        string side = d == 1 ? "LONG ▲" : "SHORT ▼"
+        string rr = str.tostring(math.abs(tp - en) / risk, "0.0") + "R"
+        string acct = "Risk $" + f_px(usd) + " at " + str.tostring(lotSz) + " lot: " + (fits ? "fits your " + str.tostring(riskPct) + "% ($" + f_px(maxUsd) + ")." : "MORE than your " + str.tostring(riskPct) + "% ($" + f_px(maxUsd) + ") — skip it, or practise it on a cent / demo account.")
+        string tip = "PRACTICE — not a proven signal.\n" + FN.get(fam) + " " + side + ": " + why + "\nEntry " + f_px(en) + (d == 1 ? " (ask = close + spread)" : " (bid close)") + " · stop " + f_px(sl) + " · target " + f_px(tp) + " (" + rr + "). Exit at 16:55 New York if neither is hit.\n" + acct + "\nSpeed now: " + f_spTxt(f_speed()) + "\nBacktest: " + FT.get(fam)
+        Trd t = Trd.new(fam, d, en, sl, tp, risk, time, tip)
+        color c = d == 1 ? cLong : cShort
+        t.lE := line.new(time, en, time + 1, en, xloc.bar_time, extend.right, color.new(chart.fg_color, 30), line.style_solid, 1)
+        t.lS := line.new(time, sl, time + 1, sl, xloc.bar_time, extend.right, cShort, line.style_dashed, 1)
+        t.lT := line.new(time, tp, time + 1, tp, xloc.bar_time, extend.right, cLong, line.style_dashed, 1)
+        t.lb := label.new(time, d == 1 ? low : high, FN.get(fam) + " " + side + " · practice\nE " + f_px(en) + "  SL " + f_px(sl) + "  TP " + f_px(tp) + " (" + rr + ")\nrisk $" + f_px(usd) + (fits ? " ✓" : " ✗ too big for your account"), xloc.bar_time, yloc.price, color.new(c, 15), d == 1 ? label.style_label_up : label.style_label_down, color.white, TS, text.align_left, tip)
+        TR.push(t)
+        ST.set(fam, "OPEN " + side + " " + f_px(en))
+        V.coach := FN.get(fam) + " " + side + " — " + why
+        if pAlerts
+            alert("[PRACTICE] XAU " + FN.get(fam) + " " + side + " entry " + f_px(en) + " SL " + f_px(sl) + " TP " + f_px(tp) + " (" + rr + "), risk $" + f_px(usd) + (fits ? "" : " — above your max risk"), alert.freq_once_per_bar_close)
+    ok
+
+f_close(Trd t, float px, string how) =>
+    float r = t.d * (px - t.en) / t.risk
+    SN.set(t.fam, SN.get(t.fam) + 1)
+    if r > 0
+        SW.set(t.fam, SW.get(t.fam) + 1)
+    SR.set(t.fam, SR.get(t.fam) + r)
+    line.delete(t.lE)
+    line.delete(t.lS)
+    line.delete(t.lT)
+    label.delete(t.lb)
+    string res = (r >= 0 ? "+" : "") + str.tostring(r, "0.0") + "R"
+    ST.set(t.fam, "ended " + how + " " + res)
+    if showRes
+        RM.push(label.new(time, t.d == 1 ? high : low, FN.get(t.fam) + " " + how + " " + res, xloc.bar_time, yloc.price, C_NONE, t.d == 1 ? label.style_label_down : label.style_label_up, r > 0 ? cLong : r < 0 ? cShort : chart.fg_color, size.tiny, text.align_center, t.tip + "\nResult: " + how + " at " + f_px(px) + " = " + res + " ($" + f_px(r * t.risk * lotSz * 100) + " at " + str.tostring(lotSz) + " lot)."))
+        while RM.size() > 12
+            RM.shift().delete()
+    if pAlerts
+        alert("[PRACTICE] XAU " + FN.get(t.fam) + " ended " + how + " at " + f_px(px) + " = " + res, alert.freq_once_per_bar_close)
+    true
+
+// stop first, then target (from the candle after entry), then the 16:55 New York time exit — families2.manage
+f_manage() =>
+    int n = TR.size()
+    if n > 0
+        for k = n - 1 to 0
+            Trd t = TR.get(k)
+            if time > t.t0
+                float px = na
+                string how = ""
+                if t.d == 1
+                    if low <= t.sl
+                        px := open < t.sl ? open : t.sl
+                        how := "SL"
+                    else if high >= t.tp
+                        px := t.tp
+                        how := "TP"
+                else
+                    if high + spr >= t.sl
+                        px := open + spr > t.sl ? open + spr : t.sl
+                        how := "SL"
+                    else if low + spr <= t.tp
+                        px := t.tp
+                        how := "TP"
+                if how == "" and dayEnd
+                    px := t.d == 1 ? close : close + spr
+                    how := "TIME"
+                if how != ""
+                    f_close(t, px, how)
+                    TR.remove(k)
+    true
+
+// the market shut before 16:55 (holiday): close what is still open at the previous candle's close
+f_flush() =>
+    while TR.size() > 0
+        Trd t = TR.pop()
+        f_close(t, t.d == 1 ? c1 : c1 + spr, "TIME")
+    true
+
+f_dayReset() =>
+    V.brkDone := false
+    V.revDone := false
+    V.pocSt := 0
+    V.s80 := 0
+    V.c80 := 0
+    V.d80 := false
+    ST.set(0, "waiting for the first killzone close beyond VAH / VAL")
+    ST.set(1, "waiting for the 02:00 New York open")
+    ST.set(2, V.out == 0 ? "off today: yesterday closed inside its value area" : "waiting for the first touch of the POC")
+    ST.set(3, "waiting for a killzone poke beyond VAH / VAL")
+    true
+
+f_setups() =>
+    if V.okSet and not na(V.poc)
+        float poc = V.poc
+        float vah = V.vah
+        float val = V.val
+        // VP-BRK: the first killzone candle that CLOSES across VAH / VAL; traded only with the H4 + H1 trend
+        if onBRK and not V.brkDone and inKZ
+            int d = close > vah and vah >= c1 ? 1 : close < val and val <= c1 ? -1 : 0
+            if d != 0
+                V.brkDone := true
+                if bias == d
+                    f_open(0, d, d == 1 ? low : high, na, "the first killzone close " + (d == 1 ? "above VAH " + f_px(vah) : "below VAL " + f_px(val)) + ", with H4 and H1 structure both pointing " + (d == 1 ? "up" : "down") + ". Yesterday's value area (where 70% of the time was spent) is being left: the market is accepting " + (d == 1 ? "higher" : "lower") + " prices. Stop beyond this candle + $0.40; target 2R.")
+                else
+                    ST.set(0, "skipped: crossed " + (d == 1 ? "VAH" : "VAL") + " but H4 + H1 trend " + (bias == 0 ? "is mixed" : "points the other way"))
+        // VP-80: 02:00 open outside the value area, then 4 M15 closes in a row back inside (by 12:00)
+        if on80 and not V.d80 and nym >= 120
+            if nym == 120
+                V.s80 := open > vah ? 1 : open < val ? -1 : 0
+                if V.s80 == 0
+                    V.d80 := true
+                    ST.set(1, "off today: opened inside the value area at 02:00")
+                else
+                    ST.set(1, "opened " + (V.s80 == 1 ? "above VAH" : "below VAL") + ": counting M15 closes back inside (0 of 4)")
+            if V.s80 != 0 and not V.d80
+                if nym >= 720
+                    V.d80 := true
+                    ST.set(1, "no acceptance by 12:00 New York")
+                else if nym % 15 == 10
+                    if close >= val and close <= vah
+                        V.c80 += 1
+                        ST.set(1, "M15 closes back inside: " + str.tostring(V.c80) + " of 4")
+                        if V.c80 == 4
+                            V.d80 := true
+                            int d = -V.s80
+                            if not f_open(1, d, d == -1 ? vah : val, d == -1 ? val : vah, "price opened at 02:00 New York " + (d == -1 ? "above VAH " + f_px(vah) : "below VAL " + f_px(val)) + ", then 4 M15 candles in a row closed back inside yesterday's value area. The 80% rule says price accepted back into value often crosses it to the other edge. Target the other edge " + f_px(d == -1 ? val : vah) + "; stop beyond " + (d == -1 ? "VAH" : "VAL") + " + $0.40.")
+                                ST.set(1, "skipped: price is already at the far edge")
+                    else if V.c80 > 0
+                        V.d80 := true
+                        ST.set(1, "cancelled: an M15 candle closed back outside")
+        // VP-POC: yesterday closed outside its value area → the first touch of its POC, then a rejection
+        // within 6 candles: an engulfing candle, or a wick through the POC + 2 candles in the bounce direction
+        if onPOC and V.pocSt < 2 and V.out != 0
+            if V.pocSt == 0 and not newGD and low <= poc and high >= poc
+                if c1 == poc
+                    V.pocSt := 2
+                    ST.set(2, "touched, but from exactly the POC: no direction")
+                else
+                    V.pocSt := 1
+                    V.pocD := c1 > poc ? 1 : -1
+                    V.pocTb := bar_index
+                    V.pocExt := V.pocD == 1 ? low : high
+                    PW.clear()
+                    PD.clear()
+                    ST.set(2, "first touch of the POC from " + (V.pocD == 1 ? "above" : "below") + ": watching 6 candles for a rejection")
+            if V.pocSt == 1
+                int d = V.pocD
+                int i = bar_index - V.pocTb
+                V.pocExt := d == 1 ? math.min(V.pocExt, low) : math.max(V.pocExt, high)
+                PW.push(d == 1 ? low < poc and poc < close : high > poc and poc > close)
+                PD.push(d * (close - open) > 0)
+                bool eng = d * (close - open) > 0 and d * (c1 - o1) < 0 and (d == 1 ? open <= c1 and close >= o1 : open >= c1 and close <= o1)
+                bool wk = i >= 2 and PW.get(i - 2) and PD.get(i - 1) and PD.get(i)
+                if eng or wk
+                    V.pocSt := 2
+                    if dayEnd
+                        ST.set(2, "skipped: the rejection came at 16:55")
+                    else
+                        f_open(2, d, V.pocExt, na, "yesterday closed " + (V.out == 1 ? "above" : "below") + " its value area; today price came back to yesterday's POC " + f_px(poc) + " for the first time and " + (eng ? "an engulfing candle" : "a wick through the POC + 2 candles") + " rejected it. Data Trader's video rule 1. Stop beyond the touch extreme + $0.40; target 2R.")
+                else if i >= 6
+                    V.pocSt := 2
+                    ST.set(2, "no rejection within 6 candles of the touch")
+        // VP-REV: the first killzone candle that pokes beyond VAH / VAL and closes back inside
+        if onREV and not V.revDone and inKZ
+            int d = high > vah and close < vah ? -1 : low < val and close > val ? 1 : 0
+            if d != 0
+                V.revDone := true
+                f_open(3, d, d == 1 ? low : high, na, "a killzone candle poked " + (d == -1 ? "above VAH " + f_px(vah) + " and closed back below" : "below VAL " + f_px(val) + " and closed back above") + ": prices outside yesterday's value were rejected. Stop beyond the poke + $0.40; target 2R.")
+    true
+
 // a chart whose first candle opens exactly at the 18:00 New York reopen starts with a complete gold day
 if barstate.isfirst and (hour(time, NY) * 60 + minute(time, NY)) == 18 * 60
     V.full := true
 if conf and okTF
     if newGD
+        if isM5
+            f_flush()
+            f_spRoll()
         f_vpRoll()
+        f_dayReset()
         V.full := true
     DH.push(high)
     DL.push(low)
@@ -246,6 +568,14 @@ if conf and okTF
                 lk.set_x2(time)
                 NPp.remove(k)
                 NPl.remove(k)
+    if isM5
+        int hh = hour(time, NY)
+        if not na(atr14)
+            CS.set(hh, CS.get(hh) + atr14)
+            CC.set(hh, CC.get(hh) + 1)
+        if setOn
+            f_manage()
+            f_setups()
 
 // ── H1 supply and demand zones (DEF-SD-01 … 05), evaluated on CLOSED H1 candles only ───────────────────
 // The leg-out candle L is the H1 candle 3 bars back ([3]), so the gap (candle 1 = L-1 or L) and the break
@@ -343,13 +673,34 @@ f_zones() =>
 if conf and okH1 and showSD
     f_zones()
 
-// right-edge tags follow the latest candle; a small status line (the script never signals or alerts)
+// ── Panel ─────────────────────────────────────────────────────────────────────────────────────────────
+f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
+f_row(table t, int r, string tx, string tip, color bg) =>
+    t.cell(0, r, tx, text_color = chart.fg_color, text_size = size.tiny, text_halign = text.align_left, bgcolor = bg, tooltip = tip)
+    true
+var table T = table.new(f_pos(posSel), 1, 6, frame_color = color.new(chart.fg_color, 80), frame_width = 1, border_color = color.new(chart.fg_color, 90), border_width = 1)
 if barstate.islast
+    // right-edge tags follow the latest candle
     for x in array.from(V.lbPoc, V.lbVah, V.lbVal)
         if not na(x)
             x.set_x(time_close)
-var table T = table.new(position.top_center, 1, 1)
-if barstate.islast
-    string st = not okTF ? "V&Z: profile needs a chart of 15 minutes or less" : na(V.poc) ? "V&Z: waiting for one complete gold day (17:00 New York)" : "V&Z " + BUILD + " · pdPOC " + f_px(V.poc) + " · VA " + f_px(V.val) + "–" + f_px(V.vah) + (V.noVol ? " · no volume (time only)" : " · VP: tick vol (feed)")
-    T.cell(0, 0, st, text_color = chart.fg_color, text_size = size.tiny, bgcolor = color.new(chart.bg_color, 20), tooltip = "Display only. Profile = the prior gold day (17:00–17:00 New York) from your chart's candles; tick volume from your broker's feed. H1 supply / demand zones per unified v4 DEF-SD. No controlled test supports these levels on gold (grade C): treat them as context.")
+    color bg = color.new(chart.bg_color, 15)
+    string prof = not okTF ? "profile needs a chart of 15 minutes or less" : na(V.poc) ? "waiting for one complete gold day (17:00 New York)" : "pdPOC " + f_px(V.poc) + " · VA " + f_px(V.val) + "–" + f_px(V.vah) + (V.noVol ? " · no volume (time only)" : vpSrc == SRC_T ? " · time at price" : " · tick volume")
+    f_row(T, 0, "XAU V&Z " + BUILD + " · " + prof, "Profile = the prior gold day (17:00–17:00 New York) from your chart's candles. " + (vpSrc == SRC_T ? "Time at price, as in the backtest." : "Tick volume from your broker's feed — the setups were tested on a time-at-price profile.") + " H1 supply / demand zones per unified v4 DEF-SD: no controlled test supports them on gold (grade C), treat them as context.", bg)
+    float spd = f_speed()
+    f_row(T, 1, "Speed: " + f_spTxt(spd), "ATR14 on M5 divided by the median ATR at the same New York hour over the last 20 gold days of your chart (needs 5). FAST > 1.3: moves are bigger and quicker than usual for this hour — expect stops and targets to be hit in minutes (scalp). SLOW < 0.8: quiet — a day-trade pace. In the backtest VP-BRK did best in FAST markets (+0.49R, only 23 trades) and about break-even in SLOW ones (+0.02R, 35).", na(spd) ? bg : spd > 1.3 ? color.new(color.orange, 70) : spd < 0.8 ? color.new(color.blue, 75) : bg)
+    f_row(T, 2, "Account $" + f_px(equity) + " · " + str.tostring(riskPct) + "% = $" + f_px(maxUsd) + " → at " + str.tostring(lotSz) + " lot your stop can be at most $" + f_px(maxUsd / (lotSz * 100)) + " away", "At 0.01 lot a $1 move in gold = $1. Median stops in the test: VP-BRK $3.47 (70% fit $4.78), VP-80 $5.56 (43% fit), VP-POC $4.86, VP-REV $3.14. A setup whose stop is bigger than your limit is marked ✗: skip it rather than move the stop closer (the test did not do that).", bg)
+    string td = ""
+    for f = 0 to 3
+        td += (f > 0 ? "\n" : "") + FN.get(f) + ": " + (not f_on(f) or not setOn ? "off" : not isM5 ? "needs an M5 chart" : not V.okSet ? "waiting for a complete M5 day" : ST.get(f))
+    f_row(T, 3, "Today\n" + td, "What each practice setup is doing today. All four are PRACTICE: VP-BRK passed the pre-set checks but is fragile; VP-80, VP-POC and VP-REV failed. Hover a setup's label on the chart for its full explanation and backtest record.", bg)
+    string rs = ""
+    int tot = 0
+    for f = 0 to 3
+        int n = SN.get(f)
+        tot += n
+        if n > 0
+            rs += (rs == "" ? "" : " · ") + FN.get(f) + " " + str.tostring(n) + " tr " + str.tostring(100.0 * SW.get(f) / n, "0") + "% " + (SR.get(f) >= 0 ? "+" : "") + str.tostring(SR.get(f) / n, "0.00") + "R/tr"
+    f_row(T, 4, "On this chart: " + (tot == 0 ? "no finished practice trades yet" : rs), "Results of the practice setups on the candles loaded on THIS chart (a few weeks of M5 at most) — far fewer trades than the 3-year test, so they say very little. The 3-year test is in each label's tooltip.", bg)
+    f_row(T, 5, learn ? "Coach: " + (V.coach == "" ? "no setup yet. VP-BRK waits for the first London (02:00–05:00 NY) or New York (07:00–10:00 NY) killzone candle that closes beyond yesterday's value area, in the H4 + H1 trend direction." : V.coach) : "", "Plain-words reason for the latest practice setup. Turn it off in the settings (Coach row).", bg)
 plot(na, "XAU v4 V&Z", display = display.none)

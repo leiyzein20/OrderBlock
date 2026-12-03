@@ -31,7 +31,7 @@ code change). Nothing here was compiled; Elle reports compile results.
 | AF-25 | Entry on the bar that closes as a news block starts | open | |
 | AF-26 | Array access relying on short-circuit `and` | partly fixed | tier-1 news check guarded; other spots to review |
 | AF-27 | GEOMETRY skip cannot fire | doc | |
-| AF-28 | MFE not updated on the fill bar; no time stop | partly fixed (r2) | time exit added (`tExit`, used by NY60); MFE on the fill bar still open |
+| AF-28 | MFE not updated on the fill bar; no time stop | partly fixed (r2) | time exit added (`tExit`; NY60 removed in r3, the field stays for later families); MFE on the fill bar still open |
 | AF-29 | "OK" risk tier unreachable at $159.34 | fixed (doc) | Lots · risk tooltip states the smallest-stop risk |
 | AF-30 | 2H/3H/4H bias "warming up" forever | open | Signals runs on M5 only (PUB-13) |
 | AF-31 | `deadVol` used the unconfirmed ATR | fixed | ATR ratio taken from the last closed candle |
@@ -44,3 +44,9 @@ Volume & Zones script.
 New in r2: Practice display mode replaces Research / log-all (PUB-02 amended: practice drawings are explicit,
 labelled with the measured backtest, and alert only on request); family NY60 (C8) as CANDIDATE with its own
 publication path; CLOSED_TIME exit; one retire pass for all families; Speed and Account rows.
+
+New in r3: NY60 withdrawn (its r2 CANDIDATE status came from a backtest clock bug, see
+research/reports/corrections_r3.md); Signals trimmed below the size limit (Speed / Account rows, NY60 and the debug
+table moved out or removed); Volume & Zones gains the volume-profile practice setups (prereg_v4.md Addendum A) with
+the Speed and Account rows. PUB-03: SET-SWEEP stays RESEARCH; VP-BRK passed the pre-set backtest checks but is shown
+as practice until a demo forward test.

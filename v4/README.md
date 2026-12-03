@@ -1,124 +1,123 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r2, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r3, Essential bundle)
 
-Four TradingView indicators that follow the **unified v4 rulebook**. Signals is the only script that decides trades
-and sends alerts; the other three only draw context.
+Four TradingView indicators that follow the **unified v4 rulebook**. Signals decides the SWEEP trades; Volume &
+Zones runs the volume-profile **practice** setups; Map and Sessions only draw context.
 
 | File (dist/essential/) | Name on the chart | Job |
 |---|---|---|
-| `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r2** | Every trading decision, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel and **all alerts**. Self-contained. |
-| `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r2** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
-| `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane. |
-| `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r2** | Course 3 context: the prior gold day's POC, value area, HVN / LVN, naked POCs, and H1 supply / demand zones. Never signals or alerts. |
+| `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r3** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
+| `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r3** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
+| `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
+| `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r3** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
-Your plan (Essential) allows 5 indicators per chart and alerts, so all four fit.
+Your plan (Essential) allows 5 indicators per chart, so all four fit.
 
 > **Not compiled here.** TradingView's Pine Editor is the only compiler. All four files passed a syntax parse and
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
-> estimate). If a red error appears, copy the **whole line with its number**, say which script, and send it.
+> estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
+> count it prints), say which script, and send it.
 
-## What you will see (r2)
+## r3 in short
 
-**Why the signals used to sit in "TESTING":** your v4 rulebook (PUB-01) publishes a BUY / SELL only for a setup family
-that has *passed* a test against random entries at the same times, after the spread, on data it was not built on.
-r2 ran that test (below). Your SWEEP setup did **not** pass, so it can never be "validated" as it stands — and the
-old default mode therefore showed nothing. r2 changes the default to **Practice**:
+1. **Signals "too many tokens" (limit 100,256).** r2 grew past the limit. r3 moved the NY60 setup, the Speed row and
+   the Account row out of Signals and cut code that showed nothing (a debug table, a compact-panel branch, unused
+   regime arrays). Its size estimate is now 39,542 — below r1's 40,734, which compiled. The estimate is not exact, so
+   if TradingView still refuses it, send the number it prints.
+2. **Volume & Zones was short** because r1 only drew the Course 3 levels: the setups were waiting for a backtest.
+   r3 tested four volume-profile rules on 3 years of gold (one of them is Data Trader's video rule) and added all four
+   to the chart as **practice** setups, each labelled with its honest result.
+3. **Three backtest bugs were found and fixed** (all in the clock: timed exits closed one candle after entry). The r2
+   claim that **NY60 passed was wrong** — it came from one of these bugs. NY60 is removed. Details:
+   `research/reports/corrections_r3.md`.
 
-* **Practice (default):** every setup is drawn in **amber** with entry, stop, target and a label such as
-  `PRACTICE BUY A · SWEEP · backtest −0.12R/trade`. **Hover the label** for the plain-English explanation: why it is a
-  setup, where the entry, stop and target are and why, what cancels it, what it risks on your $159, and the honest
-  backtest result. It follows its simulated trade and disappears when that ends. Alerts only if **Practice alerts**
-  is on (they are tagged `[PRACTICE]`).
-* **Forward test (demo):** CANDIDATE families (today: NY60) publish `DEMO` signals for your MT5 demo — only when the
-  stop fits your account.
-* **Validated only:** nothing until a family passes a demo forward test.
+## The volume-profile setups (Volume & Zones, M5 chart)
 
-New on the trade panel: **Speed** (FAST / NORMAL / SLOW compared with the usual speed at this hour, and what it means
-for your account), **Account** (the biggest stop $159 can hold at 3%), **Coach** (the latest setup's explanation;
-hover for all of it), **Families** (each setup's measured backtest, and NY60's running result on your chart).
+The profile is yesterday's gold day (17:00–17:00 New York), **time at price** by default (each candle weighs 1),
+exactly as tested — the test data has no volume. 60 rows, 70% value area.
 
-## New setup: NY60 — New York 60-minute breakout
+| Setup | Rule (short) | Test, Dec 2023 – Nov 2026, after a $0.30 spread | Verdict |
+|---|---|---|---|
+| **VP-BRK** | First London (02:00–05:00 NY) or New York (07:00–10:00 NY) killzone M5 candle that **closes** across yesterday's VAH / VAL; trade only if H4 and H1 structure agree with it. Stop beyond the candle + $0.40 (≥ $1.50), target 2R, exit 16:55 NY. | 145 trades (≈ 1 a week), 41% won, **+0.19R** per trade; 2024 lost (−0.21R); 95% range −0.05 … +0.44R; trades whose stop fits $4.78: +0.06R | passed the pre-set checks, **fragile** (`research/reports/vp_brk_robustness.md`) |
+| VP-80 | 02:00 NY opens outside yesterday's value area, then 4 M15 closes in a row back inside (by 12:00) → trade to the other edge. | 103 trades, +0.19R, but 2026 −0.05R and no better than random entries | failed |
+| VP-POC | **Data Trader's video rule 1**: yesterday closed outside its value area → first touch of its POC → rejection (wick + 2 candles, or engulfing) → 2R. | 78 trades, 24% won, **−0.29R**, every year negative | failed |
+| VP-REV | A killzone candle pokes beyond VAH / VAL and closes back inside → 2R. | 414 trades, 33% won, −0.05R | failed (off by default) |
 
-The only one of eleven tested rule sets that passed the pre-registered test (barely). 08:20–09:20 New York
-(21:20–22:20 PHT) builds a range; at 09:20 two pending stop orders go one spread outside it (drawn as dashed lines);
-the first one filled is the trade and you delete the other; stop = the other side of the range; target 1R; close at
-13:30 New York if neither is hit; cancel both if nothing fills by 11:30 New York. Skipped when both sides break on one
-candle. **Honest numbers:** 522 trades, 52% won, +0.01R per trade after spread, random entries −0.01R (t 2.0 — weak
-with eleven rule sets tried). The typical stop was **$18**, so at 0.01 lot it risks about 11% of $159: it is shown
-for learning and marked TOO BIG. It is not a reason to trade bigger.
+On the chart each setup draws entry, stop and target, follows the trade on closed candles and **deletes it when it
+ends**, leaving a small result tag (last 12). **Hover the label** for the plain-words reason, the risk in dollars
+for your lot size, today's speed and the full backtest record. The panel (top left) shows:
 
-## What the backtest found (2024 → 1 Dec 2026, Twelve Data M5, $0.30 spread)
+* **Speed** — this hour's ATR against the same hour on the last 20 days: FAST (> 1.3×, scalp pace, a $4 stop can go
+  in minutes), NORMAL, SLOW (< 0.8×, day-trade pace). VP-BRK did best in FAST markets in the test (+0.49R, only 23
+  trades) and broke even in SLOW ones.
+* **Account** — $159.34 × 3% = $4.78, so at 0.01 lot the stop can be at most $4.78 away. A setup whose stop is bigger
+  is marked ✗: skip it (the test never moved stops closer).
+* **Today** — what each setup is waiting for, why it was skipped, or its open trade.
+* **On this chart** — the practice results on the candles your chart has loaded (a few weeks: says very little).
+* **Coach** — the latest setup in plain words.
 
-Full table: `research/reports/backtest_results.md`; rules frozen before the run: `research/prereg_v4.md`; the
-research behind it: `../reports/Intraday gold strategy evidence.md`.
+Alerts: turn on **[PRACTICE] alerts** in Volume & Zones, then Create alert → Condition **XAU v4 · Volume & Zones** →
+**Any alert() function call**.
 
-| Setup | Trades | Won | Per trade after spread | Random entries | Fits $159 at 3% | Verdict |
+Differences from the test you should know: TradingView's H4 candles may start at other hours than the test's
+(UTC-aligned) H4 candles, so the trend filter can differ on some days; the H1 / H4 trend is read from the last
+**closed** candle, one M5 candle later than the test at the top of each hour; the VP-POC entry is taken on the first
+candle that confirms a rejection (on 8 of the 78 test days the test picked a later candle; with the chart's choice
+the result is the same, −0.29R).
+
+## What the backtest found (Twelve Data XAU/USD M5, 12 Dec 2023 → 1 Dec 2026, $0.30 spread)
+
+Full tables: `research/reports/backtest_results.md`, `research/reports/backtest_vp.md`; rules frozen before each run:
+`research/prereg_v4.md` (Addendum A for the volume-profile rules).
+
+| Setup | Trades | Won | Per trade after spread | Random entries | Stops that fit $159 | Verdict |
 |---|---|---|---|---|---|---|
-| SWEEP (your v3 / v4 core) | 84 | 33% | −0.12R | −0.05R | 31% | no edge shown |
-| Same without the sweep | 916 | 36% | −0.02R | −0.01R | 17% | no edge shown |
-| NY60 breakout | 522 | 52% | +0.01R | −0.01R | 0% | CANDIDATE (weak) |
-| 8 other common intraday rules | 388 – 10,857 each | — | −0.17R … +0.02R | — | — | no edge shown |
+| SWEEP (your v3 / v4 core) | 84 | 32% | −0.13R | −0.05R | 31% | no edge shown |
+| VP-BRK | 145 | 41% | +0.19R | −0.11R | 70% | passed, fragile |
+| Asian range breakout (03:00–06:00 NY; 1R and 2R versions) | 414 | 54% | +0.10R | −0.01R | **0%** (median stop $30) | passed, but not for this account |
+| NY60 breakout | 522 | 52% | +0.03R | −0.01R | 0% | no edge shown (r2 claim withdrawn) |
+| 11 other rules (incl. Data Trader's POC rule, VP-80, VP-REV) | 6 – 14,157 each | — | −0.29R … +0.19R | — | — | no edge shown |
 
 What this means for you, in plain words:
 
-1. **The account is the bigger problem than the strategy.** At 0.01 lot each $1 of stop costs $1. 3% of $159 is
-   $4.78, so the stop (plus spread) must be ≤ **$4.48** — about one average 2026 M5 candle. Most real setups need
-   $6–18. Options: practise on demo; a **cent account** (0.01 lot = 1¢ per $1, so the rules fit); or grow the
-   account to about $330+ before trading these setups live.
-2. **No setup showed an edge worth trading after the spread.** That includes the popular ones (Asian-range
-   breakout, Bollinger fade, end-of-day momentum). Use Practice mode to learn reading structure, liquidity and
-   timing, and keep your own journal; treat any live trade as tuition-sized.
-3. **Fast vs slow market:** with a stop capped at $4.48, a FAST market turns every trade into a few-minute scalp
-   (mostly noise on gold), while a SLOW market turns it into a 30–60-minute day trade, where the evidence is better.
-   So the Speed row says: trade *less* when it is fast, be patient when it is slow.
+1. **Sixteen rule sets were tried; two setups passed (the Asian breakout in both versions), and neither is something to trust with money yet.** With 16 tries,
+   one or two passes can happen by luck. VP-BRK's result leans on one filter and on 2025–26; the Asian range breakout
+   needs a $30 stop — 19% of your account per trade at 0.01 lot.
+2. **The account is the bigger problem than the strategy.** At 0.01 lot $1 of stop costs $1, and 3% of $159 is
+   $4.78. Practise on a demo or a **cent account** (0.01 lot = 1¢ per $1), or grow the account before trading these
+   live.
+3. **Use the practice setups to learn reading the value area**, keep a journal of each one (did you agree with it?
+   what happened?), and compare with the test numbers in the tooltip.
 
-## Your two requests
+## Your requests (kept from r1 / r2)
 
-1. **"Remove the signal / container if the setup becomes invalid or fails."** Every signal has a life:
-   WATCH → PENDING → ACTIVE → CLOSED, or CANCELLED. On the candle it ends (TP, SL, break-even, day end, zone
-   invalidated, killzone over, news, bias flip, window expired …) `retire()` deletes **every** drawing it owns —
-   box, lines, labels and its BUY / SELL marker — sends one EXIT / CANCEL alert if it was published, and saves the
-   result in the statistics. Practice drawings disappear when their simulated trade ends or at the 17:00 New
-   York roll. Order blocks that were touched, closed through or expired and gaps that lost their middle are removed
-   from the Map (r12 behaviour, kept).
-2. **"Scan every second and update in real time."** Pine has **no timer**: it recalculates on **every price update**
-   (TradingView: free data updates every few seconds, paid plans faster). The panels — the Live row's clock, the
-   distance to levels — refresh on every update. **Decisions** (first touch, M5 trigger, gates, publication, exits,
-   alerts) are made only when a candle **closes**, as your rulebook requires, so a signal never appears and then
-   vanishes (no repainting). Deleting a drawing mid-candle would be undone by Pine itself.
+* **Signals/containers are removed when a setup ends or becomes invalid.** Signals: `retire()` deletes every drawing
+  of a signal on the candle it ends. Volume & Zones: a practice trade's lines and label are deleted on the candle it
+  hits the stop, the target or 16:55 New York.
+* **Real time.** Pine has no timer: it recalculates on every price update; decisions are taken only when a candle
+  **closes**, so nothing appears and then vanishes (no repainting).
 
 ## Install (Essential plan)
 
-1. Chart: your gold symbol, **5 minutes** (Signals works on M5 only; on other timeframes it shows context only).
-2. Pine Editor → New → Indicator → paste `XAU_SMC_v4_Signals.pine` → Save → Add to chart. Repeat for Map, Sessions
-   and Volume & Zones. Remove the old v3 scripts.
-3. Signals → group 1: type your balance in **Account equity $** every week.
-4. Check that the **CORE** and **CFG** values in the Map's top panel and in the Signals panel's *Build* row are the
-   same. Different CFG = a shared setting differs between the two scripts.
-5. Alerts (Signals only): Create alert → Condition **XAU v4 · Signals** → **Any alert() function call**.
-   **Delete and re-create the alert after every change** (settings, balance, news list) — TradingView keeps a frozen
-   copy. Messages carry `XAU v4 v4.0-r2 · CFG …` so you can see which settings sent them.
-
-## Settings (Signals)
-
-* group 1: **Display mode** (Practice — default / Validated only / Forward test (demo)), **Practice alerts** (off),
-  **DEMO alerts** (off), **Show a faint WATCH marker** (off), **Leave a tiny outcome mark after a signal ends** (off).
-* group 12: **Weekly loss limit 15%**, **Account breaker** (your −30% rule; off).
-* group 15: **Learning mode** (on) shows the Coach row.
-* group 16 alerts: ENTRY and FILL / TP1 / EXIT / CANCEL for published signals; `[PRACTICE]` alerts only with
-  Practice alerts on.
+1. Chart: your gold symbol, **5 minutes** (Signals and the V&Z setups work on M5 only).
+2. Pine Editor → New → Indicator → paste each file → Save → Add to chart (replace the r2 versions).
+3. Signals group 1 **and** Volume & Zones "Account and costs": type your balance every week.
+4. Check that the **CORE** and **CFG** values in the Map's top panel and the Signals *Build* row match.
+5. Alerts: one per script that should alert (Signals, and V&Z if you turn on its practice alerts), condition
+   **Any alert() function call**. Re-create an alert after changing that script's settings.
 
 ## Evidence in one paragraph
 
-See `reports/XAU SMC evidence verification.md`. The only controlled tests that could be read found real order blocks
-and fair value gaps no better than random zones (on crypto, EURUSD and S&P futures, not gold). No spot-gold placebo test
-of any SMC component exists. The strongest evidence supports the risk rules (news blackout, session timing, round
-numbers, the 3% cap). That is why every family starts as RESEARCH and why the default chart shows no entry signals.
+See `reports/XAU SMC evidence verification.md`. No published controlled test of order blocks, fair value gaps,
+POC / value-area or supply-and-demand rules on spot gold exists; the ones on other markets found them no better than
+random zones. The strongest evidence supports the risk rules (news blackout, session timing, the 3% cap).
 
 ## What is still open
 
-The other families in your prompt (SET-OB, SET-VPA/VPB/VPC, SET-SDC/SDA) are not built; the backtest suggests
-testing them in Python first, against random entries, before adding them to the chart. A demo forward test of NY60
-(Phase 8) is the only route to a VALIDATED family. The news list starts 1 Dec 2026 (AF-24).
+A demo forward test of VP-BRK (and of the Asian range breakout on a cent or bigger account) is the only route to a
+VALIDATED family. SET-OB and the H1 supply / demand setups (SD-C / SD-A) are not tested yet. The news list starts
+1 Dec 2026 (AF-24).
 
 Rebuild: `python3 build/tools/assemble.py MAP dist/essential/XAU_SMC_v4_Map.pine build/parts/*.pine` (and `SIG …
-Signals`); add `--check` to verify a file matches the sources. CORE_HASH is written by the build.
+Signals`); add `--check` to verify a file matches the sources. Volume & Zones and Sessions are single files.
+Backtests: `python3 -m v4.research.run_backtest`, `python3 -m v4.research.run_backtest_vp`,
+`python3 -m v4.research.run_vp_brk_robustness`; tests: `python3 -m pytest v4/research/tests`.

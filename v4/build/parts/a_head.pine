@@ -18,7 +18,7 @@ indicator("XAU v4 · Signals v4.0-r1", "XAU v4 Signals", overlay = true, max_box
 //@@END
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v4.0-r2"
+const string BUILD = "v4.0-r3"
 const string CORE_HASH = "@@CORE@@"   // first 8 hex of sha256 of the shared core (filled in by the build)
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
@@ -137,7 +137,7 @@ EntryMode entryMode     = input.enum(EntryMode.confirmClose, "Entry mode", group
 TpMode    tpMode        = input.enum(TpMode.hybrid, "Targets", group = G1, tooltip = "HYBRID: TP1 = 1R (reference), TP2 = 2R (the exit), TP3 = the next liquidity pool beyond TP2 (reference). R_ONLY: 1R / 2R / 3R. LIQUIDITY: targets at liquidity levels (for A/B tests).")
 ExitPlan  exitPlan      = input.enum(ExitPlan.auto, "Exit plan", group = G1, tooltip = "AUTO: one exit at TP2 below 0.02 lot; HALF (TP1 + TP2) at 0.02 lot; THIRDS (TP1, TP2, TP3) at 0.03 lot or more. You cannot split 0.01 lot.")
 BeMode    beMode        = input.enum(BeMode.alertOnly, "Breakeven", group = G1, tooltip = "ALERT_ONLY: when TP1 is hit you get an alert that moving the stop to entry is optional; nothing moves. AUTO_AT_TP1: the simulated stop moves to entry from the next candle. OFF: no alert.")
-string    displayMode   = input.string("Practice (every setup, unverified)", "Display mode", options = ["Practice (every setup, unverified)", "Validated only", "Forward test (demo)"], group = G1, tooltip = "PRACTICE (default): every setup the rules find is drawn with entry, stop and target, tagged PRACTICE and with its measured backtest result, so you can learn on a demo account; alerts only if 'Practice alerts' is on. None of the setups has a proven edge yet. Validated only: BUY/SELL signals appear only for VALIDATED setup families — today none is, so nothing shows. Forward test (demo): CANDIDATE families (today NY60) publish DEMO signals for your MT5 demo when they fit your account (alerts only if 'DEMO alerts' is on). Statistics are identical in every mode.")
+string    displayMode   = input.string("Practice (every setup, unverified)", "Display mode", options = ["Practice (every setup, unverified)", "Validated only", "Forward test (demo)"], group = G1, tooltip = "PRACTICE (default): every setup the rules find is drawn with entry, stop and target, tagged PRACTICE and with its measured backtest result, so you can learn on a demo account; alerts only if 'Practice alerts' is on. None of the setups has a proven edge yet. Validated only: BUY/SELL signals appear only for VALIDATED setup families — today none is, so nothing shows. Forward test (demo): CANDIDATE families publish DEMO signals for your MT5 demo when they fit your account (none in this script today; alerts only if 'DEMO alerts' is on). Statistics are identical in every mode.")
 bool      demoAlerts    = input.bool(false, "DEMO alerts (Forward test mode)", group = G1)
 bool      practiceAlerts = input.bool(false, "Practice alerts (tagged PRACTICE)", group = G1, tooltip = "Off by default: practice setups have no proven edge (see the Families row). Turn on to get a phone alert for each practice setup while you study it on demo.")
 bool      showWatch     = input.bool(false, "Show a faint WATCH marker while a setup forms", group = G1)
@@ -451,16 +451,13 @@ bool fullDash = pI == 1 or pI == 2 or (pI == 3 and cDashFull)
 bool showLeg  = pI <= 1 or (pI == 3 and cLegend)
 //@@END
 //@@SIG
-bool showDbgT = pI == 2 and debugMode
 bool resMode  = displayMode == "Practice (every setup, unverified)"
 bool demoMode = displayMode == "Forward test (demo)"
-// PUB-03 family status (constant; changes only in a build that cites a validation report). r2: SET-SWEEP and NY60.
+// PUB-03 family status (constant; changes only in a build that cites a validation report). r3: SET-SWEEP (the volume-profile practice setups run in Volume & Zones; NY60 failed the corrected backtest).
 const string FAM_SWEEP_STATUS = "RESEARCH"
 const string FAM_SWEEP_CUTOFF = "A"
-const string FAM_NY60_STATUS  = "CANDIDATE"
 // measured results (v4/research/reports/backtest_results.md: Twelve Data XAU/USD M5 2024-2026, $0.30 spread, stop first on ties)
-const string BT_SWEEP = "Backtest 2024–26: 84 trades, 33% won, −0.12R per trade after spread; random entries at the same times −0.05R. No edge shown."
-const string BT_NY60  = "Backtest 2024–26: 522 trades, 52% won, +0.01R per trade after spread (random entries −0.01R, t 2.0). Edge tiny and uncertain; typical stop $18."
+const string BT_SWEEP = "Backtest 2024–26: 84 trades, 32% won, −0.13R per trade after spread; random entries at the same times −0.05R. No edge shown."
 //@@END
 
 // ── Palette (Prompt v2 §11 + v3 §13) ─────────────────────────────────────────────────────────────────

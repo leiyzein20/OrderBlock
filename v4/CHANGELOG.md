@@ -1,5 +1,22 @@
 # Changelog
 
+## v4.0-r3 — Signals under the size limit, volume-profile practice setups, backtest corrections
+
+* **Signals** failed to compile in r2 with CE10117 (more than 100,256 tokens). r3 moves NY60, the Speed row and the
+  Account row out, and removes the debug table, the compact-panel branch, the regime arrays and the NY60 statistics:
+  size estimate 39,542 (r1, which compiled: 40,734). SWEEP numbers updated to the corrected backtest (−0.13R).
+* **Backtest corrections** (research/reports/corrections_r3.md): three clock bugs (minute unit; exit times compared
+  without the 18:00 gold-day start; the 16:55 day end also flagged 18:00–23:59). Each has a regression test. NY60's r2
+  "CANDIDATE" came from bug 2 and is withdrawn (fixed: +0.03R, t 1.08 vs random). The Asian range breakout now passes
+  every check but needs a ~$30 stop (0% of trades fit $159 at 3%), so it is not put on the chart.
+* **Volume-profile backtest** (prereg_v4.md Addendum A, reports/backtest_vp.md): VP-BRK passed (fragile — see
+  reports/vp_brk_robustness.md); VP-80, VP-REV and Data Trader's video POC rule failed.
+* **Volume & Zones r3:** profile from time at price by default (as tested); four practice setups (VP-BRK, VP-80,
+  VP-POC, VP-REV) with entry / stop / target, trade tracking on closed candles, deletion when the trade ends, result
+  tags, plain-words explanations and the backtest record on every label; Speed, Account, Today, On-this-chart and
+  Coach rows in a panel with a position setting; optional `[PRACTICE]` alerts; H1 / H4 trend read from closed candles.
+* Map: build tag only. Sessions: unchanged (v4.0-r2).
+
 ## v4.0-r2 — Practice mode, explanations, NY60, speed meter
 
 * Why signals stayed in "TESTING": the backtest (research/reports/backtest_results.md) found no validated family;
@@ -7,7 +24,7 @@
   amber, clearly labelled with its measured backtest, explained in plain English (hover), deleted when it ends.
   Research / log-all is replaced by Practice; optional `[PRACTICE]` alerts.
 * Coach text on every setup (why, entry, stop, target, cancel-if, risk at $159, honest check) and a Coach row.
-* New family NY60 (New York 60-minute range breakout, CANDIDATE): pending stop orders drawn at 09:20 New York,
+* New family NY60 (New York 60-minute range breakout, CANDIDATE — withdrawn in r3, the result came from a backtest bug): pending stop orders drawn at 09:20 New York,
   OCO fill, stop = other side, 1R, time exit 13:30 New York (new exit state CLOSED_TIME), publishes DEMO signals in
   Forward test only when the stop fits the account.
 * Speed row (M5 ATR ÷ usual ATR at the same New York hour: FAST / NORMAL / SLOW) and Account row (largest stop

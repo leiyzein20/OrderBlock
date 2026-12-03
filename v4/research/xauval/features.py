@@ -77,7 +77,10 @@ def build(df: pd.DataFrame) -> dict:
     f["ldn"] = in_window(nym, *LDN_KZ)
     f["nyk"] = in_window(nym, *NY_KZ)
     f["kz"] = f["ldn"] | f["nyk"]
-    f["day_end"] = nym >= DAY_END
+    # 16:55-17:00 New York only. The gold day starts at 18:00, so 18:00-23:59 are its FIRST hours, not its end (an
+    # earlier version used nym >= 16:55, which also flagged every evening candle and closed evening trades one
+    # candle after entry)
+    f["day_end"] = (nym >= DAY_END) & (nym < 18 * 60)
     # higher-timeframe trend (structure proxy) on H1 and H4, seen only after the HTF candle closed
     for rule, mins, name in (("1h", 60, "h1"), ("4h", 240, "h4")):
         x = resample(df, rule)

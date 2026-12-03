@@ -37,3 +37,28 @@ development period AND in the 2026 holdout; mean net R at 2.5× spread > 0; mean
 with Welch t ≥ 2.0; and the mirror is negative. Otherwise it stays **RESEARCH** ("no edge shown"). With 11 variants
 tested, a t of 2.0 is a low bar (Harvey–Liu suggest ≥ 3); any pass is reported with that caveat.
 Tradeability at $159.34: share of trades whose R (incl. spread) ≤ $4.78 (3% at 0.01 lot) — reported separately.
+
+## Addendum A — volume-profile families (frozen 2026-12-03, before any outcome statistic)
+
+Source: Course 3 (VP-A from the "BEST Volume Profile Trading Guide" video, which a secondary write-up attributes to
+the YouTube channel Data Trader; its strategies 2–3 were cut off in the transcript, so VP_REV and VP_BRK use the
+standard textbook forms, not the video's exact words) and the standard 80% rule (VP-C). Same data, fills, costs,
+controls and verdict rule as above. **Profile = time at price** (each M5 candle weighs 1, spread evenly over its
+range): the Twelve Data feed has no volume. 60 rows over the prior gold day (18:00–16:55 New York), 70% value area
+grown from the POC by the heavier neighbouring row (Pine f_build). "Closed outside" = the day's last close above VAH
+(+1) or below VAL (−1). Killzones = London 02:00–05:00 and New York 07:00–10:00. One trade per family per day.
+
+* VP_POC — prior day closed outside value. First M5 candle of the day whose range includes the prior POC = the touch;
+  coming from above → long, from below → short. Within 6 candles: a wick through the POC that closes back on the
+  approach side followed by 2 candles closing in the trade direction (entry at the 2nd close), or an engulfing candle
+  in the trade direction (entry at its close), whichever completes first. Entry must be in a killzone and H4/H1 bias
+  must agree. Stop = extreme since the touch ∓ $0.40 (min $1.50); target 2R; flat 16:55.
+  VP_POC_NOFILTER — the same without the killzone and bias filters (ablation).
+* VP_REV (value-area rejection) — in a killzone, the first M5 candle of the day whose high is above the prior VAH and
+  that closes back below it → short; mirror at VAL → long. Stop = that candle's extreme ± $0.40 (min $1.50); 2R.
+* VP_BRK (value-area breakout) — in a killzone, the first M5 close above VAH whose previous close was at or below it →
+  long (mirror below VAL); H4/H1 bias must agree. Stop = the breakout candle's low − $0.40 (min $1.50); 2R.
+* VP_80 (80% rule) — the 02:00 New York open is above VAH (or below VAL); the first M15 close back inside value starts
+  the count; 4 consecutive M15 closes inside (60 min) → entry at the 4th close toward the far edge (open above → short,
+  target VAL). Cancelled by an M15 close back outside on the original side; must complete by 12:00 New York.
+  Stop = re-entry edge ± $0.40; target = the far value-area edge (any R:R; the share with R:R ≥ 2 is reported).

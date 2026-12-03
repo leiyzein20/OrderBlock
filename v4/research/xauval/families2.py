@@ -18,7 +18,9 @@ SPREAD = 0.30
 
 def prep(df: pd.DataFrame, f: dict) -> dict:
     """Extra arrays: minutes since epoch, per-gold-day bar indices, the H1 ATR on M5."""
-    f["tmin"] = (df.index.asi8 // 60_000_000_000).astype(np.int64)
+    # minutes since 1970 — computed from timedeltas, so it is right whatever unit the index is stored in (the CSV
+    # loader gives microseconds; an earlier version assumed nanoseconds and every timed exit fired at the wrong time)
+    f["tmin"] = ((df.index - pd.Timestamp(0, tz="UTC")) // pd.Timedelta(minutes=1)).to_numpy().astype(np.int64)
     days = {}
     for k, idx in pd.Series(np.arange(len(df)), index=df["gday"].to_numpy()).groupby(level=0):
         days[k] = idx.to_numpy()
@@ -86,8 +88,11 @@ def _at(f, idx, lo, hi):
 
 
 def _exit_time(f, idx, minute):
-    m = f["nym"][idx]
-    k = idx[m >= minute]
+    """Minutes-since-1970 of the day's first candle at or after New York `minute`. The gold day starts at 18:00 New
+    York, so clock minutes are compared as minutes since 18:00 (an earlier version compared raw clock minutes and
+    picked the 18:00 candle for any exit time before 18:00, so timed trades closed one candle after entry)."""
+    m = (f["nym"][idx] - 18 * 60) % 1440
+    k = idx[m >= (minute - 18 * 60) % 1440]
     return int(f["tmin"][k[0]]) if len(k) else None
 
 

@@ -13,8 +13,8 @@
 indicator("XAU v4 · Map v4.0-r1", "XAU v4 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v4.0-r2"
-const string CORE_HASH = "57b28d7d"   // first 8 hex of sha256 of the shared core (filled in by the build)
+const string BUILD = "v4.0-r3"
+const string CORE_HASH = "5e7995ec"   // first 8 hex of sha256 of the shared core (filled in by the build)
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -598,18 +598,7 @@ type St
     int    tWould = 0
     int    tBig = 0
     float  wkPnL = 0.0     // realised $ of published trades this gold week (RISK-06)
-    float  n6H             // NY60 family: today's 08:20-09:20 New York range
-    float  n6L
-    bool   n6Done = false
-    float  regR            // volatility regime: M5 ATR(14) / its usual level at this New York hour (last closed bar)
     string coach = ""      // plain-English explanation of the latest setup
-    int    n6N = 0         // NY60 trades simulated on this chart (all, shown or not) and their R
-    int    n6W = 0
-    float  n6Sum = 0.0
-    box    n6Bx            // today's NY60 range and its two pending stop orders (deleted at 11:30 or on a fill)
-    line   n6Up
-    line   n6Dn
-    label  n6Lb
 
 // ── Global state ────────────────────────────────────────────────────────────────────────────────────
 var St S = St.new()
