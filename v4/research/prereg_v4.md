@@ -136,3 +136,13 @@ away, time exit 60 minutes and 16:55, one open trade per family). ATR = ATR14 on
 * Extra statistic for the user's question: the share of trades whose price moved at least $5 in their favour before
   the exit (maximum favourable excursion within the trade, the stop candle excluded), and $ per trade at 0.01, 0.02
   and 0.03 lot.
+* Trade management variants (added before any run, after the user asked for two take-profits and an early "take
+  profit now" when price turns): applied to D1, D2 and D3, each with its own placebo and mirror run under the same
+  management.
+  - M0 FIXED — one target at 2R (the rows above).
+  - M1 TP1_BE — half closed at TP1 = 1R; the stop on the other half moves to the entry (break-even); TP2 = 2R; time
+    exit 60 minutes. On the TP1 candle the stop is checked first; if that candle also trades back through the entry,
+    the second half is counted as closed at the entry.
+  - M2 TP1_BE_PROTECT — M1, plus "take profit now": once the best open profit (from candle highs / lows) has reached
+    0.5R, a candle that CLOSES with half or more of that best profit given back closes everything still open at that
+    close.
