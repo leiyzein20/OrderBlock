@@ -264,3 +264,25 @@ fill (and 16:55). One open trade per row: an order whose price is reached while 
   $3.00 stop, what $159 allows at 2% and 0.01 lot). 12 rows.
 * Extra numbers: fills per day, share of gold days with a fill, how often the fill candle also hit the stop, the
   median $ stop, and what share of pool breaks went on more than 1 ATR beyond the limit (a "cascade", Osler 2005).
+
+## Addendum I — reclaim entries at liquidity pools (frozen 2026-12-03, before any outcome statistic)
+
+Addendum H's limit orders lost in all 12 rows. The descriptive overshoot table (reports/liq_overshoot.md, not a rule
+test) shows that after price trades through a pool, a candle closes back on the near side within 15 minutes in about
+two thirds of cases. This addendum tests entering only AFTER that close back (the "confirmation" version of the
+user's buy-limit idea; the Scalper's Stop-hunt setup already does this for the latest M15 swing, tested in C / E / G).
+Same data, fills, costs, controls and verdict rule as Addendum C.
+
+* Pools: PD, AS and EQ exactly as in Addendum H (live windows included). SW is not repeated (it is the Stop-hunt).
+* Event: the first candle j in the pool's live window, outside 16:30–18:00 New York, that trades through the pool
+  (bid low < pool for a low, bid high > pool for a high), only if the close before the window opened was on the near
+  side. One event per pool.
+* Reclaim: the first candle k in j … j+2 that closes back on the near side (close > pool for a low, close < pool for a
+  high), outside 16:30–18:00. None → no trade for that pool.
+* Entry at the close of k: a buy at close + spread (ask), a sell at close (bid). Stop beyond the extreme of candles
+  j … k by $0.40 (plus the spread for a sell), at least $1.50 from the entry (the shared `_stops`). Target 2R, time
+  exit 240 minutes and 16:55 New York. One open trade per row; a reclaim while a trade is open is skipped.
+* Rows: I_<pool> (both sides) and I_<pool>_H1 (only in the direction of the H1 trend, EMA20 vs EMA50 of the last H1
+  candle closed by k's close). 6 rows.
+* Extra numbers as Addendum H: trades per day, share of gold days with a trade, longest dry spell, median $ stop,
+  trades with stops ≤ $4.78.
