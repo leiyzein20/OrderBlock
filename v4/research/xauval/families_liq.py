@@ -8,6 +8,7 @@ import numpy as np
 from .families2 import SPREAD, _trade
 from .families_mtf import _htf_trends
 from .families_scalp3 import _m15_swings, _ok_time
+from .families_vp import _stops
 
 POOLS = ("PD", "AS", "EQ", "SW")
 
@@ -104,4 +105,45 @@ def families_liq():
         rows[f"H_{p}"] = (lambda f, s=SPREAD, p=p: liq(f, s, p, False, None, f"H_{p}"))
         rows[f"H_{p}_H1"] = (lambda f, s=SPREAD, p=p: liq(f, s, p, True, None, f"H_{p}_H1"))
         rows[f"H_{p}_H1_3"] = (lambda f, s=SPREAD, p=p: liq(f, s, p, True, 3.00, f"H_{p}_H1_3"))
+    return rows
+
+
+# ---------------------------------------------------------------- Addendum I: reclaim entries at the pool
+def reclaim(f, s=SPREAD, pool="PD", h1=False, fam=""):
+    h, l, c = f["h"], f["l"], f["c"]
+    T = _htf_trends(f)["H1"] if h1 else None
+    n = len(c)
+    sig = []
+    for a, e, d, lvl, atr in orders(f, pool):
+        if (d == 1 and not c[a - 1] > lvl) or (d == -1 and not c[a - 1] < lvl):
+            continue
+        for j in range(a, e + 1):
+            if not _ok_time(f, j):
+                continue
+            if (d == 1 and l[j] < lvl) or (d == -1 and h[j] > lvl):
+                for k in range(j, min(n, j + 3)):
+                    if _ok_time(f, k) and d * (c[k] - lvl) > 0:
+                        ext = l[j:k + 1].min() if d == 1 else h[j:k + 1].max()
+                        sig.append((k, d, ext, lvl))
+                        break
+                break
+    sig.sort(key=lambda x: x[0])
+    out, busy = [], -1
+    for k, d, ext, lvl in sig:
+        if k <= busy or (T is not None and T[k] != d):
+            continue
+        entry, sl = _stops(f, k, d, ext, s)
+        t = _trade(f, k, d, entry, sl, 2.0, int(f["tmin"][k] + 240), s, False, fam, f"{pool} reclaim")
+        if t:
+            t["pool"] = lvl
+            out.append(t)
+            busy = t["exit_i"]
+    return out
+
+
+def families_reclaim():
+    rows = {}
+    for p in ("PD", "AS", "EQ"):
+        rows[f"I_{p}"] = (lambda f, s=SPREAD, p=p: reclaim(f, s, p, False, f"I_{p}"))
+        rows[f"I_{p}_H1"] = (lambda f, s=SPREAD, p=p: reclaim(f, s, p, True, f"I_{p}_H1"))
     return rows

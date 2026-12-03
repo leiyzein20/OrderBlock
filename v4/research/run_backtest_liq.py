@@ -1,11 +1,13 @@
-"""Liquidity limit ("sniper") entries (prereg_v4.md Addendum H), same data and verdict rule as run_backtest.py.
+"""Liquidity limit ("sniper") entries (prereg_v4.md Addendum H) and, with the argument `reclaim`, reclaim entries at
+the same pools (Addendum I). Same data and verdict rule as run_backtest.py.
 
-Usage (from the repository root):  python3 -m v4.research.run_backtest_liq
-Outputs: v4/research/reports/backtest_liq.json and backtest_liq.md"""
+Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim]
+Outputs: v4/research/reports/backtest_liq.json / .md (or backtest_reclaim.json / .md)"""
 from __future__ import annotations
 
 import json
 import os
+import sys
 
 import numpy as np
 
@@ -13,7 +15,7 @@ from .run_backtest import DATA, OUT, drop_filler_days, evaluate, fmt
 from .xauval.data import load_bars
 from .xauval.families2 import prep
 from .xauval.families_scalp3 import SESSIONS, session_of
-from .xauval.families_liq import families_liq as families_g
+from .xauval.families_liq import families_liq, families_reclaim
 from .xauval.features import build
 from .xauval.stats import summary
 
@@ -29,11 +31,13 @@ def freq(f, tr):
 
 
 def main():
+    rc = len(sys.argv) > 1 and sys.argv[1] == "reclaim"
+    tag = "reclaim" if rc else "liq"
     df = load_bars(DATA)
     df, _ = drop_filler_days(df)
     f = prep(df, build(df))
     results = []
-    for name, gen in families_g().items():
+    for name, gen in (families_reclaim() if rc else families_liq()).items():
         r = evaluate(f, name, gen)
         tr = gen(f, 0.30)
         rs = np.array([t["r"] for t in tr])
@@ -49,22 +53,26 @@ def main():
         h_, l_ = f["h"], f["l"]
         same = [t for t in tr if t["exit_i"] == t["i"]]
         casc = []
-        for t in tr:
+        for t in (() if rc else tr):
             j, d, P, a = t["i"], t["d"], t["lim"], t["atrv"]
             w = slice(j, min(len(h_), j + 13))
             casc.append(bool((l_[w].min() <= P - 0.30 - a) if d == 1 else (h_[w].max() + 0.30 >= P + 0.30 + a)))
-        r["stop_on_fill"] = len(same) / max(1, len(tr))
+        r["stop_on_fill"] = float("nan") if rc else len(same) / max(1, len(tr))
         r["cascade"] = float(np.mean(casc)) if casc else float("nan")
         results.append(r)
         print(name, r["net"].get("n"), fmt(r["net"].get("meanR")), fmt(r["usd_001"], 2), fmt(r["freq"]["per_day"], 2),
               r["freq"]["longest_dry"], r["verdict"], flush=True)
     os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, "backtest_liq.json"), "w") as fh:
+    with open(os.path.join(OUT, f"backtest_{tag}.json"), "w") as fh:
         json.dump({"meta": {"bars": int(len(df)), "first": str(df.index[0]), "last": str(df.index[-1])},
                    "results": results}, fh, indent=1, default=float)
-    L = ["# Backtest — liquidity limit (\"sniper\") entries, XAU/USD M5 "
+    L = ["# Backtest — " + ("reclaim entries at liquidity pools" if rc else "liquidity limit (\"sniper\") entries")
+         + ", XAU/USD M5 "
          + str(df.index[0])[:10] + " → " + str(df.index[-1])[:10], "",
-         "Rules: prereg_v4.md Addendum H (frozen before these numbers were computed). Limit orders just beyond a liquidity pool; fills, stops and targets as written there. $ at 0.01 lot after a $0.30 "
+         ("Rules: prereg_v4.md Addendum I (frozen before these numbers were computed). Market entry when a candle "
+          "closes back inside a liquidity pool within 3 candles of trading through it; stops and targets as written there."
+          if rc else "Rules: prereg_v4.md Addendum H (frozen before these numbers were computed). Limit orders just "
+          "beyond a liquidity pool; fills, stops and targets as written there.") + " $ at 0.01 lot after a $0.30 "
          "spread (×2 at 0.02, ×3 at 0.03). \"Days with a signal\" = share of gold days with at least one trade; "
          "\"longest dry spell\" = the longest run of gold days with none.", "",
          "| Row | n | per day | days with a signal | longest dry spell (days) | win | R gross | R net | $ a trade | "
@@ -92,7 +100,7 @@ def main():
         bad = [k for k, v in r["checks"].items() if not v]
         L.append(f"* {r['family']}: exits {r['exits']} · failed: {', '.join(bad) if bad else 'none'} · "
                  + ", ".join(f"{y} {fmt(v.get('meanR'))} ({v.get('n', 0)})" for y, v in r["by_year"].items()))
-    with open(os.path.join(OUT, "backtest_liq.md"), "w") as fh:
+    with open(os.path.join(OUT, f"backtest_{tag}.md"), "w") as fh:
         fh.write("\n".join(L) + "\n")
     print("\n".join(L))
 
