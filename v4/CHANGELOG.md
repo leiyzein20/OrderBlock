@@ -1,5 +1,17 @@
 # Changelog
 
+## v4.0-r14 — news blackout input (off); Addendum M (news times, intraday momentum)
+
+* Scalper: inputs "News blackout" (nwOn, off) and "News times, Philippine time" (nwTx). f_news() → inNews: the
+  candle opens from 30 minutes before to 60 minutes after a typed time (PHT clock, every day). f_openX skips such a
+  setup through f_skip, which now takes a reason string (news time, or stop over the max risk). Estimated size
+  26.8k inlined tokens.
+* Research: `research/tools/news_calendar.py` (FRED 2025–26 with times, ALFRED 2023–24 dates at 08:30 New York, FOMC
+  14:00 New York from the Federal Reserve), prereg_v4.md Addendum M (7 rows), `research/xauval/families_news.py`,
+  `run_backtest_liq news`, `research/reports/backtest_news.md`. All RESEARCH. Signals near news: 27, +0.081 R vs
+  −0.018 R for the rest → the blackout ships off by the frozen rule. News momentum +0.049 R (195 trades) fails the
+  stress spread and the placebo; intraday momentum −0.11 to −0.12 R.
+
 ## Research after v4.0-r13 — volume (Addendum L); no Pine change
 
 * Data: GLD 5-minute (58,506 bars) and 1-minute (289,444 bars) regular-hours bars with exchange volume, Twelve Data,

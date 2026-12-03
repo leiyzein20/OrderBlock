@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r13, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r14, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r13** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r14** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,37 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r14 in short — US news times tested; a news blackout you can switch on
+
+**Sources added (with your permission):** the official US release calendars (FRED and ALFRED of the St. Louis Fed:
+jobs report, CPI, PPI, GDP, PCE, retail sales; the Federal Reserve's FOMC calendar), 223 events from Dec 2023 to
+Dec 2026, and published research on intraday patterns (below). Rules written down first (prereg_v4.md Addendum M),
+then tested on 3 years of gold (research/reports/backtest_news.md). All results RESEARCH:
+
+| Idea | Trades | Won | Per $1 risked | Note |
+|---|---|---|---|---|
+| Scalper default signals, all | 2,081 | 37% | −0.016 | |
+| … only those near news (30 min before – 60 min after) | 27 | 37% | +0.081 | few; bigger stops (median $7.91), −$1.65 a trade at 0.01 lot |
+| … without those | 2,054 | 37% | −0.018 | |
+| News momentum: trade the direction of the big news candle (≥ 1.5 ATR), 2R, 1 hour | 195 | 44% | +0.049 | positive in 2024, 2025 and 2026, but lost at a $0.75 spread and was not clearly better than random |
+| Same, after the first 15 minutes | 149 | 44% | −0.072 | |
+| Intraday momentum into the COMEX close (01:00–01:30 / 02:00–02:30 PHT) | 754 | 40% | −0.124 | worse than random |
+| Same, from the morning's direction | 751 | 41% | −0.110 | worse than random |
+
+Intraday momentum (the day's direction so far predicting the last half hour) is documented for stock indexes and
+commodity futures ([Gao et al. 2018](https://www3.nd.edu/~zda/intramom.pdf); [Jin et al. 2020, Chinese commodity
+futures](https://ideas.repec.org/a/wly/jfutmk/v40y2020i4p632-650.html)); on spot gold in 2023–2026 it lost. The
+London PM gold-fix pattern ([Caminschi & Heaney 2014](https://ideas.repec.org/a/wly/jfutmk/v34y2014i11p1003-1039.html))
+was measured on the fixing that was replaced in 2015 ([LBMA](https://www.lbma.org.uk/alchemist/issue-73/has-there-been-a-decade-of-london-pm-gold-fixing-manipulation)),
+so it was not tested. News-day commentary ([Kitco, Jan 2024](https://www.kitco.com/news/article/2024-01-05/stronger-expected-us-jobs-report-results-volatile-price-swing-gold))
+describes the fast reversals seen in the test.
+
+**New in the Scalper: News blackout (OFF by default).** Type today's news times in Philippine time (e.g. `20:30`,
+or `21:30` from early November to mid-March; FOMC `02:00` / `03:00`). With it on, a setup whose entry candle opens
+from 30 minutes before to 60 minutes after one of them becomes a grey "skipped" note with an alert, like the
+too-big-stop skip. It is off by default because, by the rule fixed before the test, the signals near news were not
+worse per $1 risked. It can still spare you the big-stop news candles if you prefer.
 
 ## r13 in short — back to r11's behaviour, plus a "bait reversal" setup you can switch on
 
@@ -52,7 +83,7 @@ average. Information only: on IC Markets it counts price changes, not contracts,
 volume, so no volume rule could be tested. A volume footprint (buy vs sell volume at each price) needs real exchange
 volume and TradingView's footprint data (`request.footprint`), which is not available on the Essential plan.
 
-## Volume, tested (Addendum L) — no volume rule passed, so the Scalper is unchanged (still r13)
+## Volume, tested (Addendum L) — no volume rule passed, so no volume rule was added
 
 The XAU/USD test data has no volume and IC Markets' XAUUSD volume is tick volume (price changes, not contracts). So
 the test used the gold ETF **GLD**, which trades on a US exchange with real share volume: 3 years of 5-minute and

@@ -86,3 +86,19 @@ GLD (SPDR Gold Shares ETF) 5-minute and 1-minute bars **with exchange volume**, 
 Dukascopy (`datafeed.dukascopy.com`) was tried first for 24-hour XAUUSD tick volume. Its tick files decode fine
 (about 25,000 ticks an hour on 3 Dec 2026), but the service answered "429 Too Many Requests" to every request from
 this cloud machine, even one request a second, so 3 years (about 17,000 hourly files) could not be downloaded.
+
+## news_utc.csv (US news calendar, Addendum M)
+
+`time_utc,event` for the US jobs report (NFP), CPI, PPI, GDP, PCE / personal income, retail sales and FOMC
+statements. Not committed; rebuild with `tools/news_calendar.py` (one request a second, curl defaults).
+
+- 2025–2026: FRED release calendar (`fred.stlouisfed.org/releases/calendar?rid=…&y=…`), date and time as shown
+  there in US Central time, converted to UTC. It reflects the 2025 shutdown delays (no October 2025 jobs report;
+  November 20 and December 16 instead).
+- 2023–2024: ALFRED release dates (`alfred.stlouisfed.org/release/downloaddates?rid=…&ff=txt`), dates only, stamped
+  08:30 New York. ALFRED and FRED list the same 2025 dates for all six reports (no extra or missing day). ALFRED's
+  2024 jobs-report list has two extra dates (2024-01-10, 2024-08-21), kept as listed.
+- FOMC: www.federalreserve.gov/monetarypolicy/fomccalendars.htm, the last day of each scheduled meeting at 14:00
+  New York (2021–2027).
+- In the gold data's range (2023-12-12 → 2026-12-01): 223 events at distinct minutes, 220 with a gold candle
+  (no candle on 2024-03-29 and 2026-04-03, Good Fridays, and 2025-04-16).

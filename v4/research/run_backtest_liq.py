@@ -1,7 +1,7 @@
 """Liquidity limit ("sniper") entries (prereg_v4.md Addendum H) and, with the argument `reclaim`, reclaim entries at
 the same pools (Addendum I). Same data and verdict rule as run_backtest.py.
 
-Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim | small | rev | vol]
+Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim | small | rev | vol | news]
 Outputs: v4/research/reports/backtest_liq.json / .md (or backtest_reclaim.json / .md)"""
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from .xauval.families_liq import families_liq, families_reclaim
 from .xauval.families_mtf import families_small
 from .xauval.families_rev import families_rev
 from .xauval.families_vol import families_vol
+from .xauval.families_news import families_news
 from .xauval.features import build
 from .xauval.stats import summary
 
@@ -40,7 +41,7 @@ def main():
     df, _ = drop_filler_days(df)
     f = prep(df, build(df))
     results = []
-    for name, gen in {"liq": families_liq, "reclaim": families_reclaim, "small": families_small, "rev": families_rev, "vol": families_vol}[tag]().items():
+    for name, gen in {"liq": families_liq, "reclaim": families_reclaim, "small": families_small, "rev": families_rev, "vol": families_vol, "news": families_news}[tag]().items():
         r = evaluate(f, name, gen)
         tr = gen(f, 0.30)
         rs = np.array([t["r"] for t in tr])
@@ -72,10 +73,15 @@ def main():
     L = ["# Backtest — " + {"liq": "liquidity limit (\"sniper\") entries", "reclaim": "reclaim entries at liquidity pools",
                             "small": "affordable stops and a $5 target (Addendum J)",
                             "rev": "bait reversal at a recent low / high (Addendum K)",
-                            "vol": "volume rules with GLD exchange volume (Addendum L)"}[tag]
+                            "vol": "volume rules with GLD exchange volume (Addendum L)",
+                            "news": "US news times and intraday momentum (Addendum M)"}[tag]
          + ", XAU/USD M5 "
          + str(df.index[0])[:10] + " → " + str(df.index[-1])[:10], "",
-         ("Rules: prereg_v4.md Addendum L (frozen before these numbers were computed). Volume = GLD (SPDR Gold Shares) "
+         ("Rules: prereg_v4.md Addendum M (frozen before these numbers were computed). News = US jobs report, CPI, "
+          "PPI, GDP, PCE, retail sales (FRED / ALFRED release calendar) and FOMC statements (Federal Reserve calendar). "
+          "Intraday momentum = the day's direction so far, traded in the last half hour before the COMEX close (13:00–"
+          "13:30 New York = 01:00–01:30 Philippine time in US summer, 02:00–02:30 in winter)." if tag == "news" else
+          "Rules: prereg_v4.md Addendum L (frozen before these numbers were computed). Volume = GLD (SPDR Gold Shares) "
           "regular-hours exchange volume matched to the XAU/USD candle with the same open time, so volume conditions can "
           "only be true 09:30–16:00 New York (22:30–05:00 Philippine time, an hour earlier in US summer). RVt = volume "
           "÷ its average at the same clock time over the previous 20 sessions; delta from GLD 1-minute bars. 15 rows "

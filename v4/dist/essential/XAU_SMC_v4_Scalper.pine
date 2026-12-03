@@ -25,15 +25,19 @@
 //  Bait reversal (r13, OFF by default): the dip to the 4-hour low is bought back by an engulfing or hammer candle
 //                while price is under the 20 EMA (Addendum K, research/reports/backtest_rev.md: 31% won,
 //                −$0.31 a trade at 0.01 lot, worse than random entries). Every signal shows the candle's tick
-//                volume against its 20-candle average (information only: the test data has no volume).
+//                volume against its 20-candle average (information only). Volume rules were tested with
+//                real GLD exchange volume (Addendum L, research/reports/backtest_vol.md): none passed.
+//  News blackout (r14, OFF by default): type today's US news times (PHT); signals from 30 minutes before to
+//                60 minutes after them become grey "skipped" notes. Tested (Addendum M, backtest_news.md): the
+//                default signals near news were not worse per $1 risked, so it is off unless you switch it on.
 //
 //  Honest status: in the 3-year test (XAU/USD M5, Dec 2023 – Dec 2026, $0.30 spread) NONE of these made
 //  money after the spread, and two targets + take-profit-now raised the win rate but lowered the average
 //  (research/reports/backtest_peak.md). M1 was not tested. Every decision is taken on CLOSED candles; the
 //  M15 swings come from closed M15 candles ([1] + lookahead_on). Nothing repaints. Not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Scalper v4.0-r13", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200, max_boxes_count = 50)
-const string BUILD = "v4.0-r13"
+indicator("XAU v4 · Scalper v4.0-r14", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200, max_boxes_count = 50)
+const string BUILD = "v4.0-r14"
 const string PHT   = "Asia/Manila"
 const string NY    = "America/New_York"
 
@@ -58,7 +62,26 @@ bool   one    = input.bool(true,  "One trade at a time (no new signal while one 
 int    maxLoss = input.int(2, "Stop for the day after this many losing trades", minval = 1, maxval = 10, group = G1, tooltip = "After this many losing trades in one gold day, no new signal until 18:00 New York (07:00 PHT in winter). Protects the account on bad days.")
 bool   showW  = input.bool(true,  "Show GET READY marks before a stop-hunt signal", group = G1)
 bool   hideBig = input.bool(false, "Skip signals whose stop is bigger than my max risk", group = G1, tooltip = "Off (default, as r11): every signal is drawn and a stop too big for your account is marked ✗. On: a setup whose stop would risk more than your max risk is NOT shown as BUY / SELL; a small grey 'skipped' note and alert tell you it was seen and why it is not a trade for your account. Off: it is drawn as a BUY / SELL marked ✗. Tested (Addendum J): skipping them, 34% won, −$0.17 a trade at 0.01 lot; not skipping, 37% won, +$0.18 a trade but with stops up to $20 and more. Neither is proven.")
+bool   nwOn   = input.bool(false, "News blackout: no BUY / SELL near the news times below", group = G1, tooltip = "On: a setup whose entry candle opens from 30 minutes before to 60 minutes after a time you type below is NOT shown as BUY / SELL; a grey 'skipped' note and alert say why. Tested (prereg_v4.md Addendum M, research/reports/backtest_news.md): only 27 of 2,081 default signals in 3 years fell near US news (jobs report, CPI, PPI, GDP, PCE, retail sales, FOMC); per $1 risked they were not worse (+0.08 vs −0.02), but their stops were bigger (median $7.91) and they lost $1.65 a trade at 0.01 lot. Off by default for that reason.")
+string nwTx   = input.string("", "News times, Philippine time (e.g. 20:30, 02:00)", group = G1, tooltip = "Times of today's high-impact US news in Philippine time, separated by commas. Most US data comes out at 20:30 PHT (21:30 from early November to mid-March); FOMC decisions at 02:00 PHT (03:00 in winter). The times apply every day until you clear the box. Used only when 'News blackout' is on.")
 bool   alOn   = input.bool(true,  "Alerts: get ready, BUY / SELL, TP1, take profit now, trade closed", group = G1, tooltip = "Create ONE alert on this script with the condition 'Any alert() function call'. Messages start with XAU.")
+// true when this candle opens from 30 minutes before to 60 minutes after one of the typed news times (PHT clock)
+f_news() =>
+    bool r = false
+    if nwOn and str.length(nwTx) > 0
+        int nowM = hour(time, PHT) * 60 + minute(time, PHT)
+        for it in str.split(nwTx, ",")
+            array<string> hm = str.split(str.trim(it), ":")
+            if hm.size() == 2
+                float hh = str.tonumber(hm.get(0))
+                float mm = str.tonumber(hm.get(1))
+                if not na(hh) and not na(mm)
+                    int dl = (nowM - (int(hh) * 60 + int(mm)) + 1440) % 1440
+                    if dl <= 60 or dl >= 1410
+                        r := true
+    r
+bool inNews = f_news()
+
 const string G2 = "Account and costs"
 float  equity = input.float(159.34, "Account equity ($)", minval = 1.0, step = 1.0, group = G2)
 float  riskPct = input.float(3.0, "Max risk per trade (%)", minval = 0.1, maxval = 10.0, step = 0.1, group = G2)
@@ -319,17 +342,18 @@ f_close(Trd t, float px, string how) =>
         alert("XAU " + side + " closed: " + hw + " at " + f_px(px) + " = " + f_usd(usd) + " at " + str.tostring(lotSz) + " lot", alert.freq_once_per_bar_close)
     true
 
-// a setup whose stop is over the max risk (input on): a small grey note and an alert instead of a BUY / SELL
-f_skip(int fam, int d, float en, float usd) =>
+// a setup skipped by an input (stop over the max risk, or a news time): a small grey note and an alert instead of a
+// BUY / SELL. rs = the short reason.
+f_skip(int fam, int d, float en, string rs) =>
     string side = d == 1 ? "BUY" : "SELL"
-    label lb = label.new(time, d == 1 ? low : high, side + " skipped\nstop $" + f_px(usd) + " > your $" + f_px(maxUsd), xloc.bar_time, yloc.price, color.new(color.gray, 25), d == 1 ? label.style_label_up : label.style_label_down, color.white, size.tiny, text.align_center, FN.get(fam) + " " + side + " setup at " + f_px(en) + ": its stop would risk $" + f_px(usd) + " at " + str.tostring(lotSz) + " lot, more than your max risk $" + f_px(maxUsd) + ". Not a trade for this account: no entry. (Input 'Skip signals whose stop is bigger than my max risk'.)")
+    label lb = label.new(time, d == 1 ? low : high, side + " skipped\n" + rs, xloc.bar_time, yloc.price, color.new(color.gray, 25), d == 1 ? label.style_label_up : label.style_label_down, color.white, size.tiny, text.align_center, FN.get(fam) + " " + side + " setup at " + f_px(en) + " skipped: " + rs + ". Not a trade: no entry. (Inputs 'Skip signals whose stop is bigger than my max risk' / 'News blackout'.)")
     RM.push(lb)
     while RM.size() > 30
         RM.shift().delete()
-    S.skip := side + " " + FN.get(fam) + " at " + f_px(en) + ": stop $" + f_px(usd) + " > your $" + f_px(maxUsd)
+    S.skip := side + " " + FN.get(fam) + " at " + f_px(en) + ": " + rs
     S.skipT := time
     if alOn
-        alert("XAU " + side + " setup SKIPPED (not a trade): " + FN.get(fam) + " at " + f_px(en) + " would risk $" + f_px(usd) + ", over your $" + f_px(maxUsd), alert.freq_once_per_bar_close)
+        alert("XAU " + side + " setup SKIPPED (not a trade): " + FN.get(fam) + " at " + f_px(en) + ": " + rs, alert.freq_once_per_bar_close)
     true
 
 // open a trade with an explicit entry and stop. One target: tgt, or rr × risk when tgt is na. Two targets: TP1 =
@@ -342,9 +366,10 @@ f_openX(int fam, int d, float en, float sl, float tgt, float rr, int hold, strin
     float usd = risk * k100
     float win = P > 0 ? 1.5 * usd : d * (tp - en) * k100
     bool fits = usd <= maxUsd
-    bool ok = risk > 0 and d * (tp - en) > 0 and (fits or not hideBig) and (MD == 0 or (d == tA and d == tB))
-    if not fits and hideBig and risk > 0 and (MD == 0 or (d == tA and d == tB))
-        f_skip(fam, d, en, usd)
+    bool tr = MD == 0 or (d == tA and d == tB)
+    bool ok = risk > 0 and d * (tp - en) > 0 and (fits or not hideBig) and tr and not inNews
+    if risk > 0 and tr and (inNews or (not fits and hideBig))
+        f_skip(fam, d, en, inNews ? "news time (" + nwTx + " PHT, −30 / +60 min)" : "stop $" + f_px(usd) + " > your $" + f_px(maxUsd))
     if ok
         string side = d == 1 ? "BUY" : "SELL"
         string ex = na(hold) ? "close what is left at 16:55 New York" : "close what is left after " + str.tostring(hold) + " minutes"
