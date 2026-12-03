@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r9, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r10, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r9** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r10** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,38 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r10 in short — signals most days (H1 trend only), and every strategy in your documents tested
+
+"The last signal was a week ago." With the H1 + H4 filter (r8 default) the 3-year test had **no signal on 1 gold
+day in 5**, gaps of **up to 4 trading days**, and 1 gap in 10 longer than 56 hours; on 3 Dec 2026 H1 turned up while
+H4 was still down, so the whole rally gave nothing. r10:
+
+* New default **Mode: Intraday fast — trade with the H1 trend**. A BUY only when the 1-hour trend is up, a SELL only
+  when it is down; confirmation candle, 2R, 4-hour exit, one trade at a time, stop after 2 losses a day — as before.
+  In the test (prereg_v4.md Addendum G, research/reports/backtest_g.md, row G_R10): **a signal on 99% of gold days,
+  longest gap 1 day**, about 2.7 a day; results about the same as H1 + H4 (+$0.18 vs +$0.20 a trade at 0.01 lot,
+  neither proven). H1 + H4, Scalping and Off are still in the Mode list.
+* Per setup with the H1-only filter + confirmation: Breakout 1,667 trades, 38% won, +$0.57 a trade, better than random
+  entries (t 2.1) but lost before 2026 and at a $0.75 spread; Trend dip 2,498 trades, +$0.30, t 2.1, same failures;
+  Stop-hunt 376 trades, +$1.16, about break-even in R. All **RESEARCH**.
+* In every row, the trades with a stop of $4.78 or less (what $159 allows at 0.01 lot) lost money.
+
+**Your documents and transcripts, setup by setup** (all **RESEARCH** — none passed):
+
+| Setup (source) | Where tested | Result after the $0.30 spread |
+|---|---|---|
+| Sweep → M15 BOS → OB tap → M5 MSS (M5 strategy, course 2, unified SET-SWEEP) | base prereg (simplified); G_A_OB15_MSS | −0.13R; −0.04R |
+| HTF delivery → M15 OB → M5 MSS (OB course, SET-OB) | G_OB15_MSS | −0.07R, worse than random |
+| Smart Risk A: M15 sweep + BOS → OB → M5 IFVG | G_A_OB15_IFVG | −0.02R (+$0.04 a trade) |
+| Smart Risk B / SD-C: H1 zone, 30% depth → M5 MSS | G_B_OBH1_MSS | −0.04R, 100 trades in 3 years |
+| Smart Risk C: H1 CHoCH → FVG → M5 IFVG | G_C_FVGH1_IFVG | +0.14R but only 39 trades in 3 years (1 every 3 weeks) |
+| Volume profile: POC bounce, value-area rejection / breakout, 80% rule (course 3) | Addendum A | VP_BRK passed once (145 trades), fragile; others no |
+| Asian range breakout / fade, NY first hour (M5 strategy sessions) | base prereg | breakout passed, but its stops never fit $159 |
+| 4-hour range fake breakout (Data Trader) | G_4HR, G_4HR_H1 | −0.07R; −0.05R |
+| SMMA 21/50/200 + three-line strike (The Moving Average) | G_3LS | −0.04R |
+| 9 SMA pullback (transcript 3) | G_9MA | −0.08R |
+| EMA pullback, breakout, retest, FVG, BB fade, sweep + MSS, peaks | Addenda B–E | all negative or break-even |
 
 ## r9 in short — no GET READY against the trend or with a stop you can't afford
 

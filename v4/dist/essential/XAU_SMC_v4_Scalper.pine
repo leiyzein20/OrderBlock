@@ -22,14 +22,14 @@
 //  (research/reports/backtest_peak.md). M1 was not tested. Every decision is taken on CLOSED candles; the
 //  M15 swings come from closed M15 candles ([1] + lookahead_on). Nothing repaints. Not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Scalper v4.0-r9", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200)
-const string BUILD = "v4.0-r9"
+indicator("XAU v4 · Scalper v4.0-r10", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200)
+const string BUILD = "v4.0-r10"
 const string PHT   = "Asia/Manila"
 const string NY    = "America/New_York"
 
 // ── Inputs ────────────────────────────────────────────────────────────────────────────────────────────
 const string G0 = "Trend filter (multi-timeframe) and confirmation"
-string mode   = input.string("Intraday: trade with the H1 + H4 trend", "Mode", options = ["Intraday: trade with the H1 + H4 trend", "Scalping: trade with the M15 + H1 trend", "No trend filter (not recommended)"], group = G0, tooltip = "Intraday: a BUY only when the 1-hour AND 4-hour trends are up (EMA20 above EMA50 on their last closed candles), a SELL only when both are down; trades are held up to 4 hours, take profit 2 × the risk. Scalping: the same with the 15-minute and 1-hour trends, held up to 60 minutes. No more SELL signals in a rally like 3 Dec. In the 3-year test this filter improved every setup; Intraday did best.")
+string mode   = input.string("Intraday fast: trade with the H1 trend (signals most days)", "Mode", options = ["Intraday fast: trade with the H1 trend (signals most days)", "Intraday: trade with the H1 + H4 trend", "Scalping: trade with the M15 + H1 trend", "No trend filter (not recommended)"], group = G0, tooltip = "Intraday fast (default): a BUY only when the 1-hour trend is up (EMA20 above EMA50 on its last closed candle), a SELL only when it is down; held up to 4 hours, take profit 2 × the risk. In the 3-year test it gave a signal on 99% of days (longest gap 1 day), with about the same results as H1 + H4 (neither proven). Intraday: the H1 AND H4 trends must agree: no signal on 1 day in 5, gaps of up to 4 trading days (e.g. all of 3 Dec 2026, when H1 was up and H4 still down). Scalping: the 15-minute and 1-hour trends, held up to 60 minutes.")
 bool   cnf    = input.bool(true, "Wait for a confirmation candle", group = G0, tooltip = "After a setup appears, the NEXT candle must close beyond the signal candle (above its high for a BUY, below its low for a SELL). Only then is the BUY / SELL drawn, at that close. Fewer signals; in the test every setup did better with it.")
 const string G1 = "BUY / SELL setups (M1 or M5 chart)"
 bool   onPK   = input.bool(false,  "Peak: a new 2-hour high / low fails, trade the turn", group = G1, tooltip = "Price makes the highest high of the last 2 hours, then the NEXT candle closes below that peak candle's low (a failed push). SELL at that close; stop above the peak + $0.40. Mirror for BUY at a 2-hour low. This is the earliest signal at a swing top / bottom that does not repaint: the exact top is only known after price turns.")
@@ -63,7 +63,7 @@ bool   showPanel = input.bool(true, "Show the panel", group = G3)
 // ── Common values ─────────────────────────────────────────────────────────────────────────────────────
 string TS     = txtSel == "Tiny" ? size.tiny : txtSel == "Normal" ? size.normal : txtSel == "Large" ? size.large : size.small
 int    P      = plan == "Two targets + take profit now" ? 2 : plan == "Two targets" ? 1 : 0
-int    MD     = str.startswith(mode, "Intraday") ? 2 : str.startswith(mode, "Scalping") ? 1 : 0
+int    MD     = str.startswith(mode, "Intraday fast") ? 3 : str.startswith(mode, "Intraday") ? 2 : str.startswith(mode, "Scalping") ? 1 : 0
 bool   conf   = barstate.isconfirmed
 bool   isTF   = timeframe.isminutes and (timeframe.multiplier == 1 or timeframe.multiplier == 5)
 bool   isM1   = timeframe.isminutes and timeframe.multiplier == 1
@@ -115,7 +115,7 @@ bool  dnT   = s21 < s50 and s50 < s200 and close < s200 and s50 < s50[12] and s5
 float tM15  = request.security(syminfo.tickerid, "15", math.sign(ta.ema(close, 20) - ta.ema(close, 50))[1], lookahead = barmerge.lookahead_on)
 float tH1   = request.security(syminfo.tickerid, "60", math.sign(ta.ema(close, 20) - ta.ema(close, 50))[1], lookahead = barmerge.lookahead_on)
 float tH4   = request.security(syminfo.tickerid, "240", math.sign(ta.ema(close, 20) - ta.ema(close, 50))[1], lookahead = barmerge.lookahead_on)
-float tA    = MD == 2 ? tH1 : tM15
+float tA    = MD >= 2 ? tH1 : tM15
 float tB    = MD == 2 ? tH4 : tH1
 // M15 swings (2 candles each side) from CLOSED M15 candles; t15 = open time of the M15 candle they belong to
 string tf15 = timeframe.in_seconds() <= 900 ? "15" : timeframe.period
@@ -234,13 +234,13 @@ var array<string> FT = array.from(
      "7,558 trades (about 10 a day), one target at 2R: 41% won, average −$0.15 a trade at 0.01 lot (−$0.46 at 0.03; −0.05R, +0.03R before the spread). Two targets: 46% won, −$0.37. Two targets + take profit now: 51% won, −$0.33. Only 1 in 3 signals moved $5 or more in your favour before the exit. No better than random entries at the same minutes. Median stop $4.32 (55% fit $4.78 at 0.01 lot). Asia −0.06R, London and New York −0.03R.")
 // multi-timeframe test (prereg_v4.md Addendum E, research/reports/backtest_mtf.md), one target, $0.30 spread
 var array<string> FM = array.from(
-     "\nWith the trend filter + confirmation: Scalping 238 trades, 51% won, −0.02R (+$0.81 a trade at 0.01 lot); Intraday 262 trades, 45% won, +0.03R (+$1.03 a trade) but 2026 −0.05R and no better than random entries. Very few trades; median stop about $11.",
-     "", "\nWith the trend filter + confirmation: Scalping 2,860 trades, 45% won, −0.04R (+$0.02 a trade); Intraday 1,758 trades, 37% won, −0.01R (+$0.19 a trade), 2026 +0.06R. About break-even; not better than random entries.",
-     "\nWith the trend filter + confirmation: Scalping 1,669 trades, 44% won, −0.03R (+$0.07 a trade); Intraday 1,208 trades (1.6 a day), 38% won, +0.03R, +$0.59 a trade at 0.01 lot; 2024 −0.05R, 2025 +0.07R, 2026 +0.06R. Best of the 16 rows tested, but it lost at a $0.75 spread and was not clearly better than random entries (t 1.93). Median stop $5.38.",
+     "\nWith the trend filter + confirmation: Scalping 238 trades, 51% won, −0.02R (+$0.81 a trade at 0.01 lot); Intraday 262 trades, 45% won, +0.03R (+$1.03 a trade) but 2026 −0.05R and no better than random entries. Very few trades; median stop about $11. Intraday fast (H1 only): 376 trades, 44% won, about break-even (+$1.16 a trade), 2026 −0.08R.",
+     "", "\nWith the trend filter + confirmation: Scalping 2,860 trades, 45% won, −0.04R (+$0.02 a trade); Intraday 1,758 trades, 37% won, −0.01R (+$0.19 a trade), 2026 +0.06R. About break-even; not better than random entries. Intraday fast (H1 only): 2,498 trades (3.3 a day), 37% won, −0.01R (+$0.30 a trade); better than random entries (t 2.1) but it lost before 2026 and at a $0.75 spread.",
+     "\nWith the trend filter + confirmation: Scalping 1,669 trades, 44% won, −0.03R (+$0.07 a trade); Intraday 1,208 trades (1.6 a day), 38% won, +0.03R, +$0.59 a trade at 0.01 lot; 2024 −0.05R, 2025 +0.07R, 2026 +0.06R. Best of the 16 rows tested, but it lost at a $0.75 spread and was not clearly better than random entries (t 1.93). Median stop $5.38. Intraday fast (H1 only): 1,667 trades (2.2 a day), 38% won, +0.015R, +$0.57 a trade; better than random entries (t 2.1) but it lost before 2026 and at a $0.75 spread.",
      "", "", "", "",
      "\nWith the trend filter + confirmation (1-hour version): Scalping 1,495 trades, 43% won, −0.07R; Intraday 1,429 trades, 35% won, −0.10R (−$0.59 a trade). The trend filter does not rescue this setup.")
 // short test record for the label, for the mode in use
-f_rec(int f) => MD == 2 and cnf ? (f == 3 ? "38% won, +$0.59 a trade, not proven" : f == 2 ? "37% won, about break-even" : f == 0 ? "45% won, +$1.03 a trade, few trades" : f == 8 ? "35% won, lost" : "not tested in this mode") : MD == 1 and cnf ? (f == 3 ? "44% won, about break-even" : f == 2 ? "45% won, about break-even" : f == 0 ? "51% won, few trades" : f == 8 ? "43% won, lost" : "not tested in this mode") : FS.get(f) + " won, lost after spread"
+f_rec(int f) => MD == 3 and cnf ? (f == 3 ? "38% won, +$0.57 a trade, not proven" : f == 2 ? "37% won, +$0.30 a trade, about break-even" : f == 0 ? "44% won, +$1.16 a trade, few trades" : "not tested in this mode") : MD == 2 and cnf ? (f == 3 ? "38% won, +$0.59 a trade, not proven" : f == 2 ? "37% won, about break-even" : f == 0 ? "45% won, +$1.03 a trade, few trades" : f == 8 ? "35% won, lost" : "not tested in this mode") : MD == 1 and cnf ? (f == 3 ? "44% won, about break-even" : f == 2 ? "45% won, about break-even" : f == 0 ? "51% won, few trades" : f == 8 ? "43% won, lost" : "not tested in this mode") : FS.get(f) + " won, lost after spread"
 f_on(int f) => f == 0 ? onSW : f == 1 ? onBB : f == 2 ? onPL : f == 3 ? onRA : f == 4 ? onRT : f == 5 ? onFV : f == 6 ? on3L : f == 7 ? on4H : onPK
 f_brk() => maxLoss > 0 and S.dLoss >= maxLoss
 
@@ -339,9 +339,9 @@ f_open(int fam, int d, float ext, float tgt, float rr, int hold, string ws, stri
         S.cfRef := ext
         S.cfH := high
         S.cfL := low
-        S.cfTgt := MD == 2 ? na : tgt
-        S.cfRr := MD == 2 ? 2.0 : rr
-        S.cfHold := MD == 2 ? 240 : hold
+        S.cfTgt := MD >= 2 ? na : tgt
+        S.cfRr := MD >= 2 ? 2.0 : rr
+        S.cfHold := MD >= 2 ? 240 : hold
         S.cfWs := ws
         S.cfWhy := why
         r := true
@@ -723,7 +723,7 @@ f_now(int f) =>
         if one or t.fam == f
             isOpen := true
     string w = f == 8 ? "waiting for a new 2-hour high or low that fails (2-hour high " + f_px(hh24) + " · low " + f_px(ll24) + ")" : f == 0 ? (S.psE >= bar_index ? f_swTx(-1) : S.plE >= bar_index ? f_swTx(1) : "waiting for price to grab the stops" + (na(S.liqH) ? "" : " above " + f_px(S.liqH)) + (na(S.liqH) or na(S.liqL) ? "" : " or") + (na(S.liqL) ? "" : " below " + f_px(S.liqL))) : f == 1 ? (S.bbS >= bar_index ? "price stretched UP: SELL if a candle closes back down inside" : S.bbL >= bar_index ? "price stretched DOWN: BUY if a candle closes back up inside" : "waiting for price to run too far, too fast") : f == 2 ? (trE == 0 ? "no trend" : not f_dOk(trE) ? "M5 trend is against the bigger trend: no signal" : trE == 1 ? "uptrend: waiting for a dip to the 20 EMA " + f_px(e20) : "downtrend: waiting for a rally to the 20 EMA " + f_px(e20)) : f == 3 ? "waiting for a strong candle through the last high / low" : f == 4 ? (S.rtD != 0 ? "broke " + f_px(S.rtL) + ": waiting for a retest" : "waiting for a break") : f == 5 ? (S.fbE >= 0 ? "BUY limit waiting at " + f_px(S.fbLim) : S.fsE >= 0 ? "SELL limit waiting at " + f_px(S.fsLim) : "waiting for a big candle that leaves a gap") : f == 6 ? (upT ? "uptrend: waiting for 3 red candles + 1 big green" : dnT ? "downtrend: waiting for 3 green candles + 1 big red" : "no clear moving-average trend") : (S.rN < 44 ? "range forms 00:00–04:00 New York" : S.arm == 1 ? "broke above " + f_px(S.rH) + ": SELL if a candle closes back inside" : S.arm == -1 ? "broke below " + f_px(S.rL) + ": BUY if a candle closes back inside" : "range " + f_px(S.rL) + "–" + f_px(S.rH) + ": waiting for a break")
-    isOpen ? "paused: a trade is open" : f_brk() ? "stopped for today" : not okT ? "no new signals around the daily close" : MD != 0 and not (tA * tB > 0) ? "paused: the trends disagree" : w
+    isOpen ? "paused: a trade is open" : f_brk() ? "stopped for today" : not okT ? "no new signals around the daily close" : MD != 0 and not (tA * tB > 0) ? (MD == 3 ? "paused: the H1 trend is flat" : "paused: the trends disagree") : w
 var table T = table.new(f_pos(posSel), 1, 5, frame_color = color.new(chart.fg_color, 80), frame_width = 1, border_color = color.new(chart.fg_color, 90), border_width = 1)
 if barstate.islast and showPanel
     color bg = color.new(chart.bg_color, 10)
@@ -743,7 +743,7 @@ if barstate.islast and showPanel
         nowTx := "DONE FOR TODAY: " + str.tostring(S.dLoss) + " losing trades.\nNo new signals until 18:00 New York (07:00 PHT in winter)."
         nowBg := color.new(cShort, 30)
     else if MD != 0 and not (tA * tB > 0)
-        nowTx := "NO SIGNAL: the " + (MD == 2 ? "H1 and H4" : "M15 and H1") + " trends disagree\nNo BUY or SELL until both point the same way. Wait."
+        nowTx := MD == 3 ? "NO SIGNAL: the H1 trend is flat\nWait until it points up or down." : "NO SIGNAL: the " + (MD == 2 ? "H1 and H4" : "M15 and H1") + " trends disagree\nNo BUY or SELL until both point the same way. Wait."
     else if S.cfBar == bar_index - 1 and S.cfBar >= 0 and f_dOk(S.cfD)
         nowTx := (S.cfD == 1 ? "⏳ BUY setup: waiting for confirmation\nBUY only if this candle closes above " + f_px(S.cfH) : "⏳ SELL setup: waiting for confirmation\nSELL only if this candle closes below " + f_px(S.cfL))
         nowBg := color.new(color.orange, 15)
@@ -762,7 +762,7 @@ if barstate.islast and showPanel
     else if not okT
         nowTx := "NO NEW SIGNALS around the daily market close (16:30–18:00 New York)."
     T.cell(0, 0, nowTx, text_color = color.white, text_size = size.normal, text_halign = text.align_left, bgcolor = nowBg, tooltip = "What to do now. Signals and exits are decided on closed candles; the profit and the 'giving back profit' warning update live. XAU Scalper " + BUILD + ": every session, no H4 / H1 needed. None of these setups made money after a $0.30 spread in the 3-year test; hover a signal for its record.")
-    string trTx = MD == 0 ? "Trend filter OFF" : (MD == 2 ? "H1 " : "M15 ") + (tA > 0 ? "▲" : tA < 0 ? "▼" : "–") + (MD == 2 ? " · H4 " : " · H1 ") + (tB > 0 ? "▲" : tB < 0 ? "▼" : "–") + " → " + (tA > 0 and tB > 0 ? "BUY signals only" : tA < 0 and tB < 0 ? "SELL signals only" : "trends disagree: no signals")
+    string trTx = MD == 0 ? "Trend filter OFF" : MD == 3 ? "H1 " + (tA > 0 ? "▲ → BUY signals only" : tA < 0 ? "▼ → SELL signals only" : "– flat: no signals") : (MD == 2 ? "H1 " : "M15 ") + (tA > 0 ? "▲" : tA < 0 ? "▼" : "–") + (MD == 2 ? " · H4 " : " · H1 ") + (tB > 0 ? "▲" : tB < 0 ? "▼" : "–") + " → " + (tA > 0 and tB > 0 ? "BUY signals only" : tA < 0 and tB < 0 ? "SELL signals only" : "trends disagree: no signals")
     f_row(T, 1, f_wrap(trTx + " · Account $" + f_px(equity) + " · " + str.tostring(riskPct) + "% = $" + f_px(maxUsd) + " → at " + str.tostring(lotSz) + " lot your stop can be at most $" + f_px(maxUsd / k100) + " away · losses today " + str.tostring(S.dLoss) + (maxLoss > 0 ? " of " + str.tostring(maxLoss) : "") + (isM1 ? " · M1 chart: rules tested on M5 only" : ""), 70), "At 0.01 lot a $1 move = $1; at 0.03 lot a $1 move = $3. A signal whose stop is bigger than your limit is marked ✗.", bg)
     string tn = ""
     for f in array.from(8, 0, 1, 2, 3, 4, 5, 6, 7)

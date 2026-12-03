@@ -1,5 +1,14 @@
 # Changelog
 
+## v4.0-r10 — Scalper: H1-only trend mode (default), the user's documents tested
+
+* New Mode "Intraday fast: trade with the H1 trend" (MD 3, default): tA = tB = H1; 2R, 240 minutes as Intraday.
+  Panel row "H1 ▲ → BUY signals only"; "NO SIGNAL: the H1 trend is flat". Test records per setup for this mode.
+* Research: prereg_v4.md Addendum G, research/xauval/families_zone.py, run_backtest_g.py, reports/backtest_g.md —
+  zone chains (SET-OB, SD-C, Smart Risk A/B/C with MSS / IFVG), 4HR, 3LS, 9MA, H1-only filter; 13 rows, all
+  RESEARCH. G_R10 (r10 defaults): signal on 99% of gold days (r8: 80%, gaps up to 4 days), +$0.18 a trade.
+* No signal logic changed apart from the trend filter. Estimated size 20.1k inlined tokens.
+
 ## v4.0-r9 — Scalper: GET READY only with the trend and an affordable stop
 
 * Fix: the panel showed "⚠ GET READY TO SELL" while the H1 / H4 trends disagreed (the chart mark was already
