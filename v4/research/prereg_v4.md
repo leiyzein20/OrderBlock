@@ -113,3 +113,26 @@ trend" rows of C1 and C6 are secondary.
   closes back inside the band and down (close < open), within 3 candles, is the entry. Stop = highest high of the last
   3 candles + $0.40. Target = the 20-period middle band at entry; skipped if that is less than 0.5R away. Mirror for
   longs (RSI(7) ≤ 20).
+
+## Addendum D — peak reversals at swing extremes (frozen 2026-12-03, before any outcome statistic)
+
+Asked for by the user ("sniper entries on the peaks of the highs and lows of each swing that move more than $5
+immediately"; they trade 0.02–0.03 lot). A swing high is only known after price has turned, so the earliest signal
+that does not repaint is a rejection candle that CLOSES right at a fresh extreme. Same data, fills, costs, controls and
+verdict rule as Addendum C (entry candle 18:00–16:29 New York, market entry at the signal close, stop at least $1.50
+away, time exit 60 minutes and 16:55, one open trade per family). ATR = ATR14 on M5.
+
+* D1 PEAK_PIN — candle j has the highest high of the last 24 candles (2 hours, j included), its range is at least
+  0.5 × ATR, its upper wick (high − max(open, close)) is at least half its range, and it closes in the lower third of
+  its range → short at the close. Stop = high[j] + $0.40 (+ spread), at least $1.50. Target 2R. Mirror for longs
+  (lowest low of 24, lower wick ≥ half, close in the upper third).
+* D2 PEAK_ENGULF — candle j−1 has the highest high of the last 24 candles; candle j closes below the low of candle j−1
+  and below its own open (a key-reversal close) → short at the close. Stop = max(high[j−1], high[j]) + $0.40.
+  Target 2R. Mirror for longs.
+* D3 DAY_EXT — D1 or D2 (whichever fires first), but the extreme must also be the highest high (lowest low) of the
+  gold day so far (since 18:00 New York), with at least 24 candles of the day before it → the reversal at the day's
+  extreme. Same stop; target 2R.
+* Secondary rows: D3 with a 1R target; D1–D3 by session.
+* Extra statistic for the user's question: the share of trades whose price moved at least $5 in their favour before
+  the exit (maximum favourable excursion within the trade, the stop candle excluded), and $ per trade at 0.01, 0.02
+  and 0.03 lot.
