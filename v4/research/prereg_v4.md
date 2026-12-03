@@ -426,3 +426,60 @@ mirror tests the opposite side.
 News blackout: the Scalper gets an input where the user types today's news times (Philippine time). Its default is
 ON only if row 3's net mean R is below 0 AND at least 0.10 R below row 2's; otherwise the input ships OFF. Results
 are reported either way.
+
+## Addendum N — 14 untouched years (Kaggle, 2010–2023): the default signals, and tick-volume rules (frozen 2026-12-04, before any outcome statistic)
+
+Asked for by the user ("try kaggle …"). Every earlier addendum used the Twelve Data history, which starts on
+2023-12-12. This addendum uses older years that no rule here was ever built or tested on.
+
+**Data.** Kaggle dataset `novandraanugrah/xauusd-gold-price-historical-data-2004-2024`, version 11, downloaded
+2026-12-03 with Kaggle's own library (`kagglehub`): XAUUSD 1- and 5-minute OHLC with broker tick volume,
+2004-06-11 → 2026-01-30. The dataset does not name the broker. Converted by `tools/kaggle_merge.py` to
+`data/kaggle_m5_utc.csv` and `data/kaggle_m1_utc.csv` (2009-11-01 → 2023-12-12 UTC; not committed). Checks run so far
+(none uses trade outcomes): timestamps are broker server time = New York time + 7 h (closes match Twelve Data best
+at UTC+2 in winter and UTC+3 in summer, median gap $0.09–0.12 in 2024–Jan 2025); about 270 of 276 possible M5 bars
+per gold day from 2010 on (thin, often flat bars before 2008); missing 2025-09-15 → 2025-10-14 and 2026-01-14 → 21;
+tick volume is about 8× higher after the October 2025 gap (a new source). So everything below uses 2010–2023 only.
+
+**Common rules.** Fills, costs ($0.30 net, $0.75 stress, $0 gross), stops (`_stops`), targets, exits, the filler-day
+filter and the CANDIDATE checks are those of Addendum C, with three changes fixed now:
+* Trades counted: gold days 2010-01-04 → 2023-12-11 (Nov–Dec 2009 is warm-up only).
+* Dev = 2010–2016, holdout = 2017–2023 (instead of dev < 2026, holdout 2026).
+* Placebo: the same New York clock minute on 20 other gold days drawn from the 60 gold days before and after the
+  trade (not from the whole history: a $5 stop meant something very different in 2012 and in 2023). Same side, risk,
+  target and holding time as before. Mirror unchanged.
+
+**Part A — the signals as shipped (r14 defaults and Intraday mode), on the untouched years**
+1. N_SYS — the Scalper default system (Addendum L row 13: SWEEP + BRK + PULL, H1 trend on the signal and entry candle,
+   confirmation candle, 2R, 240 minutes, stop after 2 losing trades a day).
+2. N_SYS_H4 — the same with the H1 + H4 trend ("Intraday" mode).
+3. N_SWEEP — N_SYS with only the stop-hunt reversal setup.
+4. N_BRK — only the breakout setup.
+5. N_PULL — only the trend-dip setup.
+Reported: everything Addendum C reports, plus each year 2010–2023, and the dollar result at 0.01 lot.
+Data check (not a test): N_SYS on Kaggle 2023-12-12 → 2025-09-12 next to N_SYS on Twelve Data for the same dates,
+to see whether the two feeds give similar trades.
+
+**Part B — tick-volume rules (Addendum L's rows, with broker tick volume instead of GLD volume, all hours)**
+* tv[j] = tick volume of candle j. RVt[j] = tv[j] ÷ the mean tick volume in the same New York clock slot over the
+  previous 20 gold days that have that slot (at least 10; past data only). dr[j] = Addendum L's delta ratio from the
+  five 1-minute bars of candle j, with 1-minute tick volume.
+* Volume profile (rows 11–12): the previous gold day (17:00–17:00 New York) instead of the previous GLD session; the
+  levels are live through the next gold day.
+6. N_K_BASE — Addendum K_RV_H1 (bait reversal with the H1 trend) on candles with RVt: baseline for 7–9.
+7. N_K_VHI · 8. N_K_VLO · 9. N_K_DLT — as L rows 2–4.
+10. N_CLX · 11. N_CLX_H1 · 12. N_ABS · 13. N_DLT_SW · 14. N_BRK_V0 (baseline) · 15. N_VBRK — as L rows 5–10.
+16. N_VP · 17. N_VP_H1 — as L rows 11–12 with the previous gold day's tick-volume profile.
+18. N_SYS_VHI · 19. N_SYS_VLO — N_SYS trades with RVt[signal candle] ≥ 1.5 / < 1.0 (baseline: row 1).
+
+**Ship rules, fixed now.**
+* Part A changes no signal rule and no default: a change chosen by looking at these years would need yet another
+  untouched period to check, and there is none left. The README reports rows 1–5 with their yearly numbers. If
+  N_SYS's net mean R over 2010–2023 is ≤ 0, the README says plainly that the default signals lost money on these
+  years, and the Scalper's Mode tooltip gets one sentence saying so; if it is > 0, the README says so with "not
+  proven" unless row 1 is CANDIDATE. Any default change is left to the user, with the numbers.
+* Part B: a row is added to the Scalper switched ON only if it is CANDIDATE (for filter rows, the filtered row itself).
+  It would read the chart's own tick volume (`volume` on the user's IC Markets chart), which is a different broker's
+  count than this dataset's; that difference is reported. If no row is CANDIDATE, no volume rule is added. 14 volume
+  rows are tested, so one passing by luck is possible; that is reported with the result. Results are reported either
+  way.
