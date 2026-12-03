@@ -304,3 +304,26 @@ and 16:55 exits). Same data, fills, costs, controls and verdict rule as Addendum
 * J_R10_FIX3_T5: as J_R10_FIX_T5 with a fixed $3.19 risk.
 * J_BRK_CAP_T5, J_PULL_CAP_T5, J_SWEEP_CAP_T5: J_R10_CAP_T5 with one setup only (Breakout, Trend dip, Stop-hunt).
 * 8 rows. Extra numbers: trades per day, share of gold days with a trade, longest dry spell, median $ stop.
+
+## Addendum K — "bait" reversal at a recent low / high (frozen 2026-12-04, before any outcome statistic)
+
+Asked for by the user after the 3 Dec 2026 rally from 3,648 (no signal): enter on the first candle that shows the dip
+below / to a recent low was bait (stops taken or the low tested, then buyers take over), as close to the low as a
+closed candle allows. Same data, fills, costs, controls and verdict rule as Addendum C. The 3-year data has no volume,
+so no volume condition is tested.
+
+* Pool: L = the lowest low of candles j−48 … j−3 (the 4 hours before the last two candles); H = the highest high.
+* Signal candle j (closed M5), BUY (mirror for SELL):
+  1. Liquidity: m = min(low[j], low[j−1]) is in L − 2·ATR … L + 1·ATR (the old low was swept by up to 2 ATR, or
+     tested from within 1 ATR above). ATR = ATR14(M5) of candle j−1.
+  2. Candle: a bullish engulfing (candle j−1 red, candle j green, close[j] ≥ open[j−1], open[j] ≤ close[j−1] +
+     0.1·ATR) OR a hammer (lower wick ≥ 2 × body and ≥ half the range, close in the top 40% of the range).
+  3. Close[j] > L (back above the old low).
+  4. The dip: close[j−1] < EMA20(M5)[j−1].
+  5. Not 16:30–18:00 New York.
+* Entry at the close of j (buy at ask = close + spread; no confirmation candle). Stop: m − $0.40, at least $1.50
+  from the entry (the shared `_stops`). Target 2R, time exit 240 minutes and 16:55. One open trade per row.
+* Rows: K_RV (both sides), K_RV_H1 (only the H1 trend direction, last H1 candle closed by j's close), K_RV_H1_CAP
+  (K_RV_H1 without entries whose stop risk is over $4.78), K_RV_H1_CAP_T5 (as _CAP with a $5.00 target). 4 rows.
+* Default rule for the Scalper, fixed now: the new setup ships switched ON only if K_RV_H1 has net mean R ≥ −0.05
+  (about break-even, like the setups already on); otherwise it ships OFF with its record shown.
