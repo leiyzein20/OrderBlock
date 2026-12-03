@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r10, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r11, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r10** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r11** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,43 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r11 in short — stop-hunt zones: where the stops sit, how far the spikes go, and why not to catch them
+
+You asked for a warning when price is about to dip for a moment to take the stops, so you can put a buy limit there.
+That idea was tested first, with the rules written down before the runs (prereg_v4.md Addenda H and I):
+
+* **Limit orders just past the stops lost in every version.** Buy limit 0.25 × M5 ATR below the previous-day low,
+  the Asian-range low (09:00–13:00 PHT), equal M15 lows or the last M15 swing low (sell limits above the highs), stop
+  1 ATR further, target 2R: 12 rows, −0.18R to −0.51R a trade after the spread (−$0.46 to −$1.06 at 0.01 lot), worse
+  than random entries at the same times. 71–88% of the filled orders ran more than 1 ATR past the limit within an
+  hour: once the stops are hit, price usually keeps going for a while (Osler 2005 found the same in currencies).
+  research/reports/backtest_liq.md.
+* **How far the spikes go** (research/reports/liq_overshoot.md, a measurement, not a rule test): after price first
+  trades through such a level, half the time it runs at least about 2 M5 ATRs further within an hour (3.9 for the
+  previous-day low / high), 1 in 10 times 6–13 ATRs. In 2026 money (M5 ATR about $4): half ran $7–12 past the level,
+  1 in 10 ran $27–44. In about 2 of 3 cases a candle closed back inside within 15 minutes — so price often does come
+  back, but only after a spike much deeper than a small stop.
+* **Waiting for that close back inside** (Addendum I, research/reports/backtest_reclaim.md): 6 rows, all RESEARCH.
+  Best: the Asian range, 714 trades, 35% won, +$0.36 a trade (+0.01R), failed the 2024–25, $0.75-spread and random-
+  entry checks; previous-day and equal levels lost (−$0.47 to −$0.81 a trade); with the H1 trend filter every row
+  lost. Still about 0.1–0.4R a trade better than the limit order at the same level.
+* A stop that survives 9 in 10 spikes from a limit at the usual spike depth would be about (6.8 − 2.1) × $4 ≈ $19 at
+  0.01 lot for the Asian range in 2026 — six times the $3.19 your account allows at 2%.
+
+What the Scalper r11 shows (signals unchanged):
+
+* **Dashed orange lines** at every open zone (previous-day low / high until 16:30 New York, Asian-range low / high from
+  00:00 to 16:30 New York, equal M15 lows / highs for 8 hours) and an **orange band** from the level to where half of
+  the spikes ended. Hover the line: the tested numbers, the spike sizes in $ at today's ATR, and the stop a limit would
+  need at your lot.
+* **⚠ PRICE IS NEAR THE STOPS BELOW / ABOVE …** in the top row when price is within 1 × M5 ATR of a zone (input), with
+  "don't buy / sell the spike: wait for a candle to close back above / below it". A new panel row lists the nearest
+  zone on each side with its distance and spike sizes.
+* **⚡ stops taken** mark on the candle that trades through a zone, updated to "↩ closed back above: spike over" or
+  "no close back in 15 min: price ran on". Alerts (input): price near a zone, stops taken.
+* Information, not signals. The ▲ BUY / ▼ SELL setups are the same as r10 (the Stop-hunt setup already waits for the
+  close back through the last swing).
 
 ## r10 in short — signals most days (H1 trend only), and every strategy in your documents tested
 

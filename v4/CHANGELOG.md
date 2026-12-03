@@ -1,5 +1,17 @@
 # Changelog
 
+## v4.0-r11 — Scalper: stop-hunt zones and warnings; liquidity limit entries tested
+
+* New Stop-hunt zones (inputs: show, warn distance in M5 ATRs, alerts): previous gold-day low / high (to 16:30 New
+  York), Asian range 20:00–00:00 New York (00:00–16:30), equal M15 lows / highs within 0.10 × ATR14(H1) (8 hours).
+  Dashed line + band to the median spike depth; tooltip with the tested records and spike sizes; ⚠ top-row warning
+  within 1 × ATR; ⚡ mark when traded through, updated by a close back inside within 15 minutes; panel row 5. Display
+  and alerts only: no signal logic changed. Estimated size 24.1k inlined tokens.
+* Research: prereg_v4.md Addendum H (research/xauval/families_liq.py, run_backtest_liq.py, reports/backtest_liq.md):
+  limit orders 0.25 ATR past the pool, 12 rows, all RESEARCH, −0.18R to −0.51R, worse than the placebo.
+  Addendum I (`run_backtest_liq reclaim`, reports/backtest_reclaim.md): market entry after a close back inside, 6 rows,
+  all RESEARCH, best I_AS +0.007R. Descriptive spike sizes: run_liq_overshoot.py, reports/liq_overshoot.md.
+
 ## v4.0-r10 — Scalper: H1-only trend mode (default), the user's documents tested
 
 * New Mode "Intraday fast: trade with the H1 trend" (MD 3, default): tA = tB = H1; 2R, 240 minutes as Intraday.

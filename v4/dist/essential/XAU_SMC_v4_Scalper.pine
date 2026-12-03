@@ -16,14 +16,18 @@
 //  Snap-back     price runs too far too fast (outside the Bollinger band 20/2 with RSI(7) ≥ 80 or ≤ 20),
 //                then a candle turns back.
 //  Trend dip, Breakout, Retest, Gap fill, 3-candle, Fake breakout: see the inputs.
+//  Stop-hunt zones (r11): dashed orange lines where stop orders sit (previous gold-day low / high, the Asian range
+//                09:00–13:00 PHT, equal M15 lows / highs), an orange band where half of the spikes ended, a
+//                warning when price comes near and a ⚡ mark when the stops are taken. Information, not a signal:
+//                a limit order inside the spike lost in the test (research/reports/backtest_liq.md, Addendum H).
 //
 //  Honest status: in the 3-year test (XAU/USD M5, Dec 2023 – Dec 2026, $0.30 spread) NONE of these made
 //  money after the spread, and two targets + take-profit-now raised the win rate but lowered the average
 //  (research/reports/backtest_peak.md). M1 was not tested. Every decision is taken on CLOSED candles; the
 //  M15 swings come from closed M15 candles ([1] + lookahead_on). Nothing repaints. Not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Scalper v4.0-r10", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200)
-const string BUILD = "v4.0-r10"
+indicator("XAU v4 · Scalper v4.0-r11", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200, max_boxes_count = 50)
+const string BUILD = "v4.0-r11"
 const string PHT   = "Asia/Manila"
 const string NY    = "America/New_York"
 
@@ -59,6 +63,10 @@ string txtSel = input.string("Small", "Text size of the signal box", options = [
 bool   showRes = input.bool(true, "Keep past signals with their result (last 30 marks)", group = G3)
 string posSel = input.string("Bottom left", "Panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"], group = G3)
 bool   showPanel = input.bool(true, "Show the panel", group = G3)
+const string G4 = "Stop-hunt zones (where stop orders sit)"
+bool   showLq = input.bool(true, "Show stop-hunt zones and warnings", group = G4, tooltip = "Dashed orange lines where stop orders are likely to sit: the previous gold day's low / high, the Asian range (09:00–13:00 PHT) low / high and equal M15 lows / highs. The orange band shows where half of the spikes through such a level ended within an hour (3-year test). A warning when price comes close and a ⚡ mark when the stops are taken. Information, not a signal: a buy / sell limit inside the spike with a small stop LOST in the test.")
+float  lqNear = input.float(1.0, "Warn when price is this close (× M5 ATR)", minval = 0.2, maxval = 5.0, step = 0.1, group = G4)
+bool   lqAl   = input.bool(true, "Alerts: price near a zone, stops taken", group = G4)
 
 // ── Common values ─────────────────────────────────────────────────────────────────────────────────────
 string TS     = txtSel == "Tiny" ? size.tiny : txtSel == "Normal" ? size.normal : txtSel == "Large" ? size.large : size.small
@@ -120,6 +128,10 @@ float tB    = MD == 2 ? tH4 : tH1
 // M15 swings (2 candles each side) from CLOSED M15 candles; t15 = open time of the M15 candle they belong to
 string tf15 = timeframe.in_seconds() <= 900 ? "15" : timeframe.period
 [ph15, pl15, t15] = request.security(syminfo.tickerid, tf15, [ta.pivothigh(high, 2, 2)[1], ta.pivotlow(low, 2, 2)[1], time[1]], lookahead = barmerge.lookahead_on)
+// M5 and H1 ATR(14) of the last CLOSED candle (stop-hunt zones: spike sizes, equal highs / lows)
+float atr5  = request.security(syminfo.tickerid, "5", ta.atr(14)[1], lookahead = barmerge.lookahead_on)
+float atrH1 = request.security(syminfo.tickerid, "60", ta.atr(14)[1], lookahead = barmerge.lookahead_on)
+float pc    = close[1]
 
 // ── State (Pine functions cannot reassign globals, so everything that changes lives in one object) ─────
 type St
@@ -189,6 +201,14 @@ type St
     int    dLoss = 0
     string last = ""
     int    lastT = 0
+    float  gH
+    float  gL
+    int    nD = 0
+    float  aH
+    float  aL
+    bool   aSet = false
+    float  p15H
+    float  p15L
 var St S = St.new()
 
 type Trd
@@ -423,10 +443,132 @@ f_busy(int fam) =>
             b := true
     b
 
+// ── Stop-hunt zones (prereg_v4.md Addenda H and I; research/reports/liq_overshoot.md) ──────────────────
+// A zone is a level where stop orders are expected to sit (Osler 2005): below the previous gold day's low, the Asian
+// range low (20:00–00:00 New York = 09:00–13:00 PHT) and equal M15 lows, and above the matching highs. q50 / q90: how
+// far past the level price ran within 1 hour after first trading through it (Dec 2023 – Nov 2026), in M5 ATRs: half /
+// 9 in 10 of the spikes ended inside that distance. lim / rc: the tested records of a limit order just past the level
+// (Addendum H) and of a market entry after a close back inside (Addendum I), at 0.01 lot after a $0.30 spread.
+type Pool
+    string nm
+    int    d
+    float  q50
+    float  q90
+    string lim
+    string rc
+    float  lv
+    int    t0 = 0
+    int    t1 = 0
+    bool   took = true
+    bool   warned = false
+    int    rcT = 0
+    label  mk
+    line   ln
+    box    bx
+    label  lb
+var array<Pool>  PO = array.new<Pool>()
+var array<label> LQ = array.new<label>()
+if barstate.isfirst
+    PO.push(Pool.new("previous-day low", 1, 3.85, 13.21, "19% won, −$0.66 a trade", "29% won, −$0.81 a trade"))
+    PO.push(Pool.new("previous-day high", -1, 3.85, 13.21, "19% won, −$0.66 a trade", "29% won, −$0.81 a trade"))
+    PO.push(Pool.new("Asian-range low", 1, 2.07, 6.77, "24% won, −$0.87 a trade", "35% won, +$0.36 a trade (failed 3 of the 6 checks)"))
+    PO.push(Pool.new("Asian-range high", -1, 2.07, 6.77, "24% won, −$0.87 a trade", "35% won, +$0.36 a trade (failed 3 of the 6 checks)"))
+    PO.push(Pool.new("equal lows", 1, 2.01, 6.17, "27% won, −$0.51 a trade", "31% won, −$0.47 a trade"))
+    PO.push(Pool.new("equal highs", -1, 2.01, 6.17, "27% won, −$0.51 a trade", "31% won, −$0.47 a trade"))
+
+// a zone opens at `lv` from t0 to t1; it counts only if the close before it opened (ref) was on the near side
+f_pset(int k, float lv, int t0, int t1, float ref) =>
+    Pool p = PO.get(k)
+    p.lv := lv
+    p.t0 := t0
+    p.t1 := t1
+    p.took := na(lv) or na(ref) or p.d * (ref - lv) <= 0
+    p.warned := false
+    p.rcT := 0
+    true
+f_lqTip(Pool p) =>
+    string a = p.d == 1 ? "above" : "below"
+    "Stop orders sit just " + (p.d == 1 ? "below" : "above") + " the " + p.nm + " " + f_px(p.lv) + ". When price first traded through a level like this (Dec 2023 – Nov 2026), half the time it ran at least " + str.tostring(p.q50) + " M5 ATRs (about $" + f_px(p.q50 * atr5) + " now) further within an hour, and 1 in 10 times more than " + str.tostring(p.q90) + " ATRs ($" + f_px(p.q90 * atr5) + "). In about 2 of 3 cases a candle closed back " + a + " it within 15 minutes.\nTested: a " + (p.d == 1 ? "buy" : "sell") + " limit 0.25 ATR past the level with a 1-ATR stop: " + p.lim + " (all 12 versions lost). Entering after a candle closed back " + a + ": " + p.rc + ". Neither is proven. A stop that survives 9 in 10 spikes from a limit at the half-way depth would risk about $" + f_px(((p.q90 - p.q50) * atr5 + BUF + spr) * k100) + " at " + str.tostring(lotSz) + " lot (your max $" + f_px(maxUsd) + "); not tested as a rule.\nRound numbers (…50.00, …00.00) also collect stops just beyond them (Osler 2003, currency markets; not tested on gold here). Information, not a signal."
+f_mkTx(Pool p, int st) =>
+    string a = p.d == 1 ? "above" : "below"
+    "⚡ stops taken " + (p.d == 1 ? "below " : "above ") + f_px(p.lv) + "\n(" + p.nm + ")\n" + (st == 1 ? "↩ closed back " + a + ": spike over" : st == 2 ? "no close back " + a + " in 15 min: price ran on" : "wait for a close back " + a)
+// the nearest open zone on one side: [panel text, price is close to it, level]
+f_zone(int d) =>
+    float bd = na
+    float lv = na
+    float q5 = na
+    float q9 = na
+    string nm = ""
+    for p in PO
+        if p.d == d and not p.took and time >= p.t0 and time < p.t1
+            float x = d * (close - p.lv)
+            if na(bd) or x < bd
+                bd := x
+                lv := p.lv
+                q5 := p.q50
+                q9 := p.q90
+                nm := p.nm
+    bool near = not na(bd) and not na(atr5) and bd <= lqNear * atr5
+    string tx = na(bd) ? (d == 1 ? "Stops below: no open zone" : "Stops above: no open zone") : (near ? "⚠ " : "") + (d == 1 ? "Stops below " : "Stops above ") + nm + " " + f_px(lv) + " ($" + f_px(bd) + " away" + (near ? ": CLOSE" : "") + "). Spikes there: half ran ≥ $" + f_px(q5 * atr5) + " past it, 1 in 10 ≥ $" + f_px(q9 * atr5) + "."
+    [tx, near, lv]
+
+// gold day: reset the daily loss count; the previous day's low / high become zones until 16:30 New York
 f_day() =>
+    int m18 = nym >= 18 * 60 ? nym - 18 * 60 : nym + 6 * 60
     if gdKey != S.dKey
+        if S.nD >= 2
+            f_pset(0, S.gL, time, time + (22 * 60 + 30 - m18) * 60000, pc)
+            f_pset(1, S.gH, time, time + (22 * 60 + 30 - m18) * 60000, pc)
+        S.nD += 1
         S.dKey := gdKey
         S.dLoss := 0
+        S.gH := high
+        S.gL := low
+        S.aH := na
+        S.aL := na
+        S.aSet := false
+    else
+        S.gH := math.max(S.gH, high)
+        S.gL := math.min(S.gL, low)
+    true
+
+// Asian range (20:00–00:00 New York) becomes a zone at 00:00 until 16:30; each open zone: near → warn once,
+// traded through → ⚡ mark, then a close back inside within 15 minutes or not
+f_pools() =>
+    int m18 = nym >= 18 * 60 ? nym - 18 * 60 : nym + 6 * 60
+    if nym >= 20 * 60
+        S.aH := na(S.aH) ? high : math.max(S.aH, high)
+        S.aL := na(S.aL) ? low : math.min(S.aL, low)
+    else if nym < 16 * 60 + 30 and not S.aSet and not na(S.aH) and S.nD >= 2
+        S.aSet := true
+        f_pset(2, S.aL, time, time + (22 * 60 + 30 - m18) * 60000, pc)
+        f_pset(3, S.aH, time, time + (22 * 60 + 30 - m18) * 60000, pc)
+    for p in PO
+        if p.rcT > 0
+            if time >= p.rcT
+                p.rcT := 0
+                if not na(p.mk)
+                    label.set_text(p.mk, f_mkTx(p, 2))
+            else if p.d * (close - p.lv) > 0
+                p.rcT := 0
+                if not na(p.mk)
+                    label.set_text(p.mk, f_mkTx(p, 1))
+        else if not p.took and time >= p.t0 and time < p.t1 and okT
+            if p.d == 1 ? low < p.lv : high > p.lv
+                p.took := true
+                bool back = p.d * (close - p.lv) > 0
+                p.rcT := back ? 0 : time + 15 * 60000
+                if showLq
+                    p.mk := label.new(time, p.d == 1 ? low : high, f_mkTx(p, back ? 1 : 0), xloc.bar_time, yloc.price, color.new(color.orange, 20), p.d == 1 ? label.style_label_up : label.style_label_down, color.black, size.tiny, text.align_center, f_lqTip(p))
+                    LQ.push(p.mk)
+                    while LQ.size() > 20
+                        LQ.shift().delete()
+                    if lqAl and alOn
+                        alert("XAU stops taken " + (p.d == 1 ? "below the " : "above the ") + p.nm + " " + f_px(p.lv) + ". Don't " + (p.d == 1 ? "buy" : "sell") + " the spike: wait for a candle to close back " + (p.d == 1 ? "above" : "below") + " it (information, not a signal).", alert.freq_once_per_bar_close)
+            else if not p.warned and not na(atr5) and p.d * (close - p.lv) <= lqNear * atr5
+                p.warned := true
+                if showLq and lqAl and alOn
+                    alert("XAU near a stop-hunt zone: price " + f_px(close) + " is $" + f_px(p.d * (close - p.lv)) + (p.d == 1 ? " above the " : " below the ") + p.nm + " " + f_px(p.lv) + ". Stops sit " + (p.d == 1 ? "below" : "above") + " it; spikes there ran $" + f_px(p.q50 * atr5) + " further half the time (1 in 10: $" + f_px(p.q90 * atr5) + "). A limit with a small stop lost in the test: wait for a close back " + (p.d == 1 ? "above" : "below") + ".", alert.freq_once_per_bar_close)
     true
 
 // the candle after a setup: it must close beyond the setup candle, then the trade opens at this close
@@ -502,8 +644,14 @@ f_sweep() =>
         S.t15 := t15
         if not na(ph15)
             S.liqH := ph15
+            if not na(S.p15H) and not na(atrH1) and math.abs(ph15 - S.p15H) <= 0.10 * atrH1
+                f_pset(5, math.max(ph15, S.p15H), time + 1, time + 8 * 3600000, close)
+            S.p15H := ph15
         if not na(pl15)
             S.liqL := pl15
+            if not na(S.p15L) and not na(atrH1) and math.abs(pl15 - S.p15L) <= 0.10 * atrH1
+                f_pset(4, math.min(pl15, S.p15L), time + 1, time + 8 * 3600000, close)
+            S.p15L := pl15
     if S.psE >= 0
         S.psX := math.max(S.psX, high)
         if bar_index > S.psE
@@ -704,6 +852,7 @@ if conf and isTF
     f_confirm()
     f_peak()
     f_sweep()
+    f_pools()
     f_bb()
     f_trendSet()
     f_fvg()
@@ -724,9 +873,11 @@ f_now(int f) =>
             isOpen := true
     string w = f == 8 ? "waiting for a new 2-hour high or low that fails (2-hour high " + f_px(hh24) + " · low " + f_px(ll24) + ")" : f == 0 ? (S.psE >= bar_index ? f_swTx(-1) : S.plE >= bar_index ? f_swTx(1) : "waiting for price to grab the stops" + (na(S.liqH) ? "" : " above " + f_px(S.liqH)) + (na(S.liqH) or na(S.liqL) ? "" : " or") + (na(S.liqL) ? "" : " below " + f_px(S.liqL))) : f == 1 ? (S.bbS >= bar_index ? "price stretched UP: SELL if a candle closes back down inside" : S.bbL >= bar_index ? "price stretched DOWN: BUY if a candle closes back up inside" : "waiting for price to run too far, too fast") : f == 2 ? (trE == 0 ? "no trend" : not f_dOk(trE) ? "M5 trend is against the bigger trend: no signal" : trE == 1 ? "uptrend: waiting for a dip to the 20 EMA " + f_px(e20) : "downtrend: waiting for a rally to the 20 EMA " + f_px(e20)) : f == 3 ? "waiting for a strong candle through the last high / low" : f == 4 ? (S.rtD != 0 ? "broke " + f_px(S.rtL) + ": waiting for a retest" : "waiting for a break") : f == 5 ? (S.fbE >= 0 ? "BUY limit waiting at " + f_px(S.fbLim) : S.fsE >= 0 ? "SELL limit waiting at " + f_px(S.fsLim) : "waiting for a big candle that leaves a gap") : f == 6 ? (upT ? "uptrend: waiting for 3 red candles + 1 big green" : dnT ? "downtrend: waiting for 3 green candles + 1 big red" : "no clear moving-average trend") : (S.rN < 44 ? "range forms 00:00–04:00 New York" : S.arm == 1 ? "broke above " + f_px(S.rH) + ": SELL if a candle closes back inside" : S.arm == -1 ? "broke below " + f_px(S.rL) + ": BUY if a candle closes back inside" : "range " + f_px(S.rL) + "–" + f_px(S.rH) + ": waiting for a break")
     isOpen ? "paused: a trade is open" : f_brk() ? "stopped for today" : not okT ? "no new signals around the daily close" : MD != 0 and not (tA * tB > 0) ? (MD == 3 ? "paused: the H1 trend is flat" : "paused: the trends disagree") : w
-var table T = table.new(f_pos(posSel), 1, 5, frame_color = color.new(chart.fg_color, 80), frame_width = 1, border_color = color.new(chart.fg_color, 90), border_width = 1)
+var table T = table.new(f_pos(posSel), 1, 6, frame_color = color.new(chart.fg_color, 80), frame_width = 1, border_color = color.new(chart.fg_color, 90), border_width = 1)
 if barstate.islast and showPanel
     color bg = color.new(chart.bg_color, 10)
+    [zb, nb, lb_] = f_zone(1)
+    [za, nA, la_] = f_zone(-1)
     string nowTx = "NO SIGNAL: WAIT\nDo not enter until a ▲ BUY or ▼ SELL appears on a closed candle."
     color nowBg = color.new(color.gray, 25)
     if not isTF
@@ -759,6 +910,9 @@ if barstate.islast and showPanel
     else if onBB and S.bbL >= bar_index and f_dOk(1)
         nowTx := "⚠ GET READY TO BUY\nprice is stretched down: buy only if a candle closes back up inside the band"
         nowBg := color.new(color.orange, 15)
+    else if showLq and (nb or nA)
+        nowTx := nb ? "⚠ PRICE IS NEAR THE STOPS BELOW " + f_px(lb_) + "\nA quick spike below it is likely. Don't buy the spike:\nwait for a candle to close back above it." : "⚠ PRICE IS NEAR THE STOPS ABOVE " + f_px(la_) + "\nA quick spike above it is likely. Don't sell the spike:\nwait for a candle to close back below it."
+        nowBg := color.new(color.orange, 15)
     else if not okT
         nowTx := "NO NEW SIGNALS around the daily market close (16:30–18:00 New York)."
     T.cell(0, 0, nowTx, text_color = color.white, text_size = size.normal, text_halign = text.align_left, bgcolor = nowBg, tooltip = "What to do now. Signals and exits are decided on closed candles; the profit and the 'giving back profit' warning update live. XAU Scalper " + BUILD + ": every session, no H4 / H1 needed. None of these setups made money after a $0.30 spread in the 3-year test; hover a signal for its record.")
@@ -776,4 +930,32 @@ if barstate.islast and showPanel
             rs += (rs == "" ? "" : " · ") + FN.get(f) + " " + str.tostring(n) + " trades, " + str.tostring(SW.get(f)) + " won, " + f_usd(SU.get(f))
     f_row(T, 3, f_wrap("On this chart at " + str.tostring(lotSz) + " lot: " + (rs == "" ? "no finished trades yet" : rs), 70), "Results on the candles loaded on THIS chart only, with the exit plan you chose — too few trades to judge a setup.", bg)
     f_row(T, 4, f_wrap(S.last == "" ? "Last signal: none yet on this chart" : "Last signal · " + str.format_time(S.lastT, "dd MMM HH:mm", PHT) + " PHT · " + S.last, 70), "The latest signal and why it fired (Philippine time).", bg)
+    if showLq and isTF
+        string zt = f_wrap(zb, 70) + "\n" + f_wrap(za, 70) + "\n" + f_wrap(nb or nA ? "Don't catch the spike with a limit and a small stop: that lost in the 3-year test. Wait for a candle to close back inside; even that was only about break-even." : "Stop-hunt zones are information, not signals. Hover for the tested numbers.", 70)
+        f_row(T, 5, zt, "Where stop orders are likely to sit and how far spikes through such levels went within an hour (Dec 2023 – Nov 2026, in M5 ATRs, shown in $ at today's ATR). Tested (research/reports/backtest_liq.md, backtest_reclaim.md): a limit order just past the level with a small stop lost in all 12 versions (−$0.46 to −$1.06 a trade at 0.01 lot); a market entry after a candle closed back inside was −$0.81 to +$0.36 a trade, not proven. Hover a dashed orange line for that zone's numbers.", nb or nA ? color.new(color.orange, 35) : bg)
+// ── Stop-hunt zones on the chart: open zones whose stops are still there ────────────────────────────────
+if barstate.islast
+    for p in PO
+        bool vis = showLq and isTF and not p.took and time >= p.t0 and time < p.t1 and not na(atr5)
+        if vis
+            float z = p.lv - p.d * p.q50 * atr5
+            int xr = time + 6 * timeframe.in_seconds() * 1000
+            if na(p.ln)
+                p.ln := line.new(p.t0, p.lv, xr, p.lv, xloc.bar_time, extend.none, color.orange, line.style_dashed, 1)
+                p.bx := box.new(p.t0, math.max(p.lv, z), xr, math.min(p.lv, z), border_color = color.new(color.orange, 100), xloc = xloc.bar_time, bgcolor = color.new(color.orange, 85))
+                p.lb := label.new(xr, p.lv, "", xloc.bar_time, yloc.price, color.new(color.orange, 100), label.style_label_left, color.orange, size.small, text.align_left)
+            line.set_xy1(p.ln, p.t0, p.lv)
+            line.set_xy2(p.ln, xr, p.lv)
+            box.set_lefttop(p.bx, p.t0, math.max(p.lv, z))
+            box.set_rightbottom(p.bx, xr, math.min(p.lv, z))
+            label.set_xy(p.lb, xr, p.lv)
+            label.set_text(p.lb, (p.d == 1 ? "stops below " : "stops above ") + p.nm + " " + f_px(p.lv) + "\nhalf the spikes end before " + f_px(z))
+            label.set_tooltip(p.lb, f_lqTip(p))
+        else if not na(p.ln)
+            line.delete(p.ln)
+            box.delete(p.bx)
+            label.delete(p.lb)
+            p.ln := na
+            p.bx := na
+            p.lb := na
 plot(na, "XAU v4 Scalper", display = display.none)
