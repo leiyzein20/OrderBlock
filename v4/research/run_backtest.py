@@ -54,7 +54,8 @@ FAMS = {"SWEEP": lambda f, s: sweep_trades(f, s), "SWEEP_NOSWEEP_B4": lambda f, 
 FAMS.update(FAMILIES2)
 
 
-def evaluate(f, name, gen):
+def evaluate(f, name, gen, split=2026, near_days=None):
+    """split: first holdout year (dev = years before it). near_days: placebo days drawn within that many gold days."""
     res = {"family": name}
     per_cost = {}
     for label, s in (("gross", 0.0), ("net", 0.30), ("stress", 0.75)):
@@ -66,11 +67,11 @@ def evaluate(f, name, gen):
     yr = np.array([f["year"][t["i"]] for t in tr]) if tr else np.array([])
     reg = np.array([f["reg"][t["i"]] for t in tr]) if tr else np.array([])
     risk = np.array([t["risk"] for t in tr]) if tr else np.array([])
-    pl = placebo(f, tr, 0.30)
+    pl = placebo(f, tr, 0.30, near_days=near_days)
     mi = mirror(f, tr, 0.30)
     res.update({
-        "dev": summary(rs[yr < 2026]) if len(rs) else {"n": 0},
-        "holdout": summary(rs[yr >= 2026]) if len(rs) else {"n": 0},
+        "dev": summary(rs[yr < split]) if len(rs) else {"n": 0},
+        "holdout": summary(rs[yr >= split]) if len(rs) else {"n": 0},
         "ci_net": boot_ci(rs),
         "placebo": summary(pl),
         "vs_placebo": welch(rs, pl),

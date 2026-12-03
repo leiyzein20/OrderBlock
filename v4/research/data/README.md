@@ -102,3 +102,34 @@ statements. Not committed; rebuild with `tools/news_calendar.py` (one request a 
   New York (2021–2027).
 - In the gold data's range (2023-12-12 → 2026-12-01): 223 events at distinct minutes, 220 with a gold candle
   (no candle on 2024-03-29 and 2026-04-03, Good Fridays, and 2025-04-16).
+
+## kaggle_m5_utc.csv, kaggle_m1_utc.csv, kaggle_m5_recent_utc.csv (older years + tick volume, Addendum N)
+
+XAUUSD 5-minute and 1-minute candles with broker tick volume, from the Kaggle dataset
+[novandraanugrah/xauusd-gold-price-historical-data-2004-2024](https://www.kaggle.com/datasets/novandraanugrah/xauusd-gold-price-historical-data-2004-2024)
+(version 11, 2004-06-11 → 2026-01-30), downloaded on 2026-12-03 with Kaggle's own library (`pip install kagglehub`;
+`kagglehub.dataset_download("novandraanugrah/xauusd-gold-price-historical-data-2004-2024")`, no login needed). The
+plain web pages and `curl` got an empty "404" from Kaggle on this cloud machine; the library uses `api.kaggle.com`
+and `storage.googleapis.com`. Not committed; rebuild with `tools/kaggle_merge.py`:
+
+```
+python3 tools/kaggle_merge.py --start 2009-11-01 --end 2023-12-12 -o data/kaggle_m5_utc.csv XAU_5m_data.csv
+python3 tools/kaggle_merge.py --start 2009-11-01 --end 2023-12-12 -o data/kaggle_m1_utc.csv XAU_1m_data.csv
+python3 tools/kaggle_merge.py --start 2023-11-01 --end 2025-09-13 -o data/kaggle_m5_recent_utc.csv XAU_5m_data.csv
+```
+
+- **Time zone:** the dataset's times are broker server time = New York time + 7 hours all year (UTC+2 in the
+  northern winter, UTC+3 in summer). Found by shifting the closes against the Twelve Data XAU/USD M5 history: the
+  best shift is 2 h in Jan 2024 and Jan 2025 and 3 h in Jul 2024 and Jul 2025, with a median close gap of $0.09–0.12
+  (Kaggle about $0.10 lower: probably bid prices) before April 2025 and $0.53 after Twelve Data's source change.
+- **Volume:** broker tick volume (number of price changes), not traded contracts. The dataset does not name the
+  broker. Its level changes over the years (median per 5-minute candle: 155 in 2010, 412 in 2013, 154 in 2019,
+  370 in 2024) and jumps about 8× after the October 2025 gap (2,844 in Oct 2025 vs 349 in Sep 2025), so tests use
+  relative volume and stop before that.
+- **Coverage:** 1-minute and 5-minute files both from 2004-06-11; thin before 2008 (26 % flat 5-minute candles in
+  2004–2005, under 1 % from 2008); about 270 of 276 possible 5-minute candles per gold day from 2010.
+  Missing: 2025-09-15 → 2025-10-14 and 2026-01-14 → 2026-01-21, besides holidays.
+- **Conversion:** the same closed-hours filter as `td_merge.py` (Friday 17:00 → Sunday 18:00 and 17:00–17:59 New
+  York). `kaggle_m5_utc.csv`: 974,260 candles, 2009-11-01 → 2023-12-11. `kaggle_m1_utc.csv`: 4,854,012 candles,
+  same range. `kaggle_m5_recent_utc.csv`: 131,674 candles, 2023-11-01 → 2025-09-12, used only to compare the two
+  feeds over the same dates.

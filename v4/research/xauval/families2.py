@@ -307,18 +307,27 @@ FAMILIES2 = {
 }
 
 
-def placebo(f, trades, s=SPREAD, k=20, seed=5):
+def placebo(f, trades, s=SPREAD, k=20, seed=5, near_days=None):
     """Matched random entries: same clock minute on k other gold days, same side, same R, same target (in R) and the
-    same planned holding time; market entry at that candle's close."""
+    same planned holding time; market entry at that candle's close. near_days (Addendum N): draw only from the gold
+    days within that many gold days before / after the trade's day."""
     rng = np.random.default_rng(seed)
     c = f["c"]
     by_min = {}
     nym = f["nym"]
     for i in range(len(c) - 300):
         by_min.setdefault(int(nym[i]), []).append(i)
+    if near_days is not None:
+        dk = np.array([np.datetime64(pd.Timestamp(k_), "ns") for k_ in f["dkeys"]])
+        dn = np.searchsorted(dk, np.asarray(f["gday"]).astype("datetime64[ns]"))   # gold-day number of each bar
     rs = []
     for t in trades:
         pool = by_min.get(int(nym[t["i"]]), [])
+        if near_days is not None and len(pool):
+            pa = np.asarray(pool)
+            dp = dn[pa]                                  # non-decreasing: pool is in bar order
+            me = dn[t["i"]]
+            pool = pa[np.searchsorted(dp, me - near_days, "left"):np.searchsorted(dp, me + near_days, "right")]
         if len(pool) < 5:
             continue
         for j in rng.choice(pool, size=k):
