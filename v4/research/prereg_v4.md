@@ -240,3 +240,27 @@ PULL, one trade at a time, stop after 2 losses a day).
 
 Extra numbers for every row (not part of the verdict): trades per day, share of gold days with at least one trade,
 the longest run of gold days with no trade, $ at 0.01 lot per trade.
+
+## Addendum H — liquidity limit ("sniper") entries (frozen 2026-12-03, before any outcome statistic)
+
+Asked for by the user: "if price will dip for a second to a specific price to trigger stop losses, warn me so I can
+put a buy limit". A resting limit order just beyond a liquidity pool, where stops are expected to sit, is filled only
+if price runs the stops. Same data, costs, controls and verdict rule as Addendum C, with limit fills: a buy limit at
+ask price P fills on the first candle whose bid low ≤ P − spread (at min(P, open + spread) on a gap); a sell limit at
+bid price P fills when the bid high ≥ P (at max(P, open)). The stop is checked on the fill candle (a stop and the
+fill in the same candle count as a loss); the target from the next candle. Target 2R; time exit 240 minutes after the
+fill (and 16:55). One open trade per row: an order whose price is reached while a trade is open is cancelled.
+
+* Pools (buy limits below lows; sell limits above highs; mirror):
+  - PD — the previous gold day's low / high; orders live from the gold day's first candle to 16:29 New York.
+  - AS — the Asian range (20:00–00:00 New York) low / high; orders live 00:00–16:29 New York.
+  - EQ — equal lows / highs: a newly confirmed M15 swing low within 0.10 × ATR14(H1) of the previous confirmed M15
+    swing low; pool = the lower of the two; orders live for 96 M5 candles from the confirmation.
+  - SW — the latest confirmed M15 swing low / high (2 M15 candles each side); live until a newer swing replaces it.
+* Order: limit at pool ∓ 0.25 × ATR14(M5) (beyond the pool), ATR taken on the candle the order is placed; placed only
+  if the last close is on the near side of the limit; one fill per pool.
+* Stop: 1.0 × ATR14(M5) beyond the limit price. Rows H_<pool> (both sides), H_<pool>_H1 (only in the H1 trend
+  direction, EMA20 vs EMA50 of the last closed H1 candle before the fill candle), H_<pool>_H1_3 (as _H1 with a fixed
+  $3.00 stop, what $159 allows at 2% and 0.01 lot). 12 rows.
+* Extra numbers: fills per day, share of gold days with a fill, how often the fill candle also hit the stop, the
+  median $ stop, and what share of pool breaks went on more than 1 ATR beyond the limit (a "cascade", Osler 2005).
