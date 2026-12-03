@@ -132,3 +132,47 @@ def families_mtf():
                 name = f"E_{base}_{mode}{'_C' if conf else ''}"
                 rows[name] = (lambda f, s=SPREAD, b=base, m=mode, cf=conf, nm=name: mtf(f, s, b, m, cf, nm))
     return rows
+
+
+# ---------------------------------------------------------------- Addendum F: the Scalper r8 defaults as one system
+COMBO = ("SWEEP", "BRK", "PULL")      # the script stores the first of these that fires on a candle
+
+
+def combo(f, s=SPREAD, stop_after=2, fam="F_R8"):
+    """SWEEP + BRK + PULL, Intraday filter (H1 + H4) on the signal and the entry candle, confirmation candle, 2R,
+    240-minute exit, one trade at a time, no new entry after `stop_after` losing trades in a gold day (None = off)."""
+    T = _htf_trends(f)
+    h, l, c, gd = f["h"], f["l"], f["c"], f["gday"]
+    n = len(c)
+    cands = sorted(((j, k, d, ref) for k, b in enumerate(COMBO) for j, d, ref in BASES[b][0](f)),
+                   key=lambda x: (x[0], x[1]))
+    out, busy, stored_j, losses = [], -1, -1, {}
+    for j, k, d, ref in cands:
+        je = j + 1
+        if j == stored_j or j < busy or je >= n - 1:
+            continue
+        if not _ok_time(f, j) or T["H1"][j] != d or T["H4"][j] != d:
+            continue
+        if stop_after is not None and losses.get(gd[j], 0) >= stop_after:
+            continue
+        stored_j = j                              # this candle's pending setup; later bases on it are ignored
+        if not _ok_time(f, je) or T["H1"][je] != d or T["H4"][je] != d:
+            continue
+        if stop_after is not None and losses.get(gd[je], 0) >= stop_after:
+            continue
+        if not (c[je] > h[j] if d == 1 else c[je] < l[j]):
+            continue
+        ref = min(ref, l[je]) if d == 1 else max(ref, h[je])
+        entry, sl = _stops(f, je, d, ref, s)
+        t = _trade(f, je, d, entry, sl, 2.0, int(f["tmin"][je] + 240), s, False, fam, COMBO[k])
+        if t:
+            out.append(t)
+            busy = t["exit_i"]
+            if t["usd"] < 0:
+                losses[gd[t["exit_i"]]] = losses.get(gd[t["exit_i"]], 0) + 1
+    return out
+
+
+def families_combo():
+    return {"F_R8": lambda f, s=SPREAD: combo(f, s, 2, "F_R8"),
+            "F_R8_NOSTOP": lambda f, s=SPREAD: combo(f, s, None, "F_R8_NOSTOP")}

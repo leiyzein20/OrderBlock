@@ -36,6 +36,13 @@ signalling SELL during a $110 rally. r8:
   38% won, **+0.03R, +$0.59 a trade at 0.01 lot** after a $0.30 spread, positive in 2025 and 2026. It still fails
   two checks (loses at a $0.75 spread; t 1.93 vs random entries, below 2), so it is **not proven**. Trend dip
   Intraday + confirmation was about break-even; Peak stayed negative even with the trend filter.
+* Test of the r8 defaults as one system (prereg_v4.md Addendum F; research/reports/backtest_combo.md): Stop-hunt +
+  Breakout + Trend dip, Intraday + confirmation, one trade at a time, stop after 2 losses a day. 1,559 trades in 3
+  years, 37% won, +$315 in total at 0.01 lot (about +$0.41 a day), but 2024 lost, only 15 of 37 months were up, and
+  the largest drop from a peak was $446. Not proven (loses at a $0.75 spread, not clearly better than random entries).
+  Stops are often wide: median $5.53, 1 in 10 over $14, largest $80; worst day −$129 at 0.01 lot. The 680 trades
+  with a stop of $4.78 or less (3% of $159 at 0.01 lot) **lost**, −$0.31 a trade. Without the daily stop the total
+  was +$852 with a similar largest drop ($438).
 
 ## r7 in short — Peak entries, two take-profits, TAKE PROFIT NOW, daily loss stop
 

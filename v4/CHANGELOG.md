@@ -8,6 +8,9 @@
   (16 rows, all RESEARCH; best E_BRK_I_C +0.03R).
 * Defaults: Breakout, Trend dip, Stop-hunt on; Peak, Snap-back off; one target; daily loss stop 1–10 (no 0).
 * Entries go through one call site (f_flush / f_confirm): estimated size 18.6k tokens (was 44k).
+* Research (no script change): prereg_v4.md Addendum F, families_mtf.combo, run_backtest_combo.py,
+  reports/backtest_combo.md — the r8 defaults as one system: F_R8 −0.012R / +$0.20 a trade at 0.01 lot, RESEARCH;
+  without the daily stop +0.015R / +$0.38, RESEARCH (fails stress only). Trades with stops ≤ $4.78 lost.
 
 ## v4.0-r7 — Scalper: Peak entries, TP1 / TP2, TAKE PROFIT NOW, daily loss stop
 
