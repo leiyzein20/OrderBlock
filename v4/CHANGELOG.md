@@ -1,5 +1,14 @@
 # Changelog
 
+## v4.0-r8 — Scalper: multi-timeframe trend filter and confirmation candle
+
+* Mode input (Intraday H1 + H4 / Scalping M15 + H1 / off) blocks every signal and GET READY mark against the trend;
+  Intraday holds 4 hours with a 2R target. Confirmation candle input (default on). Panel row with both trends.
+* Research: prereg_v4.md Addendum E, research/xauval/families_mtf.py, run_backtest_mtf.py, reports/backtest_mtf.md
+  (16 rows, all RESEARCH; best E_BRK_I_C +0.03R).
+* Defaults: Breakout, Trend dip, Stop-hunt on; Peak, Snap-back off; one target; daily loss stop 1–10 (no 0).
+* Entries go through one call site (f_flush / f_confirm): estimated size 18.6k tokens (was 44k).
+
 ## v4.0-r7 — Scalper: Peak entries, TP1 / TP2, TAKE PROFIT NOW, daily loss stop
 
 * New Peak setup (prereg_v4.md Addendum D, D2 PEAK_ENGULF; research/xauval/families_peak.py,

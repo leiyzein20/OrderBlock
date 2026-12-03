@@ -1,8 +1,9 @@
 // This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 //@version=6
 // =====================================================================================================
-// XAU v4 · Scalper — plain BUY / SELL signals for XAUUSD on the M1 or M5 chart, in EVERY session (Asia
-// included), with NO H4 / H1 agreement needed. When a candle CLOSES and a setup is complete, the script
+// XAU v4 · Scalper — plain BUY / SELL signals for XAUUSD on the M1 or M5 chart, in every session, ONLY in the
+// direction of the higher-timeframe trend (Intraday: H1 + H4; Scalping: M15 + H1) and, by default, only after a
+// confirmation candle (r8, research/reports/backtest_mtf.md). When a candle CLOSES and a setup is complete, the script
 // draws a big ▲ BUY or ▼ SELL, a box with the entry, stop loss, TP1, TP2, your risk in dollars and ONE
 // plain sentence saying why. While the trade runs it tells you when to take half at TP1 (stop to entry)
 // and shows 💰 TAKE PROFIT NOW on the candle where price gives back half of the move. The panel's top row
@@ -21,25 +22,28 @@
 //  (research/reports/backtest_peak.md). M1 was not tested. Every decision is taken on CLOSED candles; the
 //  M15 swings come from closed M15 candles ([1] + lookahead_on). Nothing repaints. Not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Scalper v4.0-r7", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200)
-const string BUILD = "v4.0-r7"
+indicator("XAU v4 · Scalper v4.0-r8", "XAU v4 Scalper", overlay = true, max_labels_count = 200, max_lines_count = 200)
+const string BUILD = "v4.0-r8"
 const string PHT   = "Asia/Manila"
 const string NY    = "America/New_York"
 
 // ── Inputs ────────────────────────────────────────────────────────────────────────────────────────────
-const string G1 = "BUY / SELL signals (M1 or M5 chart, every session, no H4 / H1 needed)"
-bool   onPK   = input.bool(true,  "Peak: a new 2-hour high / low fails, trade the turn", group = G1, tooltip = "Price makes the highest high of the last 2 hours, then the NEXT candle closes below that peak candle's low (a failed push). SELL at that close; stop above the peak + $0.40. Mirror for BUY at a 2-hour low. This is the earliest signal at a swing top / bottom that does not repaint: the exact top is only known after price turns.")
+const string G0 = "Trend filter (multi-timeframe) and confirmation"
+string mode   = input.string("Intraday: trade with the H1 + H4 trend", "Mode", options = ["Intraday: trade with the H1 + H4 trend", "Scalping: trade with the M15 + H1 trend", "No trend filter (not recommended)"], group = G0, tooltip = "Intraday: a BUY only when the 1-hour AND 4-hour trends are up (EMA20 above EMA50 on their last closed candles), a SELL only when both are down; trades are held up to 4 hours, take profit 2 × the risk. Scalping: the same with the 15-minute and 1-hour trends, held up to 60 minutes. No more SELL signals in a rally like 3 Dec. In the 3-year test this filter improved every setup; Intraday did best.")
+bool   cnf    = input.bool(true, "Wait for a confirmation candle", group = G0, tooltip = "After a setup appears, the NEXT candle must close beyond the signal candle (above its high for a BUY, below its low for a SELL). Only then is the BUY / SELL drawn, at that close. Fewer signals; in the test every setup did better with it.")
+const string G1 = "BUY / SELL setups (M1 or M5 chart)"
+bool   onPK   = input.bool(false,  "Peak: a new 2-hour high / low fails, trade the turn", group = G1, tooltip = "Price makes the highest high of the last 2 hours, then the NEXT candle closes below that peak candle's low (a failed push). SELL at that close; stop above the peak + $0.40. Mirror for BUY at a 2-hour low. This is the earliest signal at a swing top / bottom that does not repaint: the exact top is only known after price turns.")
 bool   onSW   = input.bool(true,  "Stop-hunt reversal: price grabs the stops beyond a high / low, then turns", group = G1, tooltip = "Like your 3 Dec sell: price spikes above the last M15 high (or below the last M15 low), where traders keep their stops, then a candle closes back below the last swing low (above the last swing high).")
 bool   onBB   = input.bool(false, "Snap-back: price runs too far too fast, then turns back", group = G1, tooltip = "Price closes outside the Bollinger band (20, 2) with RSI(7) at 80+ (or 20-), then within 3 candles a candle closes back inside. Off by default: it lost $109.75 in 179 trades on your M5 chart (3 Dec).")
-bool   onPL   = input.bool(false, "Trend dip: dip to the 20 EMA in a trend, then bounce", group = G1)
-bool   onRA   = input.bool(false, "Breakout: strong candle through the last high / low with the trend", group = G1)
+bool   onPL   = input.bool(true,  "Trend dip: dip to the 20 EMA in a trend, then bounce", group = G1)
+bool   onRA   = input.bool(true,  "Breakout: strong candle through the last high / low with the trend", group = G1, tooltip = "Best of the 16 rows in the multi-timeframe test (Intraday + confirmation): 1,208 trades in 3 years, 38% won, +$0.59 a trade at 0.01 lot after the spread. Not proven: it lost at a $0.75 spread and was not clearly better than random entries.")
 bool   onRT   = input.bool(false, "Break and retest: the broken level is tested and holds", group = G1)
 bool   onFV   = input.bool(false, "Gap fill: limit order in the gap left by a big candle", group = G1)
 bool   on3L   = input.bool(false, "3-candle reversal: three-line strike in a moving-average trend", group = G1)
 bool   on4H   = input.bool(false, "Fake breakout of the 00:00–04:00 New York range", group = G1)
-string plan   = input.string("Two targets + take profit now", "Exit plan", options = ["Two targets + take profit now", "Two targets", "One target"], group = G1, tooltip = "Two targets: close HALF at TP1 (1 × the risk) and move the stop on the rest to your entry; the rest goes to TP2 (2 × the risk). Take profit now: once the trade has been at least half the risk in profit, a candle that closes having given back half of the best profit closes the trade (💰 TAKE PROFIT NOW). In the 3-year test these raised the win rate (41% → 51% on Peak) but lowered the average result (−$0.15 → −$0.33 a trade at 0.01 lot), because winners are cut early while losers still go to the full stop. One target = 2 × the risk for Peak, as first tested.")
+string plan   = input.string("One target", "Exit plan", options = ["One target", "Two targets", "Two targets + take profit now"], group = G1, tooltip = "Two targets: close HALF at TP1 (1 × the risk) and move the stop on the rest to your entry; the rest goes to TP2 (2 × the risk). Take profit now: once the trade has been at least half the risk in profit, a candle that closes having given back half of the best profit closes the trade (💰 TAKE PROFIT NOW). In the 3-year test these raised the win rate (41% → 51% on Peak) but lowered the average result (−$0.15 → −$0.33 a trade at 0.01 lot), because winners are cut early while losers still go to the full stop. One target (default) = the plan the trend-filter test used.")
 bool   one    = input.bool(true,  "One trade at a time (no new signal while one is open)", group = G1)
-int    maxLoss = input.int(2, "Stop for the day after this many losing trades (0 = never)", minval = 0, maxval = 10, group = G1, tooltip = "After this many losing trades in one gold day, no new signal until 18:00 New York (07:00 PHT in winter). Protects the account on bad days.")
+int    maxLoss = input.int(2, "Stop for the day after this many losing trades", minval = 1, maxval = 10, group = G1, tooltip = "After this many losing trades in one gold day, no new signal until 18:00 New York (07:00 PHT in winter). Protects the account on bad days.")
 bool   showW  = input.bool(true,  "Show GET READY marks before a stop-hunt signal", group = G1)
 bool   hideBig = input.bool(false, "Skip signals whose stop is bigger than my max risk", group = G1, tooltip = "Off: every signal is drawn and a stop that is too big for your account is marked ✗. On: those signals are not drawn at all.")
 bool   alOn   = input.bool(true,  "Alerts: get ready, BUY / SELL, TP1, take profit now, trade closed", group = G1, tooltip = "Create ONE alert on this script with the condition 'Any alert() function call'. Messages start with XAU.")
@@ -59,6 +63,7 @@ bool   showPanel = input.bool(true, "Show the panel", group = G3)
 // ── Common values ─────────────────────────────────────────────────────────────────────────────────────
 string TS     = txtSel == "Tiny" ? size.tiny : txtSel == "Normal" ? size.normal : txtSel == "Large" ? size.large : size.small
 int    P      = plan == "Two targets + take profit now" ? 2 : plan == "Two targets" ? 1 : 0
+int    MD     = str.startswith(mode, "Intraday") ? 2 : str.startswith(mode, "Scalping") ? 1 : 0
 bool   conf   = barstate.isconfirmed
 bool   isTF   = timeframe.isminutes and (timeframe.multiplier == 1 or timeframe.multiplier == 5)
 bool   isM1   = timeframe.isminutes and timeframe.multiplier == 1
@@ -106,6 +111,12 @@ float s200  = ta.rma(close, 200)
 float rsi14 = ta.rsi(close, 14)
 bool  upT   = s21 > s50 and s50 > s200 and close > s200 and s50 > s50[12] and s21 - s50 > 0.25 * atr14 and s50 - s200 > 0.25 * atr14 and rsi14 > 50
 bool  dnT   = s21 < s50 and s50 < s200 and close < s200 and s50 < s50[12] and s50 - s21 > 0.25 * atr14 and s200 - s50 > 0.25 * atr14 and rsi14 < 50
+// trend of the last CLOSED M15 / H1 / H4 candle: +1 when EMA20 > EMA50, −1 when below ([1] + lookahead_on: no repaint)
+float tM15  = request.security(syminfo.tickerid, "15", math.sign(ta.ema(close, 20) - ta.ema(close, 50))[1], lookahead = barmerge.lookahead_on)
+float tH1   = request.security(syminfo.tickerid, "60", math.sign(ta.ema(close, 20) - ta.ema(close, 50))[1], lookahead = barmerge.lookahead_on)
+float tH4   = request.security(syminfo.tickerid, "240", math.sign(ta.ema(close, 20) - ta.ema(close, 50))[1], lookahead = barmerge.lookahead_on)
+float tA    = MD == 2 ? tH1 : tM15
+float tB    = MD == 2 ? tH4 : tH1
 // M15 swings (2 candles each side) from CLOSED M15 candles; t15 = open time of the M15 candle they belong to
 string tf15 = timeframe.in_seconds() <= 900 ? "15" : timeframe.period
 [ph15, pl15, t15] = request.security(syminfo.tickerid, tf15, [ta.pivothigh(high, 2, 2)[1], ta.pivotlow(low, 2, 2)[1], time[1]], lookahead = barmerge.lookahead_on)
@@ -151,6 +162,29 @@ type St
     int    rN = 0
     int    arm = 0
     float  armX
+    int    cfBar = -1
+    bool   cfNow = false
+    int    cfFam
+    int    cfD
+    float  cfRef
+    float  cfH
+    float  cfL
+    float  cfTgt
+    float  cfRr
+    int    cfHold
+    string cfWs
+    string cfWhy
+    int    xBar = -1
+    int    xFam
+    int    xD
+    float  xEn
+    float  xSl
+    float  xTgt
+    float  xRr
+    int    xHold
+    string xWs
+    string xWhy
+    bool   xChk
     int    dKey = -1
     int    dLoss = 0
     string last = ""
@@ -198,6 +232,15 @@ var array<string> FT = array.from(
      "389 trades (about 0.5 a day), 48% won, −0.015R a trade after the spread (+0.03R before), inside the random-entry range. 327 of 389 ended on the 30-minute time exit. Median stop $8.18: only 18% fit $4.78 at 0.01 lot. (Your review document, section 4.3.)",
      "998 trades (about 1.3 a day), 26% hit the take profit, −0.07R a trade after the spread (+0.02R before); the opposite and random directions did about the same. Only 25% of stops fit $4.48. (Your review document, section 3.3.)",
      "7,558 trades (about 10 a day), one target at 2R: 41% won, average −$0.15 a trade at 0.01 lot (−$0.46 at 0.03; −0.05R, +0.03R before the spread). Two targets: 46% won, −$0.37. Two targets + take profit now: 51% won, −$0.33. Only 1 in 3 signals moved $5 or more in your favour before the exit. No better than random entries at the same minutes. Median stop $4.32 (55% fit $4.78 at 0.01 lot). Asia −0.06R, London and New York −0.03R.")
+// multi-timeframe test (prereg_v4.md Addendum E, research/reports/backtest_mtf.md), one target, $0.30 spread
+var array<string> FM = array.from(
+     "\nWith the trend filter + confirmation: Scalping 238 trades, 51% won, −0.02R (+$0.81 a trade at 0.01 lot); Intraday 262 trades, 45% won, +0.03R (+$1.03 a trade) but 2026 −0.05R and no better than random entries. Very few trades; median stop about $11.",
+     "", "\nWith the trend filter + confirmation: Scalping 2,860 trades, 45% won, −0.04R (+$0.02 a trade); Intraday 1,758 trades, 37% won, −0.01R (+$0.19 a trade), 2026 +0.06R. About break-even; not better than random entries.",
+     "\nWith the trend filter + confirmation: Scalping 1,669 trades, 44% won, −0.03R (+$0.07 a trade); Intraday 1,208 trades (1.6 a day), 38% won, +0.03R, +$0.59 a trade at 0.01 lot; 2024 −0.05R, 2025 +0.07R, 2026 +0.06R. Best of the 16 rows tested, but it lost at a $0.75 spread and was not clearly better than random entries (t 1.93). Median stop $5.38.",
+     "", "", "", "",
+     "\nWith the trend filter + confirmation (1-hour version): Scalping 1,495 trades, 43% won, −0.07R; Intraday 1,429 trades, 35% won, −0.10R (−$0.59 a trade). The trend filter does not rescue this setup.")
+// short test record for the label, for the mode in use
+f_rec(int f) => MD == 2 and cnf ? (f == 3 ? "38% won, +$0.59 a trade, not proven" : f == 2 ? "37% won, about break-even" : f == 0 ? "45% won, +$1.03 a trade, few trades" : f == 8 ? "35% won, lost" : "not tested in this mode") : MD == 1 and cnf ? (f == 3 ? "44% won, about break-even" : f == 2 ? "45% won, about break-even" : f == 0 ? "51% won, few trades" : f == 8 ? "43% won, lost" : "not tested in this mode") : FS.get(f) + " won, lost after spread"
 f_on(int f) => f == 0 ? onSW : f == 1 ? onBB : f == 2 ? onPL : f == 3 ? onRA : f == 4 ? onRT : f == 5 ? onFV : f == 6 ? on3L : f == 7 ? on4H : onPK
 f_brk() => maxLoss > 0 and S.dLoss >= maxLoss
 
@@ -252,12 +295,12 @@ f_openX(int fam, int d, float en, float sl, float tgt, float rr, int hold, strin
     float usd = risk * k100
     float win = P > 0 ? 1.5 * usd : d * (tp - en) * k100
     bool fits = usd <= maxUsd
-    bool ok = risk > 0 and d * (tp - en) > 0 and (fits or not hideBig)
+    bool ok = risk > 0 and d * (tp - en) > 0 and (fits or not hideBig) and (MD == 0 or (d == tA and d == tB))
     if ok
         string side = d == 1 ? "BUY" : "SELL"
         string ex = na(hold) ? "close what is left at 16:55 New York" : "close what is left after " + str.tostring(hold) + " minutes"
         string lv = P > 0 ? "Stop loss " + f_px(sl) + "\nTP1 " + f_px(tp1) + " (close half, stop → entry) · TP2 " + f_px(tp) : "Stop loss " + f_px(sl) + " · Take profit " + f_px(tp)
-        string tip = side + " (" + FN.get(fam) + "): " + ws + "\nExact rule: " + why + "\nEntry " + f_px(en) + (d == 1 ? " (ask = close + spread)" : " (bid)") + ". " + str.replace_all(lv, "\n", " · ") + "; " + ex + (P == 2 ? "; 💰 TAKE PROFIT NOW if a candle closes having given back half of a profit of at least half the risk" : "") + ".\nAt " + str.tostring(lotSz) + " lot you lose $" + f_px(usd) + " at the stop and win $" + f_px(win) + (P > 0 ? " if both targets are hit" : " at the take profit") + ". " + (fits ? "This fits" : "This is MORE than") + " your " + str.tostring(riskPct) + "% limit ($" + f_px(maxUsd) + ")" + (fits ? "." : ": skip it or use a smaller lot; do not move the stop closer.") + "\n3-year test on M5 after a $0.30 spread: " + FT.get(fam) + (isM1 ? "\nThis chart is M1: the same rules on 1-minute candles were NOT tested." : "")
+        string tip = side + " (" + FN.get(fam) + "): " + ws + "\nExact rule: " + why + "\nEntry " + f_px(en) + (d == 1 ? " (ask = close + spread)" : " (bid)") + ". " + str.replace_all(lv, "\n", " · ") + "; " + ex + (P == 2 ? "; 💰 TAKE PROFIT NOW if a candle closes having given back half of a profit of at least half the risk" : "") + ".\nAt " + str.tostring(lotSz) + " lot you lose $" + f_px(usd) + " at the stop and win $" + f_px(win) + (P > 0 ? " if both targets are hit" : " at the take profit") + ". " + (fits ? "This fits" : "This is MORE than") + " your " + str.tostring(riskPct) + "% limit ($" + f_px(maxUsd) + ")" + (fits ? "." : ": skip it or use a smaller lot; do not move the stop closer.") + "\n3-year test on M5 after a $0.30 spread, no trend filter: " + FT.get(fam) + FM.get(fam) + (isM1 ? "\nThis chart is M1: the same rules on 1-minute candles were NOT tested." : "")
         Trd t = Trd.new(fam, d, en, sl, tp, risk, time, na(hold) ? na : time + hold * 60000, tip, tp1, sl)
         color c = d == 1 ? cLong : cShort
         t.lE := line.new(time, en, time + 1, en, xloc.bar_time, extend.right, color.new(chart.fg_color, 30), line.style_solid, 1)
@@ -266,7 +309,7 @@ f_openX(int fam, int d, float en, float sl, float tgt, float rr, int hold, strin
         if P > 0
             t.lT1 := line.new(time, tp1, time + 1, tp1, xloc.bar_time, extend.right, cLong, line.style_dotted, 1)
         t.lb := label.new(time, d == 1 ? low : high, d == 1 ? "▲ BUY" : "▼ SELL", xloc.bar_time, yloc.price, c, d == 1 ? label.style_label_up : label.style_label_down, color.white, size.large, text.align_center, tip)
-        string tx = side + " NOW at " + f_px(en) + "\n" + f_wrap(ws, 46) + "\n" + lv + "\nRisk $" + f_px(usd) + " · win up to $" + f_px(win) + " at " + str.tostring(lotSz) + " lot " + (fits ? "✓" : "✗ over your $" + f_px(maxUsd)) + "\n" + FN.get(fam) + " · test (M5): " + FS.get(fam) + " won, lost after spread"
+        string tx = side + " NOW at " + f_px(en) + "\n" + f_wrap(ws, 46) + "\n" + lv + "\nRisk $" + f_px(usd) + " · win up to $" + f_px(win) + " at " + str.tostring(lotSz) + " lot " + (fits ? "✓" : "✗ over your $" + f_px(maxUsd)) + "\n" + FN.get(fam) + " · test (M5): " + f_rec(fam)
         t.ld := label.new(time + 3 * timeframe.in_seconds() * 1000, en, tx, xloc.bar_time, yloc.price, color.new(c, 15), label.style_label_left, color.white, TS, text.align_left, tip)
         TR.push(t)
         S.last := side + " at " + f_px(en) + " — " + ws
@@ -278,10 +321,49 @@ f_openX(int fam, int d, float en, float sl, float tgt, float rr, int hold, strin
     ok
 
 // market entry at this candle's close: stop beyond `ext` by $0.40 and at least $1.50 away
-f_open(int fam, int d, float ext, float tgt, float rr, int hold, string ws, string why) =>
+f_go(int fam, int d, float ext, float tgt, float rr, int hold, string ws, string why) =>
     float en = d == 1 ? close + spr : close
     float sl = d == 1 ? math.min(ext - BUF, close - MIN_STOP) : math.max(ext + BUF + spr, close + spr + MIN_STOP)
     f_openX(fam, d, en, sl, tgt, rr, hold, ws, why, false)
+
+// a market-entry setup fired on this closed candle (one per candle, against the trend → none). It is opened by
+// f_flush at this close, or, with the confirmation candle on, by f_confirm on the next candle. Intraday mode holds up
+// to 4 hours with a 2R target. Entries go through one place so the script stays small.
+f_open(int fam, int d, float ext, float tgt, float rr, int hold, string ws, string why) =>
+    bool r = false
+    if (MD == 0 or (d == tA and d == tB)) and S.cfBar != bar_index
+        S.cfBar := bar_index
+        S.cfNow := not cnf
+        S.cfFam := fam
+        S.cfD := d
+        S.cfRef := ext
+        S.cfH := high
+        S.cfL := low
+        S.cfTgt := MD == 2 ? na : tgt
+        S.cfRr := MD == 2 ? 2.0 : rr
+        S.cfHold := MD == 2 ? 240 : hold
+        S.cfWs := ws
+        S.cfWhy := why
+        r := true
+    r
+
+// an entry with its own price and stop (limit fill, 3-candle, fake breakout): opened by f_flush at this close
+f_openL(int fam, int d, float en, float sl, float tgt, float rr, int hold, string ws, string why, bool chk) =>
+    bool r = false
+    if S.xBar != bar_index
+        S.xBar := bar_index
+        S.xFam := fam
+        S.xD := d
+        S.xEn := en
+        S.xSl := sl
+        S.xTgt := tgt
+        S.xRr := rr
+        S.xHold := hold
+        S.xWs := ws
+        S.xWhy := why
+        S.xChk := chk
+        r := true
+    r
 
 // every closed candle: stop first, then TP1 (half, stop → entry), TP2 / take profit, take profit now, time exit
 // (research/xauval/families_peak.py simulate)
@@ -345,6 +427,27 @@ f_day() =>
     if gdKey != S.dKey
         S.dKey := gdKey
         S.dLoss := 0
+    true
+
+// the candle after a setup: it must close beyond the setup candle, then the trade opens at this close
+f_confirm() =>
+    if S.cfBar >= 0 and not S.cfNow
+        if bar_index == S.cfBar + 1
+            int d = S.cfD
+            if (d == 1 ? close > S.cfH : close < S.cfL) and okT and not f_busy(S.cfFam)
+                f_go(S.cfFam, d, d == 1 ? math.min(S.cfRef, low) : math.max(S.cfRef, high), S.cfTgt, S.cfRr, S.cfHold, S.cfWs + " Confirmed: this candle closed " + (d == 1 ? "above " + f_px(S.cfH) : "below " + f_px(S.cfL)) + ".", S.cfWhy + " Confirmation: the next candle closed beyond the setup candle; entry at that close.")
+        S.cfBar := -1
+    true
+
+// open the entries decided on this closed candle
+f_flush() =>
+    if S.cfBar == bar_index and S.cfNow
+        f_go(S.cfFam, S.cfD, S.cfRef, S.cfTgt, S.cfRr, S.cfHold, S.cfWs, S.cfWhy)
+        S.cfBar := -1
+    if S.xBar == bar_index
+        if not (one and TR.size() > 0)
+            f_openX(S.xFam, S.xD, S.xEn, S.xSl, S.xTgt, S.xRr, S.xHold, S.xWs, S.xWhy, S.xChk)
+        S.xBar := -1
     true
 
 // ── GET READY marks (stop-hunt) ───────────────────────────────────────────────────────────────────────
@@ -417,7 +520,7 @@ f_sweep() =>
             S.psX := high
             S.psQ := S.liqH
             S.psE := bar_index + 12
-            if onSW and showW and not (one and TR.size() > 0) and not f_brk()
+            if onSW and showW and not (one and TR.size() > 0) and not f_brk() and (MD == 0 or (tA < 0 and tB < 0))
                 f_watch(-1)
         S.liqH := na
     if not na(S.liqL) and low < S.liqL
@@ -427,7 +530,7 @@ f_sweep() =>
             S.plX := low
             S.plQ := S.liqL
             S.plE := bar_index + 12
-            if onSW and showW and not (one and TR.size() > 0) and not f_brk()
+            if onSW and showW and not (one and TR.size() > 0) and not f_brk() and (MD == 0 or (tA > 0 and tB > 0))
                 f_watch(1)
         S.liqL := na
     if not na(ph5)
@@ -507,7 +610,7 @@ f_fvg() =>
             S.fbE := -1
             if onFV and okT and not f_busy(5)
                 float en = math.min(S.fbLim, open + spr)
-                f_openX(5, 1, en, math.min(S.fbRef - BUF, en - MIN_STOP), na, TP_R, HOLD, "A big up move left a gap. Price came back into it at " + f_px(S.fbLim) + ": BUY (limit order filled).", "a candle with a body of at least one ATR left a fair-value gap; the buy limit at its top edge filled within 12 candles. Stop below the gap's first candle − $0.40.", true)
+                f_openL(5, 1, en, math.min(S.fbRef - BUF, en - MIN_STOP), na, TP_R, HOLD, "A big up move left a gap. Price came back into it at " + f_px(S.fbLim) + ": BUY (limit order filled).", "a candle with a body of at least one ATR left a fair-value gap; the buy limit at its top edge filled within 12 candles. Stop below the gap's first candle − $0.40.", true)
         else if close < S.fbEdge
             S.fbE := -1
     if S.fsE >= 0
@@ -517,7 +620,7 @@ f_fvg() =>
             S.fsE := -1
             if onFV and okT and not f_busy(5)
                 float en = math.max(S.fsLim, open)
-                f_openX(5, -1, en, math.max(S.fsRef + BUF + spr, en + spr + MIN_STOP), na, TP_R, HOLD, "A big down move left a gap. Price came back into it at " + f_px(S.fsLim) + ": SELL (limit order filled).", "a candle with a body of at least one ATR left a fair-value gap; the sell limit at its bottom edge filled within 12 candles. Stop above the gap's first candle + $0.40.", true)
+                f_openL(5, -1, en, math.max(S.fsRef + BUF + spr, en + spr + MIN_STOP), na, TP_R, HOLD, "A big down move left a gap. Price came back into it at " + f_px(S.fsLim) + ": SELL (limit order filled).", "a candle with a body of at least one ATR left a fair-value gap; the sell limit at its bottom edge filled within 12 candles. Stop above the gap's first candle + $0.40.", true)
         else if close > S.fsEdge
             S.fsE := -1
     float body = close[1] - open[1]
@@ -542,9 +645,9 @@ f_3ls() =>
         bool bear = dnT and close[3] > open[3] and close[2] > open[2] and close[1] > open[1] and close[3] < close[2] and close[2] < close[1] and close < open and open >= close[1] and close <= close[1] - 0.5 * (close[1] - open[3])
         float rg = high - low
         if bull and rg > 0
-            f_openX(6, 1, close + spr, close - 2 * rg, na, 2.0, 30, "Uptrend. Three red candles dipped, then one big green candle took most of them back: BUY.", "SMMA 21 > 50 > 200 fanned out and rising, RSI(14) above 50; three falling red candles, then a green candle that opened at or below the last close and recovered at least half of the drop (three-line strike). Stop 2 × this candle's range; close after 30 minutes.", false)
+            f_openL(6, 1, close + spr, close - 2 * rg, na, 2.0, 30, "Uptrend. Three red candles dipped, then one big green candle took most of them back: BUY.", "SMMA 21 > 50 > 200 fanned out and rising, RSI(14) above 50; three falling red candles, then a green candle that opened at or below the last close and recovered at least half of the drop (three-line strike). Stop 2 × this candle's range; close after 30 minutes.", false)
         else if bear and rg > 0
-            f_openX(6, -1, close, close + spr + 2 * rg, na, 2.0, 30, "Downtrend. Three green candles bounced, then one big red candle took most of them back: SELL.", "SMMA 21 < 50 < 200 fanned out and falling, RSI(14) below 50; three rising green candles, then a red candle that opened at or above the last close and gave back at least half of the rise (three-line strike). Stop 2 × this candle's range; close after 30 minutes.", false)
+            f_openL(6, -1, close, close + spr + 2 * rg, na, 2.0, 30, "Downtrend. Three green candles bounced, then one big red candle took most of them back: SELL.", "SMMA 21 < 50 < 200 fanned out and falling, RSI(14) below 50; three rising green candles, then a red candle that opened at or above the last close and gave back at least half of the rise (three-line strike). Stop 2 × this candle's range; close after 30 minutes.", false)
     true
 
 // ── Fake breakout: a close outside the 00:00–04:00 New York range, then a close back inside ───────────
@@ -570,7 +673,7 @@ f_4hr() =>
                 S.arm := 0
                 if on4H and not f_busy(7)
                     string rng = "the " + str.format_time(S.rT0, "HH:mm", PHT) + "–" + str.format_time(S.rT0 + 4 * 3600000, "HH:mm", PHT) + " PHT range "
-                    f_openX(7, d, d == 1 ? close + spr : close, d == 1 ? S.armX : S.armX + spr, na, 2.0, na, (d == -1 ? "Price broke above " + rng + "high " + f_px(S.rH) + " but fell back inside. Fake breakout: SELL." : "Price broke below " + rng + "low " + f_px(S.rL) + " but came back inside. Fake breakout: BUY."), "the range is 00:00–04:00 New York; a candle closed outside it, then this candle closed back inside. Stop at the breakout extreme; close at 16:55 New York.", false)
+                    f_openL(7, d, d == 1 ? close + spr : close, d == 1 ? S.armX : S.armX + spr, na, 2.0, na, (d == -1 ? "Price broke above " + rng + "high " + f_px(S.rH) + " but fell back inside. Fake breakout: SELL." : "Price broke below " + rng + "low " + f_px(S.rL) + " but came back inside. Fake breakout: BUY."), "the range is 00:00–04:00 New York; a candle closed outside it, then this candle closed back inside. Stop at the breakout extreme; close at 16:55 New York.", false)
         if close > S.rH and S.arm != 1
             S.arm := 1
             S.armX := high
@@ -583,6 +686,7 @@ f_4hr() =>
 if conf and isTF
     f_day()
     f_manage()
+    f_confirm()
     f_peak()
     f_sweep()
     f_bb()
@@ -590,6 +694,7 @@ if conf and isTF
     f_fvg()
     f_3ls()
     f_4hr()
+    f_flush()
 
 // ── Panel ─────────────────────────────────────────────────────────────────────────────────────────────
 f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
@@ -622,6 +727,9 @@ if barstate.islast and showPanel
     else if f_brk()
         nowTx := "DONE FOR TODAY: " + str.tostring(S.dLoss) + " losing trades.\nNo new signals until 18:00 New York (07:00 PHT in winter)."
         nowBg := color.new(cShort, 30)
+    else if S.cfBar == bar_index - 1 and S.cfBar >= 0
+        nowTx := (S.cfD == 1 ? "⏳ BUY setup: waiting for confirmation\nBUY only if this candle closes above " + f_px(S.cfH) : "⏳ SELL setup: waiting for confirmation\nSELL only if this candle closes below " + f_px(S.cfL))
+        nowBg := color.new(color.orange, 15)
     else if onSW and S.psE >= bar_index
         nowTx := "⚠ GET READY TO SELL\nonly if a candle closes below " + f_px(S.psLv)
         nowBg := color.new(color.orange, 15)
@@ -637,7 +745,8 @@ if barstate.islast and showPanel
     else if not okT
         nowTx := "NO NEW SIGNALS around the daily market close (16:30–18:00 New York)."
     T.cell(0, 0, nowTx, text_color = color.white, text_size = size.normal, text_halign = text.align_left, bgcolor = nowBg, tooltip = "What to do now. Signals and exits are decided on closed candles; the profit and the 'giving back profit' warning update live. XAU Scalper " + BUILD + ": every session, no H4 / H1 needed. None of these setups made money after a $0.30 spread in the 3-year test; hover a signal for its record.")
-    f_row(T, 1, f_wrap("Account $" + f_px(equity) + " · " + str.tostring(riskPct) + "% = $" + f_px(maxUsd) + " → at " + str.tostring(lotSz) + " lot your stop can be at most $" + f_px(maxUsd / k100) + " away · losses today " + str.tostring(S.dLoss) + (maxLoss > 0 ? " of " + str.tostring(maxLoss) : "") + (isM1 ? " · M1 chart: rules tested on M5 only" : ""), 70), "At 0.01 lot a $1 move = $1; at 0.03 lot a $1 move = $3. A signal whose stop is bigger than your limit is marked ✗.", bg)
+    string trTx = MD == 0 ? "Trend filter OFF" : (MD == 2 ? "H1 " : "M15 ") + (tA > 0 ? "▲" : tA < 0 ? "▼" : "–") + (MD == 2 ? " · H4 " : " · H1 ") + (tB > 0 ? "▲" : tB < 0 ? "▼" : "–") + " → " + (tA > 0 and tB > 0 ? "BUY signals only" : tA < 0 and tB < 0 ? "SELL signals only" : "trends disagree: no signals")
+    f_row(T, 1, f_wrap(trTx + " · Account $" + f_px(equity) + " · " + str.tostring(riskPct) + "% = $" + f_px(maxUsd) + " → at " + str.tostring(lotSz) + " lot your stop can be at most $" + f_px(maxUsd / k100) + " away · losses today " + str.tostring(S.dLoss) + (maxLoss > 0 ? " of " + str.tostring(maxLoss) : "") + (isM1 ? " · M1 chart: rules tested on M5 only" : ""), 70), "At 0.01 lot a $1 move = $1; at 0.03 lot a $1 move = $3. A signal whose stop is bigger than your limit is marked ✗.", bg)
     string tn = ""
     for f in array.from(8, 0, 1, 2, 3, 4, 5, 6, 7)
         if f_on(f)

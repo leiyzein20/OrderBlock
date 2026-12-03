@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r7, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r8, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r7** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart (Peak, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r8** | Plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,24 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r8 in short — trade only with the higher-timeframe trend, after a confirmation candle
+
+On 3 Dec the r7 Scalper (no trend filter, every setup switched on, daily loss stop set to 0 by the user) kept
+signalling SELL during a $110 rally. r8:
+
+* **Mode** (default *Intraday*): a BUY only when the H1 **and** H4 trends are up (EMA20 above EMA50 on their last
+  closed candles), a SELL only when both are down; held up to 4 hours, one target at 2R. *Scalping* uses M15 + H1 and
+  60 minutes. Counter-trend setups and GET READY marks are suppressed. The panel shows both trends and which side is
+  allowed.
+* **Confirmation candle** (default on): the candle after a setup must close beyond it; the entry is that close.
+* Defaults: Breakout, Trend dip and Stop-hunt on; Peak and Snap-back off; exit plan *One target*; the daily loss stop
+  can no longer be set to 0 (1–10, default 2).
+* Test (prereg_v4.md Addendum E, frozen before the run; research/reports/backtest_mtf.md), 16 rows: the filter and the
+  confirmation improved every setup. Best row: Breakout, Intraday + confirmation, 1,208 trades in 3 years (1.6 a day),
+  38% won, **+0.03R, +$0.59 a trade at 0.01 lot** after a $0.30 spread, positive in 2025 and 2026. It still fails
+  two checks (loses at a $0.75 spread; t 1.93 vs random entries, below 2), so it is **not proven**. Trend dip
+  Intraday + confirmation was about break-even; Peak stayed negative even with the trend filter.
 
 ## r7 in short — Peak entries, two take-profits, TAKE PROFIT NOW, daily loss stop
 
