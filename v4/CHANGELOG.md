@@ -1,5 +1,17 @@
 # Changelog
 
+## v4.0-r4 — scalp practice setups; screenshot fixes
+
+* **Scalping families** (prereg_v4.md Addendum B, frozen before the run; reports/backtest_scalp.md): SC_PULL (trend
+  pullback to EMA20), SC_RALLY (momentum close through the last M5 swing), SC_RETEST (break and retest). All three
+  lose after a $0.30 spread; SC_PULL beats random entries (t 2.02, +0.04R before costs, break-even spread ≈ $0.13).
+* **Volume & Zones r4:** the three scalps as practice setups (SC-PULL on by default), with the 1.5R target and the
+  60-minute time exit; panel default Top center (r3's top left sat under TradingView's indicator names), text wraps,
+  new *Scalp setups now* row; Speed uses a per-hour slow average and shows its progress (r3 stayed on "learning");
+  Coach row carries the setup's time in PHT; a family's next trade never starts on the candle its last one ended.
+* **Signals:** the summary bar shows "PRACTICE · none yet" (Practice mode) or "NOT VALIDATED" instead of
+  "TESTING", with a tooltip. Script titles carry the real build (they still said v4.0-r1). Size estimate 39,554.
+
 ## v4.0-r3 — Signals under the size limit, volume-profile practice setups, backtest corrections
 
 * **Signals** failed to compile in r2 with CE10117 (more than 100,256 tokens). r3 moves NY60, the Speed row and the

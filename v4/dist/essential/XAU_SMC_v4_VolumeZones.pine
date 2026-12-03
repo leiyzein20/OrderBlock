@@ -18,13 +18,19 @@
 //      VP-REV  value-area rejection — failed (−0.05R per trade)
 //    A trade is drawn with entry / stop / target, managed on closed candles (stop, target, or 16:55 New
 //    York) and deleted when it ends; a small result tag stays. Optional [PRACTICE] alerts.
-//  • Speed row (this hour's ATR vs the same hour on the last 20 days) and Account row (largest stop your
-//    risk allows) — moved here from Signals in r3.
+//  • r4: three SCALP practice setups on M5 (prereg_v4.md Addendum B, reports/backtest_scalp.md), 02:00–12:00
+//    New York, with the M5 EMA20 / EMA50 and H1 trend, target 1.5R, out after 60 minutes:
+//      SC-PULL    trend pullback to EMA20 — beat random entries but LOSES after a $0.30 spread (−0.04R)
+//      SC-RALLY   momentum close through the last M5 swing — failed (−0.10R)
+//      SC-RETEST  break and retest of that swing — failed (−0.08R)
+//  • Speed row (this hour's ATR vs the usual ATR at this hour) and Account row (largest stop your risk
+//    allows) — moved here from Signals in r3.
 //  Every decision is taken on closed candles; H1 / H4 data is read with [1] + lookahead_on, so nothing
 //  repaints. Educational tool, not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Volume & Zones v4.0-r3", "XAU v4 V&Z", overlay = true, max_boxes_count = 120, max_lines_count = 150, max_labels_count = 100)
-const string BUILD = "v4.0-r3"
+indicator("XAU v4 · Volume & Zones v4.0-r4", "XAU v4 V&Z", overlay = true, max_boxes_count = 120, max_lines_count = 150, max_labels_count = 100)
+const string BUILD = "v4.0-r4"
+const string PHT   = "Asia/Manila"
 const string NY    = "America/New_York"
 const int    HOUR  = 3600000
 const string SRC_T = "Time at price (as backtested)"
@@ -47,6 +53,10 @@ bool   onBRK     = input.bool(true, "VP-BRK  value-area breakout with the H4 + H
 bool   on80      = input.bool(true, "VP-80  80% rule (failed the checks)", group = G3)
 bool   onPOC     = input.bool(true, "VP-POC  Data Trader video rule 1: prior POC bounce (failed)", group = G3)
 bool   onREV     = input.bool(false, "VP-REV  value-area rejection (failed)", group = G3)
+const string G5 = "Scalp practice setups (M5, 02:00–12:00 New York)"
+bool   onPULL    = input.bool(true, "SC-PULL  trend pullback to EMA20 (beat random entries, loses after the spread)", group = G5, tooltip = "Trend = M5 EMA20 above EMA50 and the H1 structure up (mirror for shorts). A candle dips to EMA20 and closes back above it, up. Stop beyond the last 3 candles + $0.40 (at least $1.50); target 1.5R; out after 60 minutes. Test: 3,328 trades, −0.04R per trade after a $0.30 spread, +0.04R before costs; break-even spread about $0.13.")
+bool   onRALLY   = input.bool(false, "SC-RALLY  momentum close through the last M5 swing (failed)", group = G5)
+bool   onRET     = input.bool(false, "SC-RETEST  break and retest of that swing (failed)", group = G5)
 bool   showRes   = input.bool(true, "Keep a small result tag where each practice trade ended (last 12)", group = G3)
 bool   pAlerts   = input.bool(false, "[PRACTICE] alerts on entry and exit", group = G3, tooltip = "Create ONE alert on this script with 'Any alert() function call'. Messages start with [PRACTICE].")
 color  cLong     = input.color(#26A69A, "Long / short colour", group = G3, inline = "lc")
@@ -69,7 +79,7 @@ color  cDem      = input.color(#26A69A, "Demand / supply colour / fill transpare
 color  cSup      = input.color(#EF5350, "", group = G2, inline = "sc")
 int    sdFill    = input.int(88, "", minval = 0, maxval = 100, group = G2, inline = "sc")
 string txtSel    = input.string("Small", "Text size", options = ["Tiny", "Small", "Normal"])
-string posSel    = input.string("Top left", "Panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"])
+string posSel    = input.string("Top center", "Panel position", options = ["Top left", "Top center", "Top right", "Middle left", "Middle right", "Bottom left", "Bottom center", "Bottom right"])
 bool   learn     = input.bool(true, "Coach row: explain the latest setup in plain words")
 string TS        = txtSel == "Tiny" ? size.tiny : txtSel == "Normal" ? size.normal : size.small
 color  C_NONE    = color.new(#000000, 100)
@@ -129,6 +139,12 @@ type VS
     int    c80 = 0
     bool   d80 = false
     string coach = ""
+    int    coachT = 0
+    float  lsh
+    float  lsl
+    int    rtD = 0
+    float  rtL
+    int    rtEnd = 0
 var VS V = VS.new()
 var array<float> NPp = array.new<float>()
 var array<line>  NPl = array.new<line>()
@@ -300,34 +316,28 @@ f_trend() =>
 int trH1 = request.security(syminfo.tickerid, "60", f_trend(), lookahead = barmerge.lookahead_on)
 int trH4 = request.security(syminfo.tickerid, "240", f_trend(), lookahead = barmerge.lookahead_on)
 int bias = trH1 == trH4 and trH1 != 0 ? trH1 : 0
+// scalp trend (Addendum B): M5 EMA20 vs EMA50 and the H1 structure trend; M5 swings of 2 candles each side
+float e20  = ta.ema(close, 20)
+float e50  = ta.ema(close, 50)
+float ph5  = ta.pivothigh(high, 2, 2)
+float pl5  = ta.pivotlow(low, 2, 2)
+int   tr5  = e20 > e50 and trH1 == 1 ? 1 : e20 < e50 and trH1 == -1 ? -1 : 0
+bool  inSW = nym >= 120 and nym < 720
+const float TP_SC   = 1.5
+const int   HOLD_SC = 60
 
-// ── Speed: ATR14 (M5) ÷ the median ATR at the same New York hour over the last 20 gold days (features.py
-// regime). > 1.3 FAST, < 0.8 SLOW. Learned from the chart's own M5 history (needs 5 days).
-var array<float> HM = array.new<float>(24 * 20, na)
-var array<int>   HN = array.new<int>(24, 0)
-var array<float> CS = array.new<float>(24, 0.0)
-var array<int>   CC = array.new<int>(24, 0)
-f_spRoll() =>
-    for h = 0 to 23
-        int cc = CC.get(h)
-        if cc > 0
-            int n = HN.get(h)
-            HM.set(h * 20 + n % 20, CS.get(h) / cc)
-            HN.set(h, n + 1)
-        CS.set(h, 0.0)
-        CC.set(h, 0)
-    true
+// ── Speed: ATR14 (M5) ÷ the usual ATR14 at the same New York hour: a slow average over about 20 gold days
+// (12 candles an hour × 20 days = 240). > 1.3 FAST, < 0.8 SLOW. Needs 60 candles at that hour (5 days).
+// (r3 kept 20 daily values per hour and showed "learning" on charts with weeks of history; r4 is simpler.)
+var array<float> HA = array.new<float>(24, na)
+var array<int>   HC = array.new<int>(24, 0)
 f_speed() =>
     int h = hour(time, NY)
-    array<float> b = array.new<float>()
-    for k = 0 to 19
-        float x = HM.get(h * 20 + k)
-        if not na(x)
-            b.push(x)
-    b.size() >= 5 and not na(atr14) and b.median() > 0 ? atr14 / b.median() : na
+    float u = HA.get(h)
+    HC.get(h) >= 60 and not na(atr14) and not na(u) and u > 0 ? atr14 / u : na
 f_spTxt(float r) =>
     string x = na(r) ? "" : " ×" + str.tostring(r, "0.00") + " the usual ATR for this hour"
-    na(r) ? (isM5 ? "learning — needs 5 gold days of M5 candles on the chart" : "needs an M5 chart") : r > 1.3 ? "FAST" + x + ": big, quick moves — scalp pace; a $4 stop can be hit in minutes" : r < 0.8 ? "SLOW" + x + ": quiet — day-trade pace; targets can take hours" : "NORMAL" + x
+    na(r) ? (isM5 ? "learning — " + str.tostring(HC.get(hour(time, NY))) + " of 60 candles seen at this hour" : "needs an M5 chart") : r > 1.3 ? "FAST" + x + ": big, quick moves — scalp pace; a $4 stop can be hit in minutes" : r < 0.8 ? "SLOW" + x + ": quiet — day-trade pace; targets can take hours" : "NORMAL" + x
 
 // ── Practice setups (prereg_v4.md Addendum A; Python twin: research/xauval/families_vp.py) ────────────
 const float BUF      = 0.40   // stop beyond the reference extreme
@@ -340,54 +350,61 @@ type Trd
     float  tp
     float  risk
     int    t0
+    int    tx       // planned time exit (bar time); na = 16:55 New York only
     string tip
     line   lE
     line   lS
     line   lT
     label  lb
 var array<Trd>    TR = array.new<Trd>()
-var array<int>    SN = array.new<int>(4, 0)
-var array<int>    SW = array.new<int>(4, 0)
-var array<float>  SR = array.new<float>(4, 0.0)
-var array<string> ST = array.new<string>(4, "")
+var array<int>    SN = array.new<int>(7, 0)
+var array<int>    SW = array.new<int>(7, 0)
+var array<float>  SR = array.new<float>(7, 0.0)
+var array<string> ST = array.new<string>(7, "")
+var array<int>    LX = array.new<int>(7, -1)   // bar of each family's last exit (no new entry on that candle, as in the test)
 var array<label>  RM = array.new<label>()
 var array<bool>   PW = array.new<bool>()
 var array<bool>   PD = array.new<bool>()
-var array<string> FN = array.from("VP-BRK", "VP-80", "VP-POC", "VP-REV")
-// backtest record per setup (reports/backtest_vp.md; time-at-price profile; net of a $0.30 spread)
+var array<string> FN = array.from("VP-BRK", "VP-80", "VP-POC", "VP-REV", "SC-PULL", "SC-RALLY", "SC-RETEST")
+// backtest record per setup (reports/backtest_vp.md, time-at-price profile; reports/backtest_scalp.md; net of a $0.30 spread)
 var array<string> FT = array.from(
      "PASSED the pre-set checks but FRAGILE. 145 trades in 3 years (about 1 a week), 41% wins, +0.19R per trade after a $0.30 spread (+0.07R at $0.75). 2024 LOST (−0.21R, 53 trades); 2025 +0.48R; 2026 +0.32R. 95% range −0.05 to +0.44R: zero is inside. Without the trend filter: +0.01R. Only the trades whose stop fit $4.78: +0.06R. By speed: FAST +0.49R (23 trades), NORMAL +0.18R (87), SLOW +0.02R (35).",
      "FAILED the checks. 103 trades, 42% wins, +0.19R per trade overall, but 2026 −0.05R and no better than random entries at the same times (t 1.0). Median stop $5.56: only 43% fit $4.78.",
      "FAILED the checks. Data Trader's video rule 1 (no extra filters): 78 trades, 24% wins, −0.29R per trade; every year negative. With a killzone + trend filter it fired only 6 times in 3 years.",
-     "FAILED the checks. 414 trades, 33% wins, −0.05R per trade after the spread (−0.14R at $0.75).")
-f_on(int f) => f == 0 ? onBRK : f == 1 ? on80 : f == 2 ? onPOC : onREV
+     "FAILED the checks. 414 trades, 33% wins, −0.05R per trade after the spread (−0.14R at $0.75).",
+     "FAILED after costs. 3,328 trades in 3 years (about 4 a day), 42% wins, −0.04R per trade after a $0.30 spread (+0.04R before costs). It did beat random entries at the same minutes (t 2.0): the pullback has a small real edge that the spread eats — break-even spread about $0.13. FAST markets 0.00R (747 trades); stops that fit $4.78: −0.05R. Median trade 30 minutes.",
+     "FAILED. 2,430 trades (about 3 a day), 38% wins, −0.10R per trade after the spread and no better than random entries (2026: −0.16R). Chasing the break pays the spread at a worse price. Median trade 25 minutes.",
+     "FAILED. 657 trades (about 1 a day), 39% wins, −0.08R per trade after the spread; FAST markets +0.05R (138 trades, a small sample), SLOW −0.22R. Median trade 15 minutes.")
+f_on(int f) => f == 0 ? onBRK : f == 1 ? on80 : f == 2 ? onPOC : f == 3 ? onREV : f == 4 ? onPULL : f == 5 ? onRALLY : onRET
 
 // open a practice trade at this candle's close: the stop beyond `ext` by $0.40 and at least $1.50 away;
-// target = tgt, or 2R when tgt is na. Returns false when the target is not beyond the entry.
-f_open(int fam, int d, float ext, float tgt, string why) =>
+// target = tgt, or rr × risk when tgt is na; time exit after `hold` minutes (na = 16:55 New York only).
+// Returns false when the target is not beyond the entry.
+f_open(int fam, int d, float ext, float tgt, float rr, int hold, string why) =>
     float en = d == 1 ? close + spr : close
     float sl = d == 1 ? math.min(ext - BUF, close - MIN_STOP) : math.max(ext + BUF + spr, close + spr + MIN_STOP)
     float risk = math.abs(en - sl)
-    float tp = na(tgt) ? en + d * 2.0 * risk : tgt
+    float tp = na(tgt) ? en + d * rr * risk : tgt
     bool ok = risk > 0 and d * (tp - en) > 0
     if ok
         float usd = risk * lotSz * 100
         bool fits = usd <= maxUsd
         string side = d == 1 ? "LONG ▲" : "SHORT ▼"
-        string rr = str.tostring(math.abs(tp - en) / risk, "0.0") + "R"
+        string rrTx = str.tostring(math.abs(tp - en) / risk, "0.0") + "R"
         string acct = "Risk $" + f_px(usd) + " at " + str.tostring(lotSz) + " lot: " + (fits ? "fits your " + str.tostring(riskPct) + "% ($" + f_px(maxUsd) + ")." : "MORE than your " + str.tostring(riskPct) + "% ($" + f_px(maxUsd) + ") — skip it, or practise it on a cent / demo account.")
-        string tip = "PRACTICE — not a proven signal.\n" + FN.get(fam) + " " + side + ": " + why + "\nEntry " + f_px(en) + (d == 1 ? " (ask = close + spread)" : " (bid close)") + " · stop " + f_px(sl) + " · target " + f_px(tp) + " (" + rr + "). Exit at 16:55 New York if neither is hit.\n" + acct + "\nSpeed now: " + f_spTxt(f_speed()) + "\nBacktest: " + FT.get(fam)
-        Trd t = Trd.new(fam, d, en, sl, tp, risk, time, tip)
+        string tip = "PRACTICE — not a proven signal.\n" + FN.get(fam) + " " + side + ": " + why + "\nEntry " + f_px(en) + (d == 1 ? " (ask = close + spread)" : " (bid close)") + " · stop " + f_px(sl) + " · target " + f_px(tp) + " (" + rrTx + "). " + (na(hold) ? "Exit at 16:55 New York" : "Exit after " + str.tostring(hold) + " minutes (or 16:55 New York)") + " if neither is hit.\n" + acct + "\nSpeed now: " + f_spTxt(f_speed()) + "\nBacktest: " + FT.get(fam)
+        Trd t = Trd.new(fam, d, en, sl, tp, risk, time, na(hold) ? na : time + hold * 60000, tip)
         color c = d == 1 ? cLong : cShort
         t.lE := line.new(time, en, time + 1, en, xloc.bar_time, extend.right, color.new(chart.fg_color, 30), line.style_solid, 1)
         t.lS := line.new(time, sl, time + 1, sl, xloc.bar_time, extend.right, cShort, line.style_dashed, 1)
         t.lT := line.new(time, tp, time + 1, tp, xloc.bar_time, extend.right, cLong, line.style_dashed, 1)
-        t.lb := label.new(time, d == 1 ? low : high, FN.get(fam) + " " + side + " · practice\nE " + f_px(en) + "  SL " + f_px(sl) + "  TP " + f_px(tp) + " (" + rr + ")\nrisk $" + f_px(usd) + (fits ? " ✓" : " ✗ too big for your account"), xloc.bar_time, yloc.price, color.new(c, 15), d == 1 ? label.style_label_up : label.style_label_down, color.white, TS, text.align_left, tip)
+        t.lb := label.new(time, d == 1 ? low : high, FN.get(fam) + " " + side + " · practice\nE " + f_px(en) + "  SL " + f_px(sl) + "  TP " + f_px(tp) + " (" + rrTx + ")\nrisk $" + f_px(usd) + (fits ? " ✓" : " ✗ too big for your account"), xloc.bar_time, yloc.price, color.new(c, 15), d == 1 ? label.style_label_up : label.style_label_down, color.white, TS, text.align_left, tip)
         TR.push(t)
         ST.set(fam, "OPEN " + side + " " + f_px(en))
         V.coach := FN.get(fam) + " " + side + " — " + why
+        V.coachT := time
         if pAlerts
-            alert("[PRACTICE] XAU " + FN.get(fam) + " " + side + " entry " + f_px(en) + " SL " + f_px(sl) + " TP " + f_px(tp) + " (" + rr + "), risk $" + f_px(usd) + (fits ? "" : " — above your max risk"), alert.freq_once_per_bar_close)
+            alert("[PRACTICE] XAU " + FN.get(fam) + " " + side + " entry " + f_px(en) + " SL " + f_px(sl) + " TP " + f_px(tp) + " (" + rrTx + "), risk $" + f_px(usd) + (fits ? "" : " — above your max risk"), alert.freq_once_per_bar_close)
     ok
 
 f_close(Trd t, float px, string how) =>
@@ -396,6 +413,7 @@ f_close(Trd t, float px, string how) =>
     if r > 0
         SW.set(t.fam, SW.get(t.fam) + 1)
     SR.set(t.fam, SR.get(t.fam) + r)
+    LX.set(t.fam, bar_index)
     line.delete(t.lE)
     line.delete(t.lS)
     line.delete(t.lT)
@@ -410,7 +428,7 @@ f_close(Trd t, float px, string how) =>
         alert("[PRACTICE] XAU " + FN.get(t.fam) + " ended " + how + " at " + f_px(px) + " = " + res, alert.freq_once_per_bar_close)
     true
 
-// stop first, then target (from the candle after entry), then the 16:55 New York time exit — families2.manage
+// stop first, then target (from the candle after entry), then the time exit / 16:55 New York — families2.manage
 f_manage() =>
     int n = TR.size()
     if n > 0
@@ -433,7 +451,7 @@ f_manage() =>
                     else if low + spr <= t.tp
                         px := t.tp
                         how := "TP"
-                if how == "" and dayEnd
+                if how == "" and (dayEnd or (not na(t.tx) and time >= t.tx))
                     px := t.d == 1 ? close : close + spr
                     how := "TIME"
                 if how != ""
@@ -459,6 +477,8 @@ f_dayReset() =>
     ST.set(1, "waiting for the 02:00 New York open")
     ST.set(2, V.out == 0 ? "off today: yesterday closed inside its value area" : "waiting for the first touch of the POC")
     ST.set(3, "waiting for a killzone poke beyond VAH / VAL")
+    for f = 4 to 6
+        ST.set(f, "")
     true
 
 f_setups() =>
@@ -472,7 +492,7 @@ f_setups() =>
             if d != 0
                 V.brkDone := true
                 if bias == d
-                    f_open(0, d, d == 1 ? low : high, na, "the first killzone close " + (d == 1 ? "above VAH " + f_px(vah) : "below VAL " + f_px(val)) + ", with H4 and H1 structure both pointing " + (d == 1 ? "up" : "down") + ". Yesterday's value area (where 70% of the time was spent) is being left: the market is accepting " + (d == 1 ? "higher" : "lower") + " prices. Stop beyond this candle + $0.40; target 2R.")
+                    f_open(0, d, d == 1 ? low : high, na, 2.0, na, "the first killzone close " + (d == 1 ? "above VAH " + f_px(vah) : "below VAL " + f_px(val)) + ", with H4 and H1 structure both pointing " + (d == 1 ? "up" : "down") + ". Yesterday's value area (where 70% of the time was spent) is being left: the market is accepting " + (d == 1 ? "higher" : "lower") + " prices. Stop beyond this candle + $0.40; target 2R.")
                 else
                     ST.set(0, "skipped: crossed " + (d == 1 ? "VAH" : "VAL") + " but H4 + H1 trend " + (bias == 0 ? "is mixed" : "points the other way"))
         // VP-80: 02:00 open outside the value area, then 4 M15 closes in a row back inside (by 12:00)
@@ -495,7 +515,7 @@ f_setups() =>
                         if V.c80 == 4
                             V.d80 := true
                             int d = -V.s80
-                            if not f_open(1, d, d == -1 ? vah : val, d == -1 ? val : vah, "price opened at 02:00 New York " + (d == -1 ? "above VAH " + f_px(vah) : "below VAL " + f_px(val)) + ", then 4 M15 candles in a row closed back inside yesterday's value area. The 80% rule says price accepted back into value often crosses it to the other edge. Target the other edge " + f_px(d == -1 ? val : vah) + "; stop beyond " + (d == -1 ? "VAH" : "VAL") + " + $0.40.")
+                            if not f_open(1, d, d == -1 ? vah : val, d == -1 ? val : vah, 2.0, na, "price opened at 02:00 New York " + (d == -1 ? "above VAH " + f_px(vah) : "below VAL " + f_px(val)) + ", then 4 M15 candles in a row closed back inside yesterday's value area. The 80% rule says price accepted back into value often crosses it to the other edge. Target the other edge " + f_px(d == -1 ? val : vah) + "; stop beyond " + (d == -1 ? "VAH" : "VAL") + " + $0.40.")
                                 ST.set(1, "skipped: price is already at the far edge")
                     else if V.c80 > 0
                         V.d80 := true
@@ -528,7 +548,7 @@ f_setups() =>
                     if dayEnd
                         ST.set(2, "skipped: the rejection came at 16:55")
                     else
-                        f_open(2, d, V.pocExt, na, "yesterday closed " + (V.out == 1 ? "above" : "below") + " its value area; today price came back to yesterday's POC " + f_px(poc) + " for the first time and " + (eng ? "an engulfing candle" : "a wick through the POC + 2 candles") + " rejected it. Data Trader's video rule 1. Stop beyond the touch extreme + $0.40; target 2R.")
+                        f_open(2, d, V.pocExt, na, 2.0, na, "yesterday closed " + (V.out == 1 ? "above" : "below") + " its value area; today price came back to yesterday's POC " + f_px(poc) + " for the first time and " + (eng ? "an engulfing candle" : "a wick through the POC + 2 candles") + " rejected it. Data Trader's video rule 1. Stop beyond the touch extreme + $0.40; target 2R.")
                 else if i >= 6
                     V.pocSt := 2
                     ST.set(2, "no rejection within 6 candles of the touch")
@@ -537,7 +557,57 @@ f_setups() =>
             int d = high > vah and close < vah ? -1 : low < val and close > val ? 1 : 0
             if d != 0
                 V.revDone := true
-                f_open(3, d, d == 1 ? low : high, na, "a killzone candle poked " + (d == -1 ? "above VAH " + f_px(vah) + " and closed back below" : "below VAL " + f_px(val) + " and closed back above") + ": prices outside yesterday's value were rejected. Stop beyond the poke + $0.40; target 2R.")
+                f_open(3, d, d == 1 ? low : high, na, 2.0, na, "a killzone candle poked " + (d == -1 ? "above VAH " + f_px(vah) + " and closed back below" : "below VAL " + f_px(val) + " and closed back above") + ": prices outside yesterday's value were rejected. Stop beyond the poke + $0.40; target 2R.")
+    true
+
+// ── Scalp practice setups (prereg_v4.md Addendum B; Python twin: research/xauval/families_scalp.py) ─────
+// one open trade per family; no new entry on the candle the last one ended (as in the test)
+f_busy(int fam) =>
+    bool b = LX.get(fam) == bar_index
+    for t in TR
+        if t.fam == fam
+            b := true
+    b
+
+f_scalps() =>
+    // the latest confirmed M5 swings; the first close through one is a "break" (each swing used once)
+    if not na(ph5)
+        V.lsh := ph5
+    if not na(pl5)
+        V.lsl := pl5
+    int bd = 0
+    float blv = na
+    if not na(V.lsh) and close > V.lsh and V.lsh >= c1
+        bd := 1
+        blv := V.lsh
+        V.lsh := na
+    else if not na(V.lsl) and close < V.lsl and V.lsl <= c1
+        bd := -1
+        blv := V.lsl
+        V.lsl := na
+    bool bok = bd != 0 and tr5 == bd and high > low and math.abs(close - open) >= 0.5 * (high - low)
+    // SC-RETEST: the pending broken level is checked before a newer break replaces it
+    if V.rtD != 0
+        int d = V.rtD
+        float lv = V.rtL
+        if bar_index > V.rtEnd or d * (close - lv) < 0
+            V.rtD := 0
+        else if (d == 1 ? low <= lv : high >= lv) and d * (close - lv) > 0 and d * (close - open) > 0
+            V.rtD := 0
+            if onRET and inSW and not f_busy(6)
+                f_open(6, d, d == 1 ? low : high, na, TP_SC, HOLD_SC, "price broke " + f_px(lv) + " in the trend direction, came back to test it and closed back " + (d == 1 ? "above" : "below") + " it: the broken level held. Stop beyond this candle + $0.40; target 1.5R; out after 60 minutes.")
+    if bok
+        V.rtD := bd
+        V.rtL := blv
+        V.rtEnd := bar_index + 12
+    // SC-RALLY: a strong candle closes through the last swing in the trend direction
+    if onRALLY and bok and inSW and not f_busy(5)
+        f_open(5, bd, bd == 1 ? low : high, na, TP_SC, HOLD_SC, "a strong candle (body at least half its range) closed " + (bd == 1 ? "above the last M5 swing high " : "below the last M5 swing low ") + f_px(blv) + " with the trend (EMA20 vs EMA50 and H1): momentum. Stop beyond this candle + $0.40; target 1.5R; out after 60 minutes.")
+    // SC-PULL: in trend, a candle dips to EMA20 and closes back on the trend side, in the trend direction
+    if onPULL and inSW and not f_busy(4)
+        int d = tr5 == 1 and low <= e20 and e20 < close and close > open ? 1 : tr5 == -1 and high >= e20 and e20 > close and close < open ? -1 : 0
+        if d != 0
+            f_open(4, d, d == 1 ? math.min(low, low[1], low[2]) : math.max(high, high[1], high[2]), na, TP_SC, HOLD_SC, "trend " + (d == 1 ? "up: EMA20 above EMA50 and H1 structure up" : "down: EMA20 below EMA50 and H1 structure down") + "; this candle pulled back to EMA20 " + f_px(e20) + " and closed back " + (d == 1 ? "above" : "below") + " it. Scalp with the trend after a pullback. Stop beyond the last 3 candles + $0.40; target 1.5R; out after 60 minutes.")
     true
 
 // a chart whose first candle opens exactly at the 18:00 New York reopen starts with a complete gold day
@@ -547,7 +617,6 @@ if conf and okTF
     if newGD
         if isM5
             f_flush()
-            f_spRoll()
         f_vpRoll()
         f_dayReset()
         V.full := true
@@ -571,11 +640,14 @@ if conf and okTF
     if isM5
         int hh = hour(time, NY)
         if not na(atr14)
-            CS.set(hh, CS.get(hh) + atr14)
-            CC.set(hh, CC.get(hh) + 1)
+            float u = HA.get(hh)
+            HA.set(hh, na(u) ? atr14 : u + (atr14 - u) / 240.0)
+            HC.set(hh, HC.get(hh) + 1)
+        f_manage()
         if setOn
-            f_manage()
             f_setups()
+        if onPULL or onRALLY or onRET
+            f_scalps()
 
 // ── H1 supply and demand zones (DEF-SD-01 … 05), evaluated on CLOSED H1 candles only ───────────────────
 // The leg-out candle L is the H1 candle 3 bars back ([3]), so the gap (candle 1 = L-1 or L) and the break
@@ -675,32 +747,59 @@ if conf and okH1 and showSD
 
 // ── Panel ─────────────────────────────────────────────────────────────────────────────────────────────
 f_pos(string p) => p == "Top left" ? position.top_left : p == "Top center" ? position.top_center : p == "Top right" ? position.top_right : p == "Middle left" ? position.middle_left : p == "Middle right" ? position.middle_right : p == "Bottom left" ? position.bottom_left : p == "Bottom center" ? position.bottom_center : position.bottom_right
+// break a long sentence into lines of about w characters (table cells do not wrap by themselves)
+f_wrap(string s, int w) =>
+    string out = ""
+    int ln = 0
+    for x in str.split(s, " ")
+        int k = str.length(x)
+        if ln > 0 and ln + 1 + k > w
+            out += "\n" + x
+            ln := k
+        else
+            out += (ln > 0 ? " " : "") + x
+            ln += (ln > 0 ? 1 : 0) + k
+    out
 f_row(table t, int r, string tx, string tip, color bg) =>
     t.cell(0, r, tx, text_color = chart.fg_color, text_size = size.tiny, text_halign = text.align_left, bgcolor = bg, tooltip = tip)
     true
-var table T = table.new(f_pos(posSel), 1, 6, frame_color = color.new(chart.fg_color, 80), frame_width = 1, border_color = color.new(chart.fg_color, 90), border_width = 1)
+// what a scalp setup is doing right now
+f_scTxt(int f) =>
+    string w = not inSW ? "outside 02:00–12:00 New York" : tr5 == 0 ? "no trend now (EMA20 / EMA50 and H1 disagree)" : "trend " + (tr5 == 1 ? "up ▲" : "down ▼") + (f == 4 ? ": waiting for a pullback to EMA20 " + f_px(e20) : f == 5 ? ": waiting for a strong close through the last swing" : V.rtD != 0 ? ": broke " + f_px(V.rtL) + ", waiting for a retest" : ": waiting for a break, then a retest")
+    bool isOpen = false
+    for t in TR
+        if t.fam == f
+            isOpen := true
+    isOpen ? ST.get(f) : w + (ST.get(f) == "" ? "" : " · last: " + ST.get(f))
+var table T = table.new(f_pos(posSel), 1, 7, frame_color = color.new(chart.fg_color, 80), frame_width = 1, border_color = color.new(chart.fg_color, 90), border_width = 1)
 if barstate.islast
     // right-edge tags follow the latest candle
     for x in array.from(V.lbPoc, V.lbVah, V.lbVal)
         if not na(x)
             x.set_x(time_close)
-    color bg = color.new(chart.bg_color, 15)
+    color bg = color.new(chart.bg_color, 10)
     string prof = not okTF ? "profile needs a chart of 15 minutes or less" : na(V.poc) ? "waiting for one complete gold day (17:00 New York)" : "pdPOC " + f_px(V.poc) + " · VA " + f_px(V.val) + "–" + f_px(V.vah) + (V.noVol ? " · no volume (time only)" : vpSrc == SRC_T ? " · time at price" : " · tick volume")
     f_row(T, 0, "XAU V&Z " + BUILD + " · " + prof, "Profile = the prior gold day (17:00–17:00 New York) from your chart's candles. " + (vpSrc == SRC_T ? "Time at price, as in the backtest." : "Tick volume from your broker's feed — the setups were tested on a time-at-price profile.") + " H1 supply / demand zones per unified v4 DEF-SD: no controlled test supports them on gold (grade C), treat them as context.", bg)
     float spd = f_speed()
-    f_row(T, 1, "Speed: " + f_spTxt(spd), "ATR14 on M5 divided by the median ATR at the same New York hour over the last 20 gold days of your chart (needs 5). FAST > 1.3: moves are bigger and quicker than usual for this hour — expect stops and targets to be hit in minutes (scalp). SLOW < 0.8: quiet — a day-trade pace. In the backtest VP-BRK did best in FAST markets (+0.49R, only 23 trades) and about break-even in SLOW ones (+0.02R, 35).", na(spd) ? bg : spd > 1.3 ? color.new(color.orange, 70) : spd < 0.8 ? color.new(color.blue, 75) : bg)
-    f_row(T, 2, "Account $" + f_px(equity) + " · " + str.tostring(riskPct) + "% = $" + f_px(maxUsd) + " → at " + str.tostring(lotSz) + " lot your stop can be at most $" + f_px(maxUsd / (lotSz * 100)) + " away", "At 0.01 lot a $1 move in gold = $1. Median stops in the test: VP-BRK $3.47 (70% fit $4.78), VP-80 $5.56 (43% fit), VP-POC $4.86, VP-REV $3.14. A setup whose stop is bigger than your limit is marked ✗: skip it rather than move the stop closer (the test did not do that).", bg)
-    string td = ""
+    f_row(T, 1, f_wrap("Speed: " + f_spTxt(spd), 72), "ATR14 on M5 divided by the usual ATR14 at the same New York hour (a slow average over about 20 gold days; needs 5). FAST > 1.3: moves are bigger and quicker than usual for this hour — stops and targets get hit in minutes (scalp pace). SLOW < 0.8: quiet — a day-trade pace. Test results by speed: VP-BRK FAST +0.49R (23 trades), SLOW +0.02R (35); SC-PULL FAST 0.00R; SC-RETEST FAST +0.05R (138).", na(spd) ? bg : spd > 1.3 ? color.new(color.orange, 70) : spd < 0.8 ? color.new(color.blue, 75) : bg)
+    f_row(T, 2, f_wrap("Account $" + f_px(equity) + " · " + str.tostring(riskPct) + "% = $" + f_px(maxUsd) + " → at " + str.tostring(lotSz) + " lot your stop can be at most $" + f_px(maxUsd / (lotSz * 100)) + " away", 72), "At 0.01 lot a $1 move in gold = $1. Median stops in the test: VP-BRK $3.47 (70% fit $4.78), VP-80 $5.56 (43% fit), SC-PULL $4.30 (56% fit), SC-RETEST $2.94 (77% fit). A setup whose stop is bigger than your limit is marked ✗: skip it rather than move the stop closer (the test did not do that).", bg)
+    string tv = ""
     for f = 0 to 3
-        td += (f > 0 ? "\n" : "") + FN.get(f) + ": " + (not f_on(f) or not setOn ? "off" : not isM5 ? "needs an M5 chart" : not V.okSet ? "waiting for a complete M5 day" : ST.get(f))
-    f_row(T, 3, "Today\n" + td, "What each practice setup is doing today. All four are PRACTICE: VP-BRK passed the pre-set checks but is fragile; VP-80, VP-POC and VP-REV failed. Hover a setup's label on the chart for its full explanation and backtest record.", bg)
+        if f_on(f) and setOn
+            tv += (tv == "" ? "" : "\n") + FN.get(f) + ": " + (not isM5 ? "needs an M5 chart" : not V.okSet ? "waiting for a complete M5 day" : ST.get(f))
+    f_row(T, 3, "Volume-profile setups today\n" + (tv == "" ? "all switched off" : tv), "What each volume-profile practice setup is doing today. VP-BRK passed the pre-set checks but is fragile; VP-80, VP-POC and VP-REV failed. Hover a setup's label on the chart for its full explanation and backtest record.", bg)
+    string ts = ""
+    for f = 4 to 6
+        if f_on(f)
+            ts += (ts == "" ? "" : "\n") + FN.get(f) + ": " + (isM5 ? f_scTxt(f) : "needs an M5 chart")
+    f_row(T, 4, "Scalp setups now\n" + (ts == "" ? "all switched off" : ts), "Scalp practice setups (Addendum B): 02:00–12:00 New York, trend = M5 EMA20 vs EMA50 and the H1 structure, target 1.5R, out after 60 minutes, one trade at a time each. None is a proven signal: SC-PULL beats random entries but loses after a $0.30 spread (−0.04R per trade; break-even spread about $0.13); SC-RALLY and SC-RETEST failed.", bg)
     string rs = ""
     int tot = 0
-    for f = 0 to 3
+    for f = 0 to 6
         int n = SN.get(f)
         tot += n
         if n > 0
             rs += (rs == "" ? "" : " · ") + FN.get(f) + " " + str.tostring(n) + " tr " + str.tostring(100.0 * SW.get(f) / n, "0") + "% " + (SR.get(f) >= 0 ? "+" : "") + str.tostring(SR.get(f) / n, "0.00") + "R/tr"
-    f_row(T, 4, "On this chart: " + (tot == 0 ? "no finished practice trades yet" : rs), "Results of the practice setups on the candles loaded on THIS chart (a few weeks of M5 at most) — far fewer trades than the 3-year test, so they say very little. The 3-year test is in each label's tooltip.", bg)
-    f_row(T, 5, learn ? "Coach: " + (V.coach == "" ? "no setup yet. VP-BRK waits for the first London (02:00–05:00 NY) or New York (07:00–10:00 NY) killzone candle that closes beyond yesterday's value area, in the H4 + H1 trend direction." : V.coach) : "", "Plain-words reason for the latest practice setup. Turn it off in the settings (Coach row).", bg)
+    f_row(T, 5, f_wrap("On this chart: " + (tot == 0 ? "no finished practice trades yet" : rs), 72), "Results of the practice setups on the candles loaded on THIS chart (a few weeks of M5 at most) — far fewer trades than the 3-year test, so they say very little. The 3-year test is in each label's tooltip.", bg)
+    f_row(T, 6, learn ? f_wrap(V.coach == "" ? "Coach: no setup yet. Scalps wait for a pullback or break in the trend between 02:00 and 12:00 New York (15:00–01:00 PHT in winter); VP-BRK waits for the first killzone close beyond yesterday's value area." : "Coach · " + str.format_time(V.coachT, "dd MMM HH:mm", PHT) + " PHT · " + V.coach, 72) : "", "Plain-words reason for the latest practice setup and when it happened (Philippine time). Turn it off in the settings (Coach row).", bg)
 plot(na, "XAU v4 V&Z", display = display.none)

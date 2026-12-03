@@ -1,14 +1,14 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r3, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r4, Essential bundle)
 
 Four TradingView indicators that follow the **unified v4 rulebook**. Signals decides the SWEEP trades; Volume &
-Zones runs the volume-profile **practice** setups; Map and Sessions only draw context.
+Zones runs the volume-profile and **scalp practice** setups; Map and Sessions only draw context.
 
 | File (dist/essential/) | Name on the chart | Job |
 |---|---|---|
-| `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r3** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
-| `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r3** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
+| `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
+| `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r3** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
+| `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all four fit.
 
@@ -16,6 +16,31 @@ Your plan (Essential) allows 5 indicators per chart, so all four fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r4 in short — scalping, and why the bar says "TESTING"
+
+1. **"Why is it still TESTING?"** The bottom bar of Signals showed TESTING whenever no SWEEP setup had formed yet
+   (on your screenshot H4 was bearish and H1 bullish, and SWEEP waits until they agree). SWEEP has not passed the
+   backtest, so it can only ever be shown as practice. r4 writes **PRACTICE · none yet** there instead (hover it for
+   the reason).
+2. **Scalp option.** Volume & Zones now has three textbook scalp setups (group *Scalp practice setups*), tested on
+   the same 3 years of gold before being added:
+
+| Setup | Rule (short) | Test after a $0.30 spread | Default |
+|---|---|---|---|
+| **SC-PULL** (pullback) | 02:00–12:00 NY; trend = M5 EMA20 above EMA50 **and** H1 structure up (mirror for shorts); a candle dips to EMA20 and closes back above it, up → long. Stop beyond the last 3 candles + $0.40; target 1.5R; out after 60 min. | 3,328 trades (≈ 4 a day), 42% won, **−0.04R** per trade (+0.04R before costs). It beat random entries (t 2.0), so the pullback has a small real edge — but the spread eats it. Break-even spread ≈ **$0.13**. | on |
+| SC-RALLY (momentum) | Same trend; a strong candle closes through the last M5 swing high / low. | 2,430 trades, 38% won, −0.10R, no better than random | off |
+| SC-RETEST (break and retest) | After that break, price comes back to the broken level within 12 candles and closes back on the trend side. | 657 trades, 39% won, −0.08R; FAST markets +0.05R (138 trades) | off |
+
+   What this means: **on your $0.30 spread, textbook scalping on gold lost money in the test** — not because the
+   pullback idea is wrong, but because the spread is too big a share of a $4 stop. A scalper needs a spread near
+   $0.10–0.15 (a raw-spread account: compare spread + commission per 0.01 lot) or a wider stop / bigger target. Use
+   SC-PULL to practise reading pullbacks on demo; the label on each one shows this record.
+3. **Fixes from your screenshot:** the V&Z panel moved to **Top center** (it sat under TradingView's indicator names
+   at top left) and long lines now wrap; the Speed row no longer stays on "learning" (r4 uses a simpler per-hour
+   average and shows how many candles it has seen); the Coach row says **when** (Philippine time) the setup it
+   explains happened — on your screenshot it was explaining an earlier day's VP-POC. Script titles now show the
+   real build (they still said r1).
 
 ## r3 in short
 
@@ -44,7 +69,7 @@ exactly as tested — the test data has no volume. 60 rows, 70% value area.
 
 On the chart each setup draws entry, stop and target, follows the trade on closed candles and **deletes it when it
 ends**, leaving a small result tag (last 12). **Hover the label** for the plain-words reason, the risk in dollars
-for your lot size, today's speed and the full backtest record. The panel (top left) shows:
+for your lot size, today's speed and the full backtest record. The panel (top center) shows:
 
 * **Speed** — this hour's ATR against the same hour on the last 20 days: FAST (> 1.3×, scalp pace, a $4 stop can go
   in minutes), NORMAL, SLOW (< 0.8×, day-trade pace). VP-BRK did best in FAST markets in the test (+0.49R, only 23
@@ -54,6 +79,8 @@ for your lot size, today's speed and the full backtest record. The panel (top le
 * **Today** — what each setup is waiting for, why it was skipped, or its open trade.
 * **On this chart** — the practice results on the candles your chart has loaded (a few weeks: says very little).
 * **Coach** — the latest setup in plain words.
+
+Scalp setups (r4): see the table at the top. Their status shows in the panel's *Scalp setups now* row.
 
 Alerts: turn on **[PRACTICE] alerts** in Volume & Zones, then Create alert → Condition **XAU v4 · Volume & Zones** →
 **Any alert() function call**.
@@ -76,10 +103,11 @@ Full tables: `research/reports/backtest_results.md`, `research/reports/backtest_
 | Asian range breakout (03:00–06:00 NY; 1R and 2R versions) | 414 | 54% | +0.10R | −0.01R | **0%** (median stop $30) | passed, but not for this account |
 | NY60 breakout | 522 | 52% | +0.03R | −0.01R | 0% | no edge shown (r2 claim withdrawn) |
 | 11 other rules (incl. Data Trader's POC rule, VP-80, VP-REV) | 6 – 14,157 each | — | −0.29R … +0.19R | — | — | no edge shown |
+| 3 scalps (r4: pullback, rally, retest) | 657 – 3,328 each | 38–42% | −0.10R … −0.04R | −0.11R … −0.08R | 56–77% | no edge after the spread |
 
 What this means for you, in plain words:
 
-1. **Sixteen rule sets were tried; two setups passed (the Asian breakout in both versions), and neither is something to trust with money yet.** With 16 tries,
+1. **Nineteen rule sets were tried (three of them scalps); two setups passed (the Asian breakout in both versions), and neither is something to trust with money yet.** With 19 tries,
    one or two passes can happen by luck. VP-BRK's result leans on one filter and on 2025–26; the Asian range breakout
    needs a $30 stop — 19% of your account per trade at 0.01 lot.
 2. **The account is the bigger problem than the strategy.** At 0.01 lot $1 of stop costs $1, and 3% of $159 is
@@ -120,4 +148,5 @@ VALIDATED family. SET-OB and the H1 supply / demand setups (SD-C / SD-A) are not
 Rebuild: `python3 build/tools/assemble.py MAP dist/essential/XAU_SMC_v4_Map.pine build/parts/*.pine` (and `SIG …
 Signals`); add `--check` to verify a file matches the sources. Volume & Zones and Sessions are single files.
 Backtests: `python3 -m v4.research.run_backtest`, `python3 -m v4.research.run_backtest_vp`,
+`python3 -m v4.research.run_backtest_scalp`,
 `python3 -m v4.research.run_vp_brk_robustness`; tests: `python3 -m pytest v4/research/tests`.

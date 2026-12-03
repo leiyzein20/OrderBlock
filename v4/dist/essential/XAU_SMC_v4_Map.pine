@@ -10,11 +10,11 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU v4 · Map v4.0-r1", "XAU v4 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU v4 · Map v4.0-r4", "XAU v4 Map", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v4.0-r3"
-const string CORE_HASH = "5e7995ec"   // first 8 hex of sha256 of the shared core (filled in by the build)
+const string BUILD = "v4.0-r4"
+const string CORE_HASH = "5cdbee4b"   // first 8 hex of sha256 of the shared core (filled in by the build)
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"

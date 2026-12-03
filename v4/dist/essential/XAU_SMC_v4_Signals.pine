@@ -10,11 +10,11 @@
 // built from the chart's own CLOSED bars and analysed only after its last chart bar has closed.
 // Nothing uses an unconfirmed candle, so drawings and signals do not change after the fact.
 // =====================================================================================================
-indicator("XAU v4 · Signals v4.0-r1", "XAU v4 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
+indicator("XAU v4 · Signals v4.0-r4", "XAU v4 Signals", overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500, max_bars_back = 500)
 
 // ── 1. Constants and enums ───────────────────────────────────────────────────────────────────────────
-const string BUILD = "v4.0-r3"
-const string CORE_HASH = "5e7995ec"   // first 8 hex of sha256 of the shared core (filled in by the build)
+const string BUILD = "v4.0-r4"
+const string CORE_HASH = "5cdbee4b"   // first 8 hex of sha256 of the shared core (filled in by the build)
 const string NY    = "America/New_York"
 const string PHT   = "Asia/Manila"
 const string TKY   = "Asia/Tokyo"
@@ -2695,14 +2695,14 @@ f_sigPanels(Pos live, Cand cs, Win aw) =>
             if sw.gd == gdK
                 ls := sw
         bool msToday = S.lastMssDir != 0 and f_gd(S.lastMssT) == gdK
-        string sgTx = not na(live) ? (live.demo ? "DEMO " : "") + f_dirTxt(live.dir) + " " + live.grade : not na(aw) ? "WATCH " + f_dirTxt(aw.dir) : resMode and not na(cs) ? "PRACTICE " + f_dirTxt(cs.dir) + " " + (cs.allowed ? cs.grade : "SKIP " + cs.ff) : not anyVal ? "TESTING" : bias == 0 ? "WAIT" : "—"
+        string sgTx = not na(live) ? (live.demo ? "DEMO " : "") + f_dirTxt(live.dir) + " " + live.grade : not na(aw) ? "WATCH " + f_dirTxt(aw.dir) : resMode and not na(cs) ? "PRACTICE " + f_dirTxt(cs.dir) + " " + (cs.allowed ? cs.grade : "SKIP " + cs.ff) : not anyVal ? (resMode ? "PRACTICE · none yet" : "NOT VALIDATED") : bias == 0 ? "WAIT" : "—"
         color sgC = not na(live) ? (live.dir == 1 ? C_BULL : C_BEAR) : not na(aw) or not anyVal ? C_AMB : C_GRY
         array<string> hd = array.from("Symbol", "Trend", "Structure", "Liquidity", "Market Shift", "Signal", "Entry", "TP1", "TP2", "SL", "RR")
         array<string> vl = array.from(syminfo.ticker, bias == 1 ? G_UP + " Bullish" : bias == -1 ? G_DN + " Bearish" : "WAIT", SWQ.size() == 2 ? SWQ.get(0) + " → " + SWQ.get(1) : "—", na(ls) ? "Waiting" : G_OK + " Swept " + ls.name, msToday ? "Confirmed " + (S.lastMssDir == 1 ? G_UP : G_DN) : "—", sgTx, hasC ? f_px(pc.entry) : "—", hasC ? f_px(pc.tp1) : "—", hasC ? f_px(pc.tp2) : "—", hasC ? f_px(pc.sl) : "—", hasC ? "1 : " + str.tostring(pc.dir * (pc.tp2 - pc.entry) / pc.R, "0.0") : "—")
         array<color> vc = array.from(C_FG, bias == 1 ? C_BULL : bias == -1 ? C_BEAR : C_GRY, C_FG, na(ls) ? C_GRY : C_BULL, msToday ? (S.lastMssDir == 1 ? C_BULL : C_BEAR) : C_GRY, sgC, C_FG, C_BULL, C_BULL, C_BEAR, C_FG)
         for [j, h] in hd
             ST.cell(j, 0, h, text_color = C_GRY, text_size = TS, bgcolor = color.new(chart.bg_color, 10))
-            ST.cell(j, 1, vl.get(j), text_color = vc.get(j), text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = not na(cs) and j >= 5 ? cs.tip : "")
+            ST.cell(j, 1, vl.get(j), text_color = vc.get(j), text_size = TS, bgcolor = color.new(chart.bg_color, 10), tooltip = not na(cs) and j >= 5 ? cs.tip : j == 5 ? "No SWEEP setup today yet: it needs H4 and H1 to agree, a liquidity sweep, a killzone tap of the zone and an M5 shift. SWEEP has not passed the backtest, so it is drawn as PRACTICE and never as a real BUY / SELL. Scalp and volume-profile practice setups: Volume & Zones script." : "")
     true
 // the live (published) signal, the latest candidate of today and the active WATCH window
 if barstate.islast

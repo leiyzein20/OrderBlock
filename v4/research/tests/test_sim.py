@@ -80,3 +80,19 @@ def test_day_end_only_at_1655_not_in_the_evening():
     df = pd.DataFrame({"open": 1.0, "high": 1.1, "low": 0.9, "close": 1.0, "ny_min": nym, "gday": [1, 1, 2, 2, 2, 2],
                        "year": 2025}, index=idx)
     assert list(build(df)["day_end"]) == [False, True, False, False, False, False]
+
+
+def test_scalp_break_uses_each_swing_once_and_needs_trend():
+    """SC_RALLY / SC_RETEST: a swing high is broken once; later closes above it are not new breaks."""
+    import numpy as np
+    from v4.research.xauval.families_scalp import _breaks
+    n = 8
+    c = np.array([10, 11, 12, 11, 10, 13, 14, 15], float)
+    f = {"o": c - 0.5, "h": c + 0.1, "l": c - 0.6, "c": c, "sh5": np.full(n, np.nan), "sl5": np.full(n, np.nan),
+         "tr_h1": np.ones(n), "e20": np.full(n, 2.0), "e50": np.ones(n)}
+    f["sh5"][4] = 12.1                       # swing high confirmed on candle 4
+    out = list(_breaks(f))
+    assert [(j, d, lvl) for j, d, lvl, ok in out] == [(5, 1, 12.1)]
+    assert out[0][3]                         # body 0.5 of range 0.7 and trend up
+    f["tr_h1"][:] = -1
+    assert not list(_breaks(f))[0][3]        # same break against the H1 trend: not tradeable

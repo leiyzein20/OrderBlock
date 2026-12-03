@@ -62,3 +62,22 @@ grown from the POC by the heavier neighbouring row (Pine f_build). "Closed outsi
   the count; 4 consecutive M15 closes inside (60 min) → entry at the 4th close toward the far edge (open above → short,
   target VAL). Cancelled by an M15 close back outside on the original side; must complete by 12:00 New York.
   Stop = re-entry edge ± $0.40; target = the far value-area edge (any R:R; the share with R:R ≥ 2 is reported).
+
+## Addendum B — scalping families (frozen 2026-12-03, before any outcome statistic)
+
+Asked for by the user ("scalpers trade rallies, pullbacks …"). Three textbook M5 scalps, written once here and not
+tuned afterwards. Same data, fills, costs, controls and verdict rule as above. Window: entry candle opening 02:00–
+11:59 New York (London + New York). Trend = M5 EMA20 above EMA50 and the H1 structure trend up (long), mirror for
+short. Market entry at the signal candle's close. Stop = the reference extreme ∓ $0.40, at least $1.50 from the
+entry. Target 1.5R. Time exit 60 minutes after entry (and 16:55). One open trade per family at a time; a new signal
+is taken only after the previous trade has closed. The FAST / NORMAL / SLOW split (regime > 1.3 / < 0.8) is reported
+as a secondary result, because the user scalps when the market is fast.
+
+* SC_PULL (trend pullback) — in trend, a candle whose low touches or crosses EMA20 (high for shorts), that closes back
+  above EMA20 and closes up (open < close). Stop reference = the lowest low of that candle and the 2 before it.
+* SC_RALLY (momentum break) — in trend, the first close above the latest confirmed M5 swing high (2 candles each side)
+  whose previous close was at or below it, with a body at least half the candle's range. Each swing is used once.
+  Stop reference = the breakout candle's low.
+* SC_RETEST (break and retest) — after a SC_RALLY-type break of level L (trend true at the break), within the next 12
+  candles the first candle whose low reaches L and that closes back above L and up. Cancelled if a candle closes below
+  L first. Stop reference = the retest candle's low.
