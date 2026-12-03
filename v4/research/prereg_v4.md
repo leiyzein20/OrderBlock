@@ -383,3 +383,46 @@ volume with `request.security("AMEX:GLD", "5", volume)` (and `request.security_l
 could only fire during GLD hours. If no row is CANDIDATE, no volume rule is added and the tick-volume number on the
 signal boxes stays information only. 15 rows are tested, so one passing by luck is possible; that is reported with
 the result. Results are reported either way.
+
+## Addendum M — US news times and intraday momentum (frozen 2026-12-04, before any outcome statistic)
+
+Asked for by the user ("go further … request permission … research and analysis"). Same XAU/USD data, fills, costs,
+controls (placebo = same New York clock minute on 20 other gold days, same side, risk and target; mirror), dev / 2026
+split and CANDIDATE rule as Addendum C.
+
+**News calendar** (`data/news_utc.csv`, built by `tools/news_calendar.py`; not committed, rebuildable): release
+times of the US jobs report (NFP), CPI, PPI, GDP, PCE / personal income and retail sales from the FRED release
+calendar (2025–2026, with times) and ALFRED release dates (2023–2024, stamped 08:30 New York, the standard time of
+these reports; ALFRED and FRED agree on every 2025 date), plus every FOMC statement (14:00 New York) from the
+Federal Reserve's calendar page. Events at the same minute count once. Event candle j = the M5 candle that opens at
+the event minute; ATR = ATR14(M5) of candle j−1.
+
+**Evidence behind the time rows.** Intraday momentum: the return of the day so far predicts the last half hour before
+the exchange close (Gao, Han, Li & Zhou 2018 on the S&P 500 ETF; Jin et al. 2020 on Chinese commodity futures;
+Baltussen, Da, Lammers & Martens 2021 across 60+ futures). Not found tested on spot gold. The London PM gold fix
+"leak" (Caminschi & Heaney 2014) was measured on the pre-2015 fixing, which was replaced by the LBMA Gold Price
+auction in March 2015; it is not tested here.
+
+**Rows** (one open trade per row; not 16:30–18:00 New York for entries)
+1. M_SYS_ALL — the Scalper default system (as Addendum L row 13, all hours, no volume condition): baseline.
+2. M_SYS_NONEWS — M_SYS_ALL without trades whose entry candle opens from 30 minutes before to 60 minutes after an
+   event (filter on the finished trade list).
+3. M_SYS_NEWS — only those trades (the complement of row 2).
+4. M_NEWS_MOM — event candle j with range ≥ 1.5·ATR and close ≠ open: enter at its close in the direction of its
+   close (BUY if close > open), stop beyond the candle's far end (the shared `_stops`, reference = low[j] for a BUY,
+   high[j] for a SELL), target 2R, time exit 60 minutes.
+5. M_NEWS_MOM15 — the first 15 minutes: move = close[j+2] − open[j]; if |move| ≥ 1.5·ATR, enter at the close of j+2 in
+   its direction, reference = the lowest low (BUY) / highest high (SELL) of j … j+2, target 2R, time exit 60 minutes.
+6. M_IMOM_ROD — intraday momentum to the COMEX close (13:30 New York): r = close of the 12:55 New York candle ÷ close
+   of the previous gold day's 13:25 New York candle − 1. r > 0 → BUY at the close of the 12:55 candle; r < 0 → SELL.
+   Stop 1·ATR from the entry; exit at the close of the 13:25 candle (no target). One trade a day.
+7. M_IMOM_FH — as row 6 but r = close of the 08:45 New York candle ÷ the previous 13:25 close − 1 (overnight + first
+   half hour of the COMEX day session, as in Gao et al.).
+
+For rows 6–7 the placebo (same minute, same side, other days) tests whether the morning's direction matters; the
+mirror tests the opposite side.
+
+**Ship rule, fixed now.** Rows 4–7 are added to the Scalper switched ON only if CANDIDATE; otherwise not added.
+News blackout: the Scalper gets an input where the user types today's news times (Philippine time). Its default is
+ON only if row 3's net mean R is below 0 AND at least 0.10 R below row 2's; otherwise the input ships OFF. Results
+are reported either way.
