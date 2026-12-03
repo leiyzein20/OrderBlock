@@ -286,3 +286,21 @@ Same data, fills, costs, controls and verdict rule as Addendum C.
   candle closed by k's close). 6 rows.
 * Extra numbers as Addendum H: trades per day, share of gold days with a trade, longest dry spell, median $ stop,
   trades with stops ≤ $4.78.
+
+## Addendum J — affordable stops and a $5 target (frozen 2026-12-03, before any outcome statistic)
+
+Asked for by the user after a Trend dip BUY with a $19.38 stop: "don't give a signal with a big loss; small wins of
+$5 or more are enough". Base: the Scalper r10 default system (G_R10 = families_mtf.combo with the H1 trend on the
+signal and entry candle, confirmation candle, one trade at a time, stop after 2 losing trades a gold day, 240-minute
+and 16:55 exits). Same data, fills, costs, controls and verdict rule as Addendum C. $ figures are at 0.01 lot
+($1 per $1 move); the stop distance includes the spread (entry at ask for a buy, the stop is hit on the bid).
+
+* J_R10_CAP: as G_R10, but a confirmed entry whose stop risk is over $4.78 (3% of $159.34) is not taken (it does not
+  block later signals). Target 2R.
+* J_R10_CAP_T5: as J_R10_CAP, target a fixed $5.00 move from the entry (bid ≥ entry + 5 for a buy, ask ≤ entry − 5 for
+  a sell), i.e. +$5.00 at 0.01 lot.
+* J_R10_CAP3_T5: as J_R10_CAP_T5 with the cap at $3.19 (2%).
+* J_R10_FIX_T5: every G_R10 entry, the setup's stop replaced by a fixed $4.78 risk, target $5.00.
+* J_R10_FIX3_T5: as J_R10_FIX_T5 with a fixed $3.19 risk.
+* J_BRK_CAP_T5, J_PULL_CAP_T5, J_SWEEP_CAP_T5: J_R10_CAP_T5 with one setup only (Breakout, Trend dip, Stop-hunt).
+* 8 rows. Extra numbers: trades per day, share of gold days with a trade, longest dry spell, median $ stop.
