@@ -1,5 +1,15 @@
 # Changelog
 
+## v4.0-r12 — Scalper: big-stop setups become a "skipped" note; $5 target
+
+* "Skip signals whose stop is bigger than my max risk" defaults to ON and no longer hides silently: f_skip draws a
+  small grey note, sends an alert marked SKIPPED and fills a "Last skipped" panel line; the confirmation row warns in
+  advance. New input "Take profit in $ at your lot" (default 5; 0 = 2 × risk) for the one-target plan. Label test
+  records for this configuration. Estimated size 25.9k inlined tokens.
+* Research: prereg_v4.md Addendum J (families_mtf.combo: bases / cap / tp_usd / fixed; families_small;
+  `run_backtest_liq small`; reports/backtest_small.md): 8 rows, all RESEARCH; r12 default J_R10_CAP_T5 1,302 trades,
+  38% won, −0.048R (−$0.17 a trade at 0.01 lot).
+
 ## v4.0-r11 — Scalper: stop-hunt zones and warnings; liquidity limit entries tested
 
 * New Stop-hunt zones (inputs: show, warn distance in M5 ATRs, alerts): previous gold-day low / high (to 16:30 New

@@ -1,4 +1,4 @@
-# XAU v4 — XAUUSD SMC system (build v4.0-r11, Essential bundle)
+# XAU v4 — XAUUSD SMC system (build v4.0-r12, Essential bundle)
 
 Five TradingView indicators that follow the **unified v4 rulebook**. **Scalper** draws BUY / SELL entries in every
 session with no H4 / H1 gate; Signals decides the SWEEP trades; Volume & Zones runs the volume-profile setups; Map and
@@ -9,7 +9,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_Signals.pine` | **XAU v4 · Signals v4.0-r4** | SWEEP decisions, PUB-01 publication, the signal lifecycle (deletes a signal the moment it ends), statistics, the trade panel, Coach row and its alerts. Self-contained. |
 | `XAU_SMC_v4_Map.pine` | **XAU v4 · Map v4.0-r4** | Context only: order blocks, gaps, S/R, liquidity, structure, session boxes, dashboard. Never signals or alerts. |
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r2** | Weekly Asia / London / New York / overlap table in its own pane (unchanged in r3). |
-| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r11** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
+| `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r12** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 
 Your plan (Essential) allows 5 indicators per chart, so all five fit.
@@ -18,6 +18,43 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## r12 in short — no BUY / SELL with a stop your account can't take; $5 target
+
+On 3 Dec 2026 at 22:32 PHT the Scalper drew a Trend dip BUY at 3,757.41 with the stop at 3,738.03: $19.38 at 0.01
+lot, marked ✗ (over the $4.78 max risk) but still drawn as a big BUY. In r12:
+
+* **Skip signals whose stop is bigger than my max risk** is ON by default. Such a setup is no longer a BUY / SELL: a
+  small grey "BUY skipped · stop $19.38 > your $4.78" note, an alert marked SKIPPED (not a trade) and a "Last
+  skipped" line in the panel. While the confirmation candle forms, the top row already says "its stop would be about
+  $X: it will be SKIPPED".
+* **Take profit in $ at your lot**, default $5 (one-target plan): close when the trade is $5 in profit (a $5 move at
+  0.01 lot). 0 = the old 2 × risk.
+* Tested first (prereg_v4.md Addendum J, research/reports/backtest_small.md, the r10 default system), all RESEARCH:
+
+| Rule (0.01 lot, $0.30 spread) | Trades (3 years) | Won | Average a trade | Days with a signal | Longest gap |
+|---|---|---|---|---|---|
+| r10 as it was (big stops allowed, 2R) | 2,081 | 37% | +$0.18 | 99% | 1 day |
+| Skip stops over $4.78, 2R | 1,264 | 34% | −$0.17 | 76% | 11 days |
+| **Skip stops over $4.78, $5 target (r12 default)** | 1,302 | 38% | −$0.17 | 76% | 11 days |
+| Skip stops over $3.19, $5 target | 808 | 34% | −$0.12 | 56% | 37 days |
+| Every signal, stop fixed at $4.78, $5 target | 2,423 | 46% | −$0.23 | 99% | 1 day |
+| Every signal, stop fixed at $3.19, $5 target | 2,176 | 37% | −$0.26 | 99% | 1 day |
+
+  No rule with a small stop and a $5 target won more often than it lost, or made money after the spread. Small stops
+  are the problem: in 2026 an ordinary 5-minute candle on gold is $4–10 long, so a $3–5 stop is inside the normal
+  noise. In 2026 only about 1 signal in 6 had a stop of $4.78 or less (150 trades in 11 months).
+
+**Why no BUY at the 3,648 low (16:35 PHT)?** The H1 trend was up all day (EMA20 3,654 > EMA50 3,643), so BUYs were
+allowed, but none of the switched-on setups was complete: 3,648 was a higher low (the 13:30–14:00 PHT low was 3,646.6,
+not taken), so no Stop-hunt; the M5 trend was still down after the drop from 3,690, so no Trend dip; the candles that
+crossed the last M5 high (3,657.9) had bodies under half their range, so no Breakout. The system's BUYs came later in
+the rally (the ✓ +$33.68 mark). Catching the exact low means buying while the M5 trend is still down: Peak and
+Snap-back do that, and both lost in the tests.
+
+**Volume.** IC Markets' XAUUSD "volume" on TradingView is a tick count (how many price changes), not contracts; spot
+gold has no central exchange volume. The 3-year test data has no volume at all, so volume rules could not be tested
+here. The volume-profile setups in Volume & Zones use time at price (as tested); VP-BRK is the one that passed once.
 
 ## r11 in short — stop-hunt zones: where the stops sit, how far the spikes go, and why not to catch them
 

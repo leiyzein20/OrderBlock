@@ -138,13 +138,16 @@ def families_mtf():
 COMBO = ("SWEEP", "BRK", "PULL")      # the script stores the first of these that fires on a candle
 
 
-def combo(f, s=SPREAD, stop_after=2, fam="F_R8", tf=("H1", "H4")):
+def combo(f, s=SPREAD, stop_after=2, fam="F_R8", tf=("H1", "H4"), bases=None, cap=None, tp_usd=None, fixed=None):
     """SWEEP + BRK + PULL, Intraday filter (H1 + H4) on the signal and the entry candle, confirmation candle, 2R,
-    240-minute exit, one trade at a time, no new entry after `stop_after` losing trades in a gold day (None = off)."""
+    240-minute exit, one trade at a time, no new entry after `stop_after` losing trades in a gold day (None = off).
+    Addendum J: bases = subset of COMBO; cap = skip entries whose $ risk is over cap; tp_usd = fixed $ target instead of
+    2R; fixed = replace the setup's stop by this $ risk."""
     T = _htf_trends(f)
     h, l, c, gd = f["h"], f["l"], f["c"], f["gday"]
     n = len(c)
-    cands = sorted(((j, k, d, ref) for k, b in enumerate(COMBO) for j, d, ref in BASES[b][0](f)),
+    cands = sorted(((j, k, d, ref) for k, b in enumerate(COMBO) if bases is None or b in bases
+                    for j, d, ref in BASES[b][0](f)),
                    key=lambda x: (x[0], x[1]))
     out, busy, stored_j, losses = [], -1, -1, {}
     for j, k, d, ref in cands:
@@ -164,13 +167,32 @@ def combo(f, s=SPREAD, stop_after=2, fam="F_R8", tf=("H1", "H4")):
             continue
         ref = min(ref, l[je]) if d == 1 else max(ref, h[je])
         entry, sl = _stops(f, je, d, ref, s)
-        t = _trade(f, je, d, entry, sl, 2.0, int(f["tmin"][je] + 240), s, False, fam, COMBO[k])
+        if fixed is not None:
+            sl = entry - d * fixed
+        risk = abs(entry - sl)
+        if cap is not None and risk > cap + 1e-9:
+            continue
+        tp_r = 2.0 if tp_usd is None else tp_usd / risk
+        t = _trade(f, je, d, entry, sl, tp_r, int(f["tmin"][je] + 240), s, False, fam, COMBO[k])
         if t:
             out.append(t)
             busy = t["exit_i"]
             if t["usd"] < 0:
                 losses[gd[t["exit_i"]]] = losses.get(gd[t["exit_i"]], 0) + 1
     return out
+
+
+def families_small():
+    """Addendum J: the r10 default system with affordable stops and a $5 target."""
+    H = ("H1", "H1")
+    rows = {"J_R10_CAP": lambda f, s=SPREAD: combo(f, s, 2, "J_R10_CAP", H, cap=4.78),
+            "J_R10_CAP_T5": lambda f, s=SPREAD: combo(f, s, 2, "J_R10_CAP_T5", H, cap=4.78, tp_usd=5.0),
+            "J_R10_CAP3_T5": lambda f, s=SPREAD: combo(f, s, 2, "J_R10_CAP3_T5", H, cap=3.19, tp_usd=5.0),
+            "J_R10_FIX_T5": lambda f, s=SPREAD: combo(f, s, 2, "J_R10_FIX_T5", H, tp_usd=5.0, fixed=4.78),
+            "J_R10_FIX3_T5": lambda f, s=SPREAD: combo(f, s, 2, "J_R10_FIX3_T5", H, tp_usd=5.0, fixed=3.19)}
+    for b, nm in (("BRK", "J_BRK_CAP_T5"), ("PULL", "J_PULL_CAP_T5"), ("SWEEP", "J_SWEEP_CAP_T5")):
+        rows[nm] = (lambda f, s=SPREAD, b=b, nm=nm: combo(f, s, 2, nm, H, bases=(b,), cap=4.78, tp_usd=5.0))
+    return rows
 
 
 def families_combo():

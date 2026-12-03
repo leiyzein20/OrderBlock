@@ -1,7 +1,7 @@
 """Liquidity limit ("sniper") entries (prereg_v4.md Addendum H) and, with the argument `reclaim`, reclaim entries at
 the same pools (Addendum I). Same data and verdict rule as run_backtest.py.
 
-Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim]
+Usage (from the repository root):  python3 -m v4.research.run_backtest_liq [reclaim | small]
 Outputs: v4/research/reports/backtest_liq.json / .md (or backtest_reclaim.json / .md)"""
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from .xauval.data import load_bars
 from .xauval.families2 import prep
 from .xauval.families_scalp3 import SESSIONS, session_of
 from .xauval.families_liq import families_liq, families_reclaim
+from .xauval.families_mtf import families_small
 from .xauval.features import build
 from .xauval.stats import summary
 
@@ -31,13 +32,13 @@ def freq(f, tr):
 
 
 def main():
-    rc = len(sys.argv) > 1 and sys.argv[1] == "reclaim"
-    tag = "reclaim" if rc else "liq"
+    tag = sys.argv[1] if len(sys.argv) > 1 else "liq"
+    rc = tag != "liq"
     df = load_bars(DATA)
     df, _ = drop_filler_days(df)
     f = prep(df, build(df))
     results = []
-    for name, gen in (families_reclaim() if rc else families_liq()).items():
+    for name, gen in {"liq": families_liq, "reclaim": families_reclaim, "small": families_small}[tag]().items():
         r = evaluate(f, name, gen)
         tr = gen(f, 0.30)
         rs = np.array([t["r"] for t in tr])
@@ -66,10 +67,13 @@ def main():
     with open(os.path.join(OUT, f"backtest_{tag}.json"), "w") as fh:
         json.dump({"meta": {"bars": int(len(df)), "first": str(df.index[0]), "last": str(df.index[-1])},
                    "results": results}, fh, indent=1, default=float)
-    L = ["# Backtest — " + ("reclaim entries at liquidity pools" if rc else "liquidity limit (\"sniper\") entries")
+    L = ["# Backtest — " + {"liq": "liquidity limit (\"sniper\") entries", "reclaim": "reclaim entries at liquidity pools",
+                            "small": "affordable stops and a $5 target (Addendum J)"}[tag]
          + ", XAU/USD M5 "
          + str(df.index[0])[:10] + " → " + str(df.index[-1])[:10], "",
-         ("Rules: prereg_v4.md Addendum I (frozen before these numbers were computed). Market entry when a candle "
+         ("Rules: prereg_v4.md Addendum J (frozen before these numbers were computed). The Scalper r10 default system "
+          "with stops capped or fixed at $4.78 / $3.19 and a $5 target." if tag == "small" else
+          "Rules: prereg_v4.md Addendum I (frozen before these numbers were computed). Market entry when a candle "
           "closes back inside a liquidity pool within 3 candles of trading through it; stops and targets as written there."
           if rc else "Rules: prereg_v4.md Addendum H (frozen before these numbers were computed). Limit orders just "
           "beyond a liquidity pool; fills, stops and targets as written there.") + " $ at 0.01 lot after a $0.30 "
