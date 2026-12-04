@@ -133,3 +133,10 @@ python3 tools/kaggle_merge.py --start 2023-11-01 --end 2025-09-13 -o data/kaggle
   York). `kaggle_m5_utc.csv`: 974,260 candles, 2009-11-01 → 2023-12-11. `kaggle_m1_utc.csv`: 4,854,012 candles,
   same range. `kaggle_m5_recent_utc.csv`: 131,674 candles, 2023-11-01 → 2025-09-12, used only to compare the two
   feeds over the same dates.
+
+## xauusd_m5_utc_latest.csv (descriptive session statistics only)
+
+`xauusd_m5_utc.csv` plus the Twelve Data XAU/USD 5-minute bars from 2026-11-26 to 2026-12-04 17:25 UTC (one
+`time_series` request on 2026-12-04, converted with `td_merge.py`; the 1,105 overlapping bars were identical). Used
+only by `tools/session_stats.py` (`reports/session_stats.md`) and to replay the Scalper on 30 Nov – 4 Dec 2026; the
+pre-registered tests keep using `xauusd_m5_utc.csv`. Not committed.
