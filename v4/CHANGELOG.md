@@ -1,5 +1,18 @@
 # Changelog
 
+## Sessions v4.0-r4 — moves table in pieces that do not overlap
+
+* Moves table now splits the gold day into pieces that do not overlap (Philippine time, November – March):
+  PRE-ASIA 07:00–08:00 · ASIA ALONE 08:00–16:00 · ASIA/LDN 16:00–17:00 · LONDON ALONE 17:00–21:00 · LDN/NY
+  21:00–01:00 · NY ALONE 01:00–06:00 (London / New York one hour earlier in their summer; computed from the three
+  session inputs). Each piece's move = its last close − the close just before it began (the day's first bar uses its
+  own open), so a row adds up to DAY ± exactly. Checked against Twelve Data 30 Nov – 4 Dec 2026: piece times as
+  above, every row's sum equals the day's change.
+* New input "Moves table: add the hour before Tokyo opens" (on). The overlap switches now apply to the prices table
+  only. The prices table is unchanged (full sessions).
+* Offline checks pass (syntax parse, names, arguments, return types, shadowing, global assignment in functions, table
+  indices, ~38k of 100k estimated tokens).
+
 ## Sessions v4.0-r3 — moves table, Asia / London overlap, day open and close
 
 * New **Moves** table: each session's move in dollars (close − open, e.g. +59.30 / −30.10; green up, red down; the

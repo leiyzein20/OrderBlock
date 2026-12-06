@@ -3,18 +3,20 @@
 // =====================================================================================================
 // XAU v4 · Sessions (display only: no signals, no alerts) — weekly tables of the Asia (Tokyo), London and New York
 // sessions and the Asia / London and London / New York overlaps, in their own pane below the chart.
-//  * Prices table: for each gold day Monday to Friday, the day's open and close and each session's open, high,
-//    low and close (plus an optional range), and a "Week" row.
-//  * Moves table (r3): how many dollars price went in each session (close − open, e.g. +59.30 / −30.10), the day's
-//    open, close and change, and the week's totals.
-// Philippine time with the default sessions (November – March; one hour earlier for London / New York in their
-// summer): Asia 08:00–17:00 · Asia / London overlap 16:00–17:00 · London 16:00–01:00 · London / New York overlap
-// 21:00–01:00 · New York 21:00–06:00 · gold day 07:00–06:00. Sessions are written in each city's own time
-// (daylight saving is automatic) and the gold day rolls at 17:00 New York, exactly like XAU v4 · Map.
+//  * Prices table (full sessions): for each gold day Monday to Friday, the day's open and close and each session's
+//    open, high, low and close (plus an optional range), and a "Week" row. Philippine time with the default
+//    sessions (November – March): Asia 08:00–17:00 · Asia / London overlap 16:00–17:00 · London 16:00–01:00 ·
+//    London / New York overlap 21:00–01:00 · New York 21:00–06:00 · gold day 07:00–06:00.
+//  * Moves table (r4: pieces that do not overlap): how many dollars price went in each piece of the day, e.g.
+//    +52.00 / −36.00: pre-Asia 07:00–08:00 · Asia alone 08:00–16:00 · Asia / London overlap 16:00–17:00 · London
+//    alone 17:00–21:00 · London / New York overlap 21:00–01:00 · New York alone 01:00–06:00. Each row adds up to
+//    the day's change; plus the day's open and close and the week's totals.
+// London and New York are one hour earlier in Philippine time in their summer. Sessions are written in each city's
+// own time (daylight saving is automatic) and the gold day rolls at 17:00 New York, exactly like XAU v4 · Map.
 // Educational tool, not financial advice.
 // =====================================================================================================
-indicator("XAU v4 · Sessions v4.0-r3", "XAU v4 Sessions", overlay = false)
-const string BUILD = "v4.0-r3"
+indicator("XAU v4 · Sessions v4.0-r4", "XAU v4 Sessions", overlay = false)
+const string BUILD = "v4.0-r4"
 
 const string NY   = "America/New_York"
 const string PHT  = "Asia/Manila"
@@ -23,14 +25,16 @@ const string LDN  = "Europe/London"
 const int    HOUR = 3600000
 const int    DAY  = 86400000
 const int    NS   = 6                                  // slots per day: 0 Asia, 1 Asia/LDN, 2 London, 3 LDN/NY, 4 New York, 5 day
+const int    NP   = 6                                  // moves pieces: 0 pre-Asia, 1 Asia alone, 2 Asia/LDN, 3 London alone, 4 LDN/NY, 5 NY alone
 
 string asiaSess = input.session("0900-1800", "Asia (Tokyo) session, Tokyo time", tooltip = "09:00–18:00 Tokyo = 08:00–17:00 Philippine time all year (no daylight saving in Japan or the Philippines). Keep these three the same as in XAU v4 · Map (and Signals).")
 string lonSess  = input.session("0800-1700", "London session, London time", tooltip = "08:00–17:00 London = 16:00–01:00 Philippine time from late October to late March, 15:00–00:00 in the British summer.")
 string nySess   = input.session("0800-1700", "New York session, New York time", tooltip = "08:00–17:00 New York = 21:00–06:00 Philippine time from early November to mid-March, 20:00–05:00 in the US summer.")
-string showSel  = input.string("Both tables", "Show", options = ["Both tables", "Prices table only", "Moves table only"], tooltip = "Prices: each session's open, high, low and close. Moves: how many dollars price went in each session (close − open), e.g. +59.30 or −30.10, green up, red down.")
+string showSel  = input.string("Both tables", "Show", options = ["Both tables", "Prices table only", "Moves table only"], tooltip = "Prices: each full session's open, high, low and close. Moves: how many dollars price went in each piece of the day that does not overlap another (Asia alone, Asia / London overlap, London alone, London / New York overlap, New York alone), e.g. +52.00 or −36.00, green up, red down.")
 string weekSel  = input.string("This week", "Week shown", options = ["This week", "Last week"])
-bool   showAL   = input.bool(true, "Add the Asia / London overlap", tooltip = "Tokyo and London both open: 16:00–17:00 Philippine time (15:00–17:00 in the British summer).")
-bool   showOv   = input.bool(true, "Add the London / New York overlap", tooltip = "London and New York both open: 21:00–01:00 Philippine time (20:00–00:00 in summer). Usually the busiest hours.")
+bool   showAL   = input.bool(true, "Prices table: add the Asia / London overlap", tooltip = "Tokyo and London both open: 16:00–17:00 Philippine time (15:00–17:00 in the British summer).")
+bool   showOv   = input.bool(true, "Prices table: add the London / New York overlap", tooltip = "London and New York both open: 21:00–01:00 Philippine time (20:00–00:00 in summer). Usually the busiest hours.")
+bool   showPre  = input.bool(true, "Moves table: add the hour before Tokyo opens", tooltip = "PRE-ASIA: 07:00–08:00 Philippine time (06:00–08:00 in the US summer), from the gold day's open until Tokyo opens. With it shown, each row of the moves table adds up to the day's change.")
 bool   showDay  = input.bool(true, "Add each day's open and close", tooltip = "The gold day opens at 18:00 New York (07:00 Philippine time, 06:00 in the US summer) and closes at 17:00 New York (06:00 / 05:00 Philippine time).")
 string fldSel   = input.string("Open / High / Low / Close", "Prices table: columns per session", options = ["Open / High / Low / Close", "Open / Close only"], tooltip = "'Open / Close only' makes the prices table narrower (useful on a phone).")
 bool   showWeek = input.bool(true, "Add a 'Week' row", tooltip = "Prices table: Monday's open, the week's highest high and lowest low, and the latest close of each session. Moves table: the week's total move of each session, and the week's open, latest close and change.")
@@ -55,7 +59,8 @@ int    PER   = (ocOnly ? 2 : 4) + (showRng ? 1 : 0)    // prices-table columns p
 int    NG    = 3 + (showAL ? 1 : 0) + (showOv ? 1 : 0) // sessions shown
 int    DC    = showDay ? 2 : 0                         // day open / close columns in the prices table
 int    COLS  = 1 + DC + NG * PER
-int    COLS2 = 1 + NG + (showDay ? 3 : 0)              // moves table: day, [day open], sessions, [day close, day change]
+int    NPS   = 5 + (showPre ? 1 : 0)                   // moves pieces shown
+int    COLS2 = 1 + NPS + (showDay ? 3 : 0)             // moves table: day, [day open], pieces, [day close, day change]
 color  C_FG  = chart.fg_color
 color  C_UP  = #089981
 color  C_DN  = #F23645
@@ -75,6 +80,8 @@ bool inL     = f_in(mL, f_hm(lonSess, 0), f_hm(lonSess, 5))
 bool inN     = f_in(mN, f_hm(nySess, 0), f_hm(nySess, 5))
 bool inAL    = inA and inL
 bool inO     = inL and inN
+int  curP    = inA and inL ? 2 : inL and inN ? 4 : inA ? 1 : inL ? 3 : inN ? 5 : 0   // the moves piece this bar is in
+float prevC  = nz(close[1], open)
 
 // session windows of the current gold day (its New York date), shown in Philippine time
 f_ts(string tz, string s, int off) =>
@@ -95,6 +102,31 @@ f_wn(int k) => k == 0 ? f_win(TKY, asiaSess) : k == 1 ? f_ovw(TKY, asiaSess, LDN
 f_nm(int k) => k == 0 ? "ASIA" : k == 1 ? "ASIA/LDN OVERLAP" : k == 2 ? "LONDON" : k == 3 ? "LDN/NY OVERLAP" : k == 4 ? "NEW YORK" : "DAY"
 f_sh(int k) => k == 0 ? "ASIA" : k == 1 ? "ASIA/LDN" : k == 2 ? "LONDON" : k == 3 ? "LDN/NY" : k == 4 ? "NEW YORK" : "DAY"
 f_col(int k) => k == 0 ? asiaCol : k == 1 ? alCol : k == 2 ? lonCol : k == 3 ? ovCol : k == 4 ? nyCol : C_FG
+// moves pieces: a session minus the hours it shares with another session
+f_alone(int s0, int e0, int oS1, int oE1, int oS2, int oE2) =>
+    int s = s0
+    int e = e0
+    if oS1 <= s and oE1 > s
+        s := oE1
+    if oS1 > s and oS1 < e
+        e := oS1
+    if oS2 <= s and oE2 > s
+        s := oE2
+    if oS2 > s and oS2 < e
+        e := oS2
+    e > s ? f_pht(s) + "–" + f_pht(e) : "none today"
+f_pw(int p) =>
+    int aS = f_ts(TKY, asiaSess, 0)
+    int aE = f_end(TKY, asiaSess)
+    int lS = f_ts(LDN, lonSess, 0)
+    int lE = f_end(LDN, lonSess)
+    int nS = f_ts(NY, nySess, 0)
+    int nE = f_end(NY, nySess)
+    int dO = timestamp(NY, year(tg, NY), month(tg, NY), dayofmonth(tg, NY), 17, 0) - DAY + HOUR
+    p == 0 ? (aS > dO ? f_pht(dO) + "–" + f_pht(aS) : "none today") : p == 1 ? f_alone(aS, aE, lS, lE, nS, nE) : p == 2 ? f_ovw(TKY, asiaSess, LDN, lonSess) : p == 3 ? f_alone(lS, lE, aS, aE, nS, nE) : p == 4 ? f_ovw(LDN, lonSess, NY, nySess) : f_alone(nS, nE, lS, lE, aS, aE)
+f_pn(int p) => p == 0 ? "PRE-ASIA (gold day open until Tokyo opens; any hour in no session)" : p == 1 ? "ASIA ALONE (Tokyo open, London not yet)" : p == 2 ? "ASIA/LDN OVERLAP" : p == 3 ? "LONDON ALONE (Tokyo closed, New York not yet)" : p == 4 ? "LDN/NY OVERLAP" : "NY ALONE (London closed)"
+f_ps(int p) => p == 0 ? "PRE-ASIA" : p == 1 ? "ASIA ALONE" : p == 2 ? "ASIA/LDN" : p == 3 ? "LONDON ALONE" : p == 4 ? "LDN/NY" : "NY ALONE"
+f_pc(int p) => p == 0 ? #9E9E9E : p == 1 ? asiaCol : p == 2 ? alCol : p == 3 ? lonCol : p == 4 ? ovCol : nyCol
 f_sg(float v) => na(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + str.tostring(math.abs(v), "#,##0.00")
 f_px(float v) => na(v) ? "—" : str.tostring(v, "#,##0.00")
 f_upc(float v) => na(v) or v == 0 ? C_FG : v > 0 ? C_UP : C_DN
@@ -115,8 +147,14 @@ f_fields() =>
     if showRng
         a.push(4)
     a
+f_pieces() =>
+    array<int> a = array.from(1, 2, 3, 4, 5)
+    if showPre
+        a.unshift(0)
+    a
 var array<int> SH = f_shown()
 var array<int> FL = f_fields()
+var array<int> PS = f_pieces()
 
 // W = this week, LW = last week. Index = (day × NS + slot) × 4 + field (0 open, 1 high, 2 low, 3 close)
 var array<float> W   = array.new<float>(5 * NS * 4, na)
@@ -125,6 +163,10 @@ var array<int>   WD  = array.new<int>(5, na)          // a time inside each gold
 var array<int>   LWD = array.new<int>(5, na)
 var array<int>   SR  = array.new<int>(5, -1)          // row of the session that is running (-1 = none)
 var array<bool>  WAS = array.new<bool>(5, false)
+// MW = this week's moves pieces, LMW = last week's. Index = (day × NP + piece) × 5 + field (0 start, 1 high, 2 low,
+// 3 last close, 4 move = sum of each bar's close − the close before it; the day's first bar uses its own open)
+var array<float> MW  = array.new<float>(5 * NP * 5, na)
+var array<float> LMW = array.new<float>(5 * NP * 5, na)
 
 f_set(int row, int k) =>
     int b = (row * NS + k) * 4
@@ -151,8 +193,24 @@ f_update() =>
             WD.set(d, na)
         for k = 0 to 4
             SR.set(k, -1)
+        for k = 0 to 5 * NP * 5 - 1
+            LMW.set(k, MW.get(k))
+            MW.set(k, na)
     int row = gdow - 2
     bool okRow = row >= 0 and row <= 4
+    if okRow
+        float rf = na(W.get((row * NS + 5) * 4)) ? open : prevC
+        int b = (row * NP + curP) * 5
+        if na(MW.get(b))
+            MW.set(b, rf)
+            MW.set(b + 1, high)
+            MW.set(b + 2, low)
+            MW.set(b + 4, close - rf)
+        else
+            MW.set(b + 1, math.max(MW.get(b + 1), high))
+            MW.set(b + 2, math.min(MW.get(b + 2), low))
+            MW.set(b + 4, MW.get(b + 4) + close - rf)
+        MW.set(b + 3, close)
     if okRow and na(WD.get(row))
         WD.set(row, tg)
     for k = 0 to 4
@@ -248,22 +306,22 @@ f_drawP(array<float> A, array<int> D, bool thisW, array<float> S) =>
                 f_cell(T, x + i * PER + j, 7, f_px(v), fd == 1 ? C_UP : fd == 2 ? C_DN : C_FG, C_BG, "")
     true
 
-f_drawM(array<float> A, array<int> D, bool thisW, array<float> S) =>
+f_drawM(array<float> A, array<float> M, array<int> D, bool thisW, array<float> S) =>
     T2.clear(0, 0, COLS2 - 1, 7)
-    f_cell(T2, 0, 0, "Moves $", C_FG, C_BG, "How many dollars price went in each session: close − open (green up, red down). London includes its overlap hours, and the hours before Asia belong to no session, so the session moves do not add up to the day's change.")
+    f_cell(T2, 0, 0, "Moves $", C_FG, C_BG, "How many dollars price went in each piece of the day, from the price when the piece began to its last close (green up, red down). The pieces do not overlap: ASIA ALONE ends when London opens, LONDON ALONE runs from Tokyo's close to New York's open, NY ALONE starts when London closes." + (showPre ? " Each row adds up to DAY ±." : ""))
     f_cell(T2, 0, 1, "Day", C_FG, C_BG, "")
     int x = showDay ? 2 : 1
     if showDay
         f_cell(T2, 1, 0, "DAY OPEN", C_FG, C_BG, "The gold day opens 18:00 New York")
         f_cell(T2, 1, 1, f_pht(timestamp(NY, year(tg, NY), month(tg, NY), dayofmonth(tg, NY), 17, 0) - DAY + HOUR), C_FG, C_BG, "Philippine time")
-        f_cell(T2, x + NG, 0, "DAY CLOSE", C_FG, C_BG, "The gold day closes 17:00 New York")
-        f_cell(T2, x + NG, 1, f_pht(timestamp(NY, year(tg, NY), month(tg, NY), dayofmonth(tg, NY), 17, 0)), C_FG, C_BG, "Philippine time")
-        f_cell(T2, x + NG + 1, 0, "DAY ±", C_FG, C_BG, "Day close − day open")
-        f_cell(T2, x + NG + 1, 1, "$", C_FG, C_BG, "")
-    for i = 0 to NG - 1
-        int k = SH.get(i)
-        f_cell(T2, x + i, 0, f_sh(k), f_col(k), C_BG, f_nm(k) + " today: " + f_wn(k) + " PHT")
-        f_cell(T2, x + i, 1, f_wn(k), f_col(k), C_BG, "Philippine time")
+        f_cell(T2, x + NPS, 0, "DAY CLOSE", C_FG, C_BG, "The gold day closes 17:00 New York")
+        f_cell(T2, x + NPS, 1, f_pht(timestamp(NY, year(tg, NY), month(tg, NY), dayofmonth(tg, NY), 17, 0)), C_FG, C_BG, "Philippine time")
+        f_cell(T2, x + NPS + 1, 0, "DAY ±", C_FG, C_BG, "Day close − day open")
+        f_cell(T2, x + NPS + 1, 1, "$", C_FG, C_BG, "")
+    for i = 0 to NPS - 1
+        int p = PS.get(i)
+        f_cell(T2, x + i, 0, f_ps(p), f_pc(p), C_BG, f_pn(p) + " today: " + f_pw(p) + " PHT")
+        f_cell(T2, x + i, 1, f_pw(p), f_pc(p), C_BG, "Philippine time")
     for d = 0 to 4
         int r = 2 + d
         bool today = thisW and d == gdow - 2
@@ -272,25 +330,30 @@ f_drawM(array<float> A, array<int> D, bool thisW, array<float> S) =>
         if showDay
             float dm = f_mv(A, d, 5)
             f_cell(T2, 1, r, f_px(f_v(A, d, 5, 0)), C_FG, rb, "Day open")
-            f_cell(T2, x + NG, r, f_px(f_v(A, d, 5, 3)), C_FG, rb, today ? "Day still running: this is the latest price" : "Day close")
-            f_cell(T2, x + NG + 1, r, f_sg(dm), f_upc(dm), rb, "High " + f_px(f_v(A, d, 5, 1)) + " · low " + f_px(f_v(A, d, 5, 2)))
-        for i = 0 to NG - 1
-            int k = SH.get(i)
-            float mv = f_mv(A, d, k)
-            bool live = today and SR.get(k) == d
-            string tip = na(mv) ? "" : "Open " + f_px(f_v(A, d, k, 0)) + " → close " + f_px(f_v(A, d, k, 3)) + " · high " + f_px(f_v(A, d, k, 1)) + " · low " + f_px(f_v(A, d, k, 2)) + (live ? " (still running)" : "")
+            f_cell(T2, x + NPS, r, f_px(f_v(A, d, 5, 3)), C_FG, rb, today ? "Day still running: this is the latest price" : "Day close")
+            f_cell(T2, x + NPS + 1, r, f_sg(dm), f_upc(dm), rb, "Day close − day open" + (showPre ? " = the sum of this row" : " = the sum of this row plus PRE-ASIA (hidden)") + " · high " + f_px(f_v(A, d, 5, 1)) + " · low " + f_px(f_v(A, d, 5, 2)))
+        for i = 0 to NPS - 1
+            int p = PS.get(i)
+            int b = (d * NP + p) * 5
+            float mv = M.get(b + 4)
+            bool live = today and curP == p
+            string tip = na(mv) ? "" : "From " + f_px(M.get(b)) + " → " + f_px(M.get(b + 3)) + " · high " + f_px(M.get(b + 1)) + " · low " + f_px(M.get(b + 2)) + (live ? " (still running)" : "")
             f_cell(T2, x + i, r, f_sg(mv), f_upc(mv), rb, tip)
     if showWeek
-        f_cell(T2, 0, 7, "Week", #FFB300, C_BG, "Each session: the sum of its daily moves this week. Day columns: Monday's open, the latest close and the week's change.")
+        f_cell(T2, 0, 7, "Week", #FFB300, C_BG, "Each piece: the sum of its daily moves this week. Day columns: Monday's open, the latest close and the week's change.")
         if showDay
             float wm = S.get(28) - S.get(25)
             f_cell(T2, 1, 7, f_px(S.get(25)), C_FG, C_BG, "Monday's day open")
-            f_cell(T2, x + NG, 7, f_px(S.get(28)), C_FG, C_BG, "Latest close")
-            f_cell(T2, x + NG + 1, 7, f_sg(wm), f_upc(wm), C_BG, "Week's change so far")
-        for i = 0 to NG - 1
-            int k = SH.get(i)
-            float sm = S.get(k * 5 + 4)
-            f_cell(T2, x + i, 7, f_sg(sm), f_upc(sm), C_BG, "Sum of this session's moves this week")
+            f_cell(T2, x + NPS, 7, f_px(S.get(28)), C_FG, C_BG, "Latest close")
+            f_cell(T2, x + NPS + 1, 7, f_sg(wm), f_upc(wm), C_BG, "Week's change so far (includes the small gaps at each daily reopen)")
+        for i = 0 to NPS - 1
+            int p = PS.get(i)
+            float sm = na
+            for d = 0 to 4
+                float m = M.get((d * NP + p) * 5 + 4)
+                if not na(m)
+                    sm := na(sm) ? m : sm + m
+            f_cell(T2, x + i, 7, f_sg(sm), f_upc(sm), C_BG, "Sum of this piece's moves this week")
     true
 
 if barstate.islast
@@ -302,7 +365,7 @@ if barstate.islast
         if showSel != "Moves table only"
             f_drawP(A, D, thisW, S)
         if showSel != "Prices table only"
-            f_drawM(A, D, thisW, S)
+            f_drawM(A, thisW ? MW : LMW, D, thisW, S)
     else
         T.clear(0, 0, COLS - 1, 7)
         T.cell(0, 0, "Open a chart of 1 hour or less to build the session tables", text_color = C_FG, text_size = TS)
