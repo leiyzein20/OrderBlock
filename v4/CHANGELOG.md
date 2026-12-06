@@ -1,5 +1,20 @@
 # Changelog
 
+## Sessions v4.0-r3 — moves table, Asia / London overlap, day open and close
+
+* New **Moves** table: each session's move in dollars (close − open, e.g. +59.30 / −30.10; green up, red down; the
+  tooltip shows open → close, high and low), the gold day's open, close and change, and a "Week" row with each
+  session's total move and the week's open, latest close and change.
+* **Asia / London overlap** added as its own session (Tokyo and London both open: 16:00–17:00 Philippine time, 15:00–17:00
+  in the British summer), next to the London / New York overlap (21:00–01:00).
+* **Each day's open and close** (gold day 18:00 → 17:00 New York = 07:00 → 06:00 Philippine time in winter) in both tables.
+* Sessions are listed in time order: Asia, Asia / London, London, London / New York, New York.
+* New inputs: Show (both tables / prices only / moves only), Asia / London overlap on or off, day open / close on or off,
+  "Open / Close only" columns for a narrow prices table, and a position for each table.
+* London includes its overlap hours, so the session moves do not add up to the day's change.
+* Display only; no signals or alerts. Offline checks pass (syntax parse, names, arguments, return types, shadowing,
+  global assignment in functions, table indices, ~37k of 100k estimated tokens). Other scripts unchanged.
+
 ## v4.0-r15 — Addendum N (Kaggle 2010–2023): text-only warning; no rule changed
 
 * Data: Kaggle `novandraanugrah/xauusd-gold-price-historical-data-2004-2024` v11 via `kagglehub` (XAUUSD M1 / M5 with
