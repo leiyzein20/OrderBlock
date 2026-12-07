@@ -3,7 +3,7 @@
 Frozen rules: `v4/research/prereg_v4.md`, Addendum O (SP2 coded from its text and run unchanged) and Addendum P (pullback types, traps, entries, CLOSE NOW exits, confluence modules, final model). Both were committed before any result was computed. Code: `v4/research/xauval/sp2.py` (state machine and trade simulation) and `v4/research/run_sp2.py` (every row); this file is written by `v4/research/report_sp2.py`.
 
 * **Data.** Kaggle XAUUSD (tick volume, broker clock New York + 7 h) 2004-06-11 → 2026-01-30 on 15 m, 5 m and 1 m; Twelve Data XAU/USD 5 m 2023-12-12 → 2026-12-04 (no volume). **TD-new = 2026-02-02 → 2026-12-04** is the only stretch SP2 never saw. The user's Pepperstone MT5 export is not in yet; the same rules will be re-run on it.
-* **Costs.** Pepperstone Razor about $0.30 an ounce per round trip (raw spread about $0.23 + $0.07 commission) unless a row says "bp" (SP2's 1 basis point, used only to compare with SP2). Stop counted first when a candle touches stop and target. One trade at a time per side.
+* **Costs.** Pepperstone Razor about $0.30 an ounce per round trip (raw spread about $0.23 + $0.07 commission), except where a row or heading says "bp" or "1 bp": SP2's 1 basis point of the price, used in section 1 (O_BUILD, O_E, O_SESS, O_TGT, O_MGMT, O_RAND, O_ROB) only to compare with SP2. Stop counted first when a candle touches stop and target. One trade at a time per side.
 * **Design / check.** Decisions use design = 2008–2016 and check = 2017 → Jan 2026; both must agree.
 * **Rows tested: 706.** With that many rows, some will look good by luck; the both-periods rule is the guard, and the random-entry comparisons show how far each model is from chance.
 * **What a result means.** Mean R is the average result per trade in units of the risk taken (−1 = a full stop). The 95 % range is mean ± 1.96 standard errors. None of this is a promise about future trades.
@@ -37,7 +37,7 @@ Frozen rules: `v4/research/prereg_v4.md`, Addendum O (SP2 coded from its text an
 
 **Exits (Razor):** 15 m {'day end': 154, 'stop': 101, 'target': 33}; 5 m {'stop': 321, 'day end': 186, 'target': 101}; 1 m {'stop': 1533, 'target': 520, 'day end': 90}
 
-### O_BUILD — how each SP2 gate changes the result (Razor, 3R)
+### O_BUILD — how each SP2 gate changes the result (SP2's 1 bp cost, 3R)
 
 | step | 15 m | 5 m | 1 m |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Frozen rules: `v4/research/prereg_v4.md`, Addendum O (SP2 coded from its text an
 | + EMA 9>21>50 at BOS | 468 · +0.197 (+0.09 … +0.30) | 1008 · +0.111 (+0.03 … +0.19) | 3608 · -0.043 (-0.09 … +0.01) |
 | + time window = A | 288 · +0.343 (+0.18 … +0.50) | 608 · +0.163 (+0.04 … +0.28) | 2143 · -0.025 (-0.10 … +0.05) |
 
-### O_E — entry type, all setups (H1 trend only), 2R
+### O_E — entry type, all setups (H1 trend only), 2R, 1 bp cost
 
 | entry | 15 m | 5 m | 1 m |
 |---|---|---|---|
@@ -57,7 +57,7 @@ Frozen rules: `v4/research/prereg_v4.md`, Addendum O (SP2 coded from its text an
 
 E0 = first bullish candle after the sweep (before any BOS); E1 = the BOS candle's close; E3 = SP2's trigger (BOS, then a higher low, then a close above the BOS high).
 
-### O_SESS — by session of the trigger (H4 + RV + EMA gates, no time window; New York time)
+### O_SESS — by session of the trigger (H4 + RV + EMA gates, no time window; 1 bp cost; New York time)
 
 | session | 15 m | 5 m | 1 m |
 |---|---|---|---|
@@ -66,9 +66,9 @@ E0 = first bullish candle after the sweep (before any BOS); E1 = the BOS candle'
 | NY 08-12 | 112 · -0.020 (-0.13 … +0.09) | 248 · +0.044 (-0.06 … +0.15) | 793 · -0.014 (-0.10 … +0.07) |
 | NY 12-17 | 68 · -0.062 (-0.14 … +0.02) | 152 · +0.012 (-0.06 … +0.08) | 672 · -0.135 (-0.21 … -0.06) |
 
-New York 18:00–02:00 = 06:00–14:00 Philippine time in the northern winter (07:00–15:00 in summer); 02:00–08:00 = 14:00–20:00 PHT winter (15:00–21:00 summer).
+New York 18:00–02:00 = 07:00–15:00 Philippine time in the northern winter (06:00–14:00 in summer); 02:00–08:00 = 15:00–21:00 PHT winter (14:00–20:00 summer); 08:00–12:00 = 21:00–01:00 PHT winter; 12:00–17:00 = 01:00–06:00 PHT winter.
 
-### O_TGT and O_MGMT — targets and SP2's management rules (SP2-A / SP2-B, Razor)
+### O_TGT and O_MGMT — targets and SP2's management rules (SP2-A / SP2-B, 1 bp cost)
 
 | target | 15 m | 5 m | 1 m |
 |---|---|---|---|
@@ -88,7 +88,7 @@ New York 18:00–02:00 = 06:00–14:00 Philippine time in the northern winter (0
 | exit at 10:00 NY | +0.250 (+0.12 … +0.38) | +0.131 (+0.02 … +0.24) | -0.015 (-0.09 … +0.06) |
 | exit after 8 hours | +0.274 (+0.14 … +0.41) | +0.144 (+0.03 … +0.25) | -0.011 (-0.08 … +0.06) |
 
-### O_RAND — against random entries (same year, side, stop size in ATR, target and day-end exit)
+### O_RAND — against random entries (same year, side, stop size in ATR, target and day-end exit; 1 bp cost)
 
 | timeframe | baseline | random mean R | SP2 − random | Welch t |
 |---|---|---|---|---|
@@ -99,7 +99,7 @@ New York 18:00–02:00 = 06:00–14:00 Philippine time in the northern winter (0
 | 1 m | B1 any candle in the H1 trend | -0.027 | +0.002 | 0.05 |
 | 1 m | B2 candles that also pass H4, EMA, RV and the time window | +0.002 | -0.027 | -0.70 |
 
-### O_ROB — SP2's own robustness changes (Razor)
+### O_ROB — SP2's own robustness changes (1 bp cost)
 
 | timeframe | change | trades | mean R | 95 % range | eras > 0 |
 |---|---|---|---|---|---|

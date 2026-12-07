@@ -143,9 +143,10 @@ def build(O, P, F, RK):
     w("* **Data.** Kaggle XAUUSD (tick volume, broker clock New York + 7 h) 2004-06-11 → 2026-01-30 on 15 m, 5 m and "
       "1 m; Twelve Data XAU/USD 5 m 2023-12-12 → 2026-12-04 (no volume). **TD-new = 2026-02-02 → 2026-12-04** is the "
       "only stretch SP2 never saw. The user's Pepperstone MT5 export is not in yet; the same rules will be re-run on it.")
-    w("* **Costs.** Pepperstone Razor about $0.30 an ounce per round trip (raw spread about $0.23 + $0.07 commission) "
-      "unless a row says \"bp\" (SP2's 1 basis point, used only to compare with SP2). Stop counted first when a candle "
-      "touches stop and target. One trade at a time per side.")
+    w("* **Costs.** Pepperstone Razor about $0.30 an ounce per round trip (raw spread about $0.23 + $0.07 commission), "
+      "except where a row or heading says \"bp\" or \"1 bp\": SP2's 1 basis point of the price, used in section 1 "
+      "(O_BUILD, O_E, O_SESS, O_TGT, O_MGMT, O_RAND, O_ROB) only to compare with SP2. Stop counted first when a "
+      "candle touches stop and target. One trade at a time per side.")
     w("* **Design / check.** Decisions use design = 2008–2016 and check = 2017 → Jan 2026; both must agree.")
     w(f"* **Rows tested: {n_rows}.** With that many rows, some will look good by luck; the both-periods rule is the "
       "guard, and the random-entry comparisons show how far each model is from chance.")
@@ -193,14 +194,14 @@ def build(O, P, F, RK):
     w("")
     w("**Exits (Razor):** " + "; ".join(f"{tf} m {O[tf]['A_usd']['exits']}" for tf in ("15", "5", "1")))
     w("")
-    w("### O_BUILD — how each SP2 gate changes the result (Razor, 3R)")
+    w("### O_BUILD — how each SP2 gate changes the result (SP2's 1 bp cost, 3R)")
     w("")
     keys = list(O["15"]["build"].keys())
     w(table(["step"] + [f"{tf} m" for tf in ("15", "5", "1")],
             [[k] + [f"{O[tf]['build'][k]['n']} · {r3(O[tf]['build'][k]['meanR'])} ({rng(O[tf]['build'][k])})"
                     for tf in ("15", "5", "1")] for k in keys]))
     w("")
-    w("### O_E — entry type, all setups (H1 trend only), 2R")
+    w("### O_E — entry type, all setups (H1 trend only), 2R, 1 bp cost")
     w("")
     w(table(["entry"] + [f"{tf} m" for tf in ("15", "5", "1")],
             [[k] + [f"{O[tf]['E_2R'][k]['n']} · {r3(O[tf]['E_2R'][k]['meanR'])} ({rng(O[tf]['E_2R'][k])}), "
@@ -210,17 +211,18 @@ def build(O, P, F, RK):
     w("E0 = first bullish candle after the sweep (before any BOS); E1 = the BOS candle's close; E3 = SP2's trigger "
       "(BOS, then a higher low, then a close above the BOS high).")
     w("")
-    w("### O_SESS — by session of the trigger (H4 + RV + EMA gates, no time window; New York time)")
+    w("### O_SESS — by session of the trigger (H4 + RV + EMA gates, no time window; 1 bp cost; New York time)")
     w("")
     keys = list(O["15"]["sess"].keys())
     w(table(["session"] + [f"{tf} m" for tf in ("15", "5", "1")],
             [[k] + [f"{O[tf]['sess'][k]['n']} · {r3(O[tf]['sess'][k]['meanR'])} ({rng(O[tf]['sess'][k])})"
                     for tf in ("15", "5", "1")] for k in keys]))
     w("")
-    w("New York 18:00–02:00 = 06:00–14:00 Philippine time in the northern winter (07:00–15:00 in summer); "
-      "02:00–08:00 = 14:00–20:00 PHT winter (15:00–21:00 summer).")
+    w("New York 18:00–02:00 = 07:00–15:00 Philippine time in the northern winter (06:00–14:00 in summer); "
+      "02:00–08:00 = 15:00–21:00 PHT winter (14:00–20:00 summer); 08:00–12:00 = 21:00–01:00 PHT winter; "
+      "12:00–17:00 = 01:00–06:00 PHT winter.")
     w("")
-    w("### O_TGT and O_MGMT — targets and SP2's management rules (SP2-A / SP2-B, Razor)")
+    w("### O_TGT and O_MGMT — targets and SP2's management rules (SP2-A / SP2-B, 1 bp cost)")
     w("")
     keys = list(O["15"]["tgt"].keys())
     w(table(["target"] + [f"{tf} m" for tf in ("15", "5", "1")],
@@ -232,7 +234,7 @@ def build(O, P, F, RK):
             [[k] + [f"{r3(O[tf]['mgmt'][k]['meanR'])} ({rng(O[tf]['mgmt'][k])})" for tf in ("15", "5", "1")]
              for k in keys]))
     w("")
-    w("### O_RAND — against random entries (same year, side, stop size in ATR, target and day-end exit)")
+    w("### O_RAND — against random entries (same year, side, stop size in ATR, target and day-end exit; 1 bp cost)")
     w("")
     rows = []
     for tf in ("15", "5", "1"):
@@ -242,7 +244,7 @@ def build(O, P, F, RK):
             rows.append([tf + " m", lab, r3(x["rand_mean"]), r3(x["diff"]), f"{x['t']:.2f}"])
     w(table(["timeframe", "baseline", "random mean R", "SP2 − random", "Welch t"], rows))
     w("")
-    w("### O_ROB — SP2's own robustness changes (Razor)")
+    w("### O_ROB — SP2's own robustness changes (1 bp cost)")
     w("")
     rows = []
     for tf in ("15", "5"):

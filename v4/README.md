@@ -19,6 +19,17 @@ Your plan (Essential) allows 5 indicators per chart, so all five fit.
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
 
+## Sniper rulebook SN1 (research, 7 Dec 2026) — `XAUUSD_sniper_rulebook_SN1.md`
+
+Your SP2 rulebook was re-tested from its text alone (rules frozen first: `research/prereg_v4.md` Addenda O and P;
+full results `research/reports/sp2_retest.md`). SP2-A's 15-minute result held up on the same 21 years (+0.31 R a trade
+at Razor cost), but only its entry time window passed the both-periods rule as a filter. The rulebook's default,
+**SN-15** (15m, H1 trend, sweep → reclaim → BOS → higher low → trigger, 07:00–21:00 PHT now), averaged +0.18 R a
+trade over 745 trades after costs, about 3 signals a month; 5 minutes was not distinguishable from zero and 1 minute
+lost. No automatic "close now" exit beat holding, so they are warnings with the measured chance of still reaching
+the target. At a $60 balance and 1 % risk every signal is SKIP (today's stops are about $39–44 per 0.01 lot). The Pine
+script is specified (§16) but not written yet; it would take one of the five indicator slots.
+
 ## r15 in short — 14 older years tested (Kaggle): the default signals lost money in every year
 
 You asked me to try the Kaggle dataset

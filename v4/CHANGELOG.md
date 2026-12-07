@@ -1,5 +1,14 @@
 # Changelog
 
+## Research — SP2 re-test and sniper rulebook SN1 (no script changes)
+
+* `XAUUSD_sniper_rulebook_SN1.md`: rule IDs SN1-001 … SN1-149, results and "what failed" tables, the setup state
+  machine with removal rules, risk sizing with SKIP (balance input, default $60, 1 %), Philippine session times, a Pine
+  Script v6 specification for TradingView Essential, checklists.
+* `research/xauval/sp2.py`, `research/run_sp2.py`, `research/report_sp2.py`, `research/reports/sp2_retest.md` /
+  `.json`: Addenda O and P (frozen before the runs), 706 result rows on Kaggle XAUUSD 2004 → Jan 2026 (15m, 5m, 1m)
+  and Twelve Data to 4 Dec 2026.
+
 ## Sessions v4.0-r4 — moves table in pieces that do not overlap
 
 * Moves table now splits the gold day into pieces that do not overlap (Philippine time, November – March):
