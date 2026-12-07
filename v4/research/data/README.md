@@ -134,9 +134,24 @@ python3 tools/kaggle_merge.py --start 2023-11-01 --end 2025-09-13 -o data/kaggle
   same range. `kaggle_m5_recent_utc.csv`: 131,674 candles, 2023-11-01 → 2025-09-12, used only to compare the two
   feeds over the same dates.
 
-## xauusd_m5_utc_latest.csv (descriptive session statistics only)
+## kaggle_full_m15_utc.csv, kaggle_full_m5_utc.csv, kaggle_full_m1_utc.csv (Addenda O and P, SP2 re-test)
+
+The same Kaggle dataset (version 11), re-downloaded on 2026-12-07 with `kagglehub`, over its whole range, 15-minute
+file included. Same time-zone shift and closed-hours filter as above. Not committed; rebuild with:
+
+```
+python3 tools/kaggle_merge.py --start 2004-06-01 --end 2026-02-01 -o data/kaggle_full_m15_utc.csv XAU_15m_data.csv
+python3 tools/kaggle_merge.py --start 2004-06-01 --end 2026-02-01 -o data/kaggle_full_m5_utc.csv XAU_5m_data.csv
+python3 tools/kaggle_merge.py --start 2004-06-01 --end 2026-02-01 -o data/kaggle_full_m1_utc.csv XAU_1m_data.csv
+```
+
+493,881 / 1,442,422 / 6,784,493 candles, 2004-06-11 → 2026-01-30. Used by `run_sp2.py`
+(`reports/sp2_retest.md`). Thin data before 2008 (shown, never used for a decision).
+
+## xauusd_m5_utc_latest.csv (session statistics; SP2 re-test on the months after the Kaggle data ends)
 
 `xauusd_m5_utc.csv` plus the Twelve Data XAU/USD 5-minute bars from 2026-11-26 to 2026-12-04 17:25 UTC (one
 `time_series` request on 2026-12-04, converted with `td_merge.py`; the 1,105 overlapping bars were identical). Used
 only by `tools/session_stats.py` (`reports/session_stats.md`) and to replay the Scalper on 30 Nov – 4 Dec 2026; the
-pre-registered tests keep using `xauusd_m5_utc.csv`. Not committed.
+pre-registered tests before Addendum O keep using `xauusd_m5_utc.csv`. Addenda O and P use it for "TD-new"
+(2026-02-02 → 2026-12-04, after the Kaggle data ends) and a feed check (2023-12-12 → 2026-01-30). Not committed.
