@@ -483,3 +483,165 @@ to see whether the two feeds give similar trades.
   count than this dataset's; that difference is reported. If no row is CANDIDATE, no volume rule is added. 14 volume
   rows are tested, so one passing by luck is possible; that is reported with the result. Results are reported either
   way.
+
+## Addendum O — independent re-test of the "SP2" sniper pullback rulebook, rules frozen exactly as written (frozen 2026-12-07, before any outcome statistic)
+
+Asked for by the user (7 Dec 2026), who supplied `XAUUSD_sniper_pullback_strategy_SP2.md` (another session's
+rulebook, dated 7 Dec 2026) and chose "re-test SP2, then improve". SP2 reports +0.375 R a trade after costs for its
+15-minute model "SP2-A" (249 trades, 2004 → Jan 2026, 95 % range +0.21 … +0.54, 6 of 6 eras positive), +0.129 R
+for the 5-minute "SP2-B" and −0.004 R on 1 minute. Its own Appendix A says the entry-time window and some gates
+were chosen after looking at results. This addendum codes SP2's rules from its text alone (no code was shared) and
+runs them unchanged. Nothing below has been computed yet; the only checks run on the new files are bar counts.
+
+**Data.**
+* K = the same Kaggle XAUUSD dataset as Addendum N (version 11, re-downloaded 2026-12-07 with `kagglehub`), now the
+  full period: `tools/kaggle_merge.py --start 2004-06-01 --end 2026-02-01` on `XAU_15m_data.csv`, `XAU_5m_data.csv`
+  and `XAU_1m_data.csv` → `data/kaggle_full_m15_utc.csv` (493,881 bars), `kaggle_full_m5_utc.csv` (1,442,422) and
+  `kaggle_full_m1_utc.csv` (6,784,493), 2004-06-11 → 2026-01-30, tick volume. SP2 describes its data as "XAUUSD
+  M1–MN with tick volume, June 2004 – 30 January 2026, clock New York + 7 h", very probably this dataset.
+* TD = Twelve Data XAU/USD M5 (`data/xauusd_m5_utc_latest.csv`, 2023-12-12 → 2026-12-04), no volume; 15-minute bars
+  are built from complete groups of three 5-minute bars. **TD-new = 2026-02-02 → 2026-12-04, the only period SP2 never
+  saw.**
+* PP = the user's Pepperstone MT5 export (Razor account), when it arrives: the same frozen rules, no change, with the
+  export's per-candle spread.
+
+**Engine (SP2 §2, §9, §13, §17.2–17.5 and Appendix A, coded literally).** Long side coded once; shorts run on the
+price-mirrored series (every price × −1; H1/H4 "bear" states; EMA stack reversed).
+* Profiles (SP2 §17.2): M15 → pivot k 2, pool age 32, reclaim 2, BOS within 16 candles of the sweep, HL + trigger
+  within 24 candles of the BOS, P0 look-back 32. M5 → 3, 48, 3, 24, 48, 48. 1 minute → the M5 profile (SP2 gives
+  k = 3 for 1 m and no other 1 m values).
+* Swing high at bar p: high[p] > each of the k highs before it and ≥ each of the k highs after it; known only at bar
+  p + k (mirror for swing lows). ATR(14) = Wilder (as Pine `ta.atr`). EMAs as Pine (`adjust = False`).
+* Higher timeframes: bars built from the entry file (the 5-minute file for 1-minute runs) in New York time. H1 on the
+  hour; H4 from 18:00 New York (18, 22, 02, 06, 10, 14; the last 3 hours); D1 = gold day. State bull = close > EMA50
+  and EMA20 > EMA50 of that timeframe; bear = mirror; else neutral. An entry candle sees an H1 / H4 / D1 candle only
+  once that candle's end time is at or before the entry candle's close.
+* RV (G3): volume ÷ median volume of the same slot (minutes since 18:00 New York ÷ bar minutes) over the previous 20
+  gold days, at least 10 of them having that slot, else missing; rv6 = mean of the last 6 non-missing RV values (at
+  least 3), else missing (fails G3).
+* Per candle, in SP2-115's order: (1) new gold day → delete unfinished setups; (2) confirm pivots (new swing high →
+  lastPH; new swing low → pool); (3) drop pools older than the pool age (from the pivot bar); every pool with
+  low < level is consumed; the lowest consumed level = "swept"; (4) IDLE and swept and H1 bull (G1) and lastPH > close
+  → SWEPT (L = swept, X = low, LH = lastPH, atr0, rv6, sweep bar i0); (5) SWEPT / RECLAIMED: low < X → X = low (and
+  "second sweep" if RECLAIMED); close < L − 0.3·atr0 counts up, else resets, 2 in a row → delete (breakdown); SWEPT:
+  close > L → RECLAIMED (and the BOS test on the same candle), else bar − i0 ≥ reclaim → delete; RECLAIMED: close > LH
+  → BOS (bosBar, HH = high, G2 = H4 bull, G4 = EMA9 > EMA21 > EMA50), else bar − i0 > BOS window → delete; (6) BOS /
+  HL_FORMED: close < X → delete; bar − bosBar > HL window → delete; HL_FORMED: low < HL → back to BOS; else close > HH
+  (HH of earlier candles) on a candle after the HL's confirmation candle → TRIGGER; BOS: a swing low confirmed now,
+  pivot bar > bosBar and level > X → HL_FORMED; finally HH = max(HH, high). A trigger always returns the side to IDLE.
+* Gates at the trigger: G2 and G4 (as recorded at the BOS), G3 (rv6 at the sweep ≥ 0.7), G6 (the trigger candle
+  opens 18:00–08:00 New York), and no open trade on that side (one trade at a time per side, per model).
+* Trade: entry = trigger close; stop = X − 0.25·atr0; R = entry − stop; target 3R. From the next candle: low ≤ stop →
+  stop (first, even if the target is also touched), else high ≥ target → target, else at the close of the gold day's
+  last candle → time exit. Fills exactly at stop / target. Result R = (exit − entry) ÷ R − cost ÷ R.
+* Costs: SP2's 1 basis point of the entry price per round trip (for comparison with SP2) and **Razor $0.30 per ounce
+  per round trip** (raw spread about $0.23 + commission $3.50 per lot per side = $0.07 per ounce; the default for
+  everything new); sensitivity $0.15 and $0.60. PP: the export's spread at entry + $0.07.
+* E0 / E1 (SP2 §8): E0 = first candle after the sweep, before any BOS, that closes bullish, above the previous
+  candle's high and above L; stop = lowest low since the sweep − 0.25·atr0. E1 = the BOS candle's close; stop =
+  X − 0.25·atr0. Each entry type is its own model with its own one-trade-per-side rule. For "all setups" rows only G1
+  applies (as SP2 §8.1).
+
+**Rows.**
+1. O_A15 — SP2-A, 15 m, all gates, 3R (SP2 §1.2), by era (2004–07, 2008–11, 2012–15, 2016–19, 2020–23, 2024–26),
+   by side, exits.
+2. O_B5 — SP2-B, 5 m. 3. O_A1 — the same rules on 1 m.
+4. O_BUILD — 15 m build-up (SP2 §8.2): E3 all setups → + H4 → + RV → + EMA stack → + time window.
+5. O_E — E0 / E1 / E3, all setups (G1 only), 2R, on 1 m, 5 m, 15 m (SP2 §8.1).
+6. O_SESS — 15 m model with H4 + RV + EMA gates, by the session of the trigger (Asia 18–02, London 02–08, NY
+   morning 08–12, NY afternoon 12–17 New York).
+7. O_TGT — SP2-A with 2R, 3R, 4R, no target. 8. O_MGMT — SP2-A with SP2 §12.1's management rules (breakeven after
+   +1.5R; half at 1R; exit when the low comes within 0.25R of X; exit on a close below the first swing low confirmed
+   after entry; exit at 12:00 NY; at 10:00 NY; after 8 hours).
+9. O_RAND — for each SP2-A / SP2-B trade, 20 random candles from the same year and side with the same stop size in
+   ATR, the same target and day-end exit: B1 = any candle with the H1 state agreeing; B2 = candles that also pass H4,
+   EMA stack, rv6 ≥ 0.7 and the time window. Reported: real − B1, real − B2, Welch t.
+10. O_ROB — SP2 Appendix B.3: k = 3; all windows × 1.5 and × 0.67 (rounded); reclaim within 3.
+11. O_TD — SP2-A and SP2-B without G3 (TD has no volume) on TD-new; and K vs TD without G3 on 2023-12-12 → 2026-01-30
+   (feed check, same dates).
+
+**Verdict for SP2's headline, fixed now.** On K with SP2's 1 bp cost: "reproduced" if O_A15's mean R is inside
++0.21 … +0.54 and ≥ 5 of 6 eras are positive; "partly reproduced" if its mean R is > 0 with the 95 % range above 0 but
+outside SP2's range or < 5 eras positive; "not reproduced" otherwise. Trade-count differences from SP2's 249 are
+reported. Reproducing SP2 on the same data only checks the arithmetic: SP2's time window and gates were chosen on
+these years, so TD-new and PP are the only real outside tests; with about one 15 m signal a month, TD-new can at most
+show a gross failure, which is reported as such.
+
+## Addendum P — the user's full sniper study beyond SP2: pullback types, traps, entries, CLOSE NOW exits, confluence modules (frozen 2026-12-07, before any outcome statistic)
+
+Same data, engine, costs (Razor $0.30 default) and reports as Addendum O. **Decisions use design = 2008-01-01 →
+2016-12-31 and check = 2017-01-01 → 2026-01-30** (2004–07 shown, never used for a decision: thin data). Reported for
+every row: trades, win %, mean R, 95 % range (mean ± 1.96 standard errors), profit factor, worst drawdown (R),
+longest losing streak, trades a week, median stop in $ (per year, and in today's terms = median stop in ATR × the
+median ATR(14) of TD 2026-11-05 → 2026-12-04), eras positive. Many rows are tested, so one passing by luck is
+possible; requiring both periods is the guard, and the count of rows tested is printed with the results.
+
+**Models.** CORE15 / CORE5 / CORE1 = E3, G1 only, 3R (SP2 setups without SP2's extra gates). A15 / B5 = SP2-A / SP2-B.
+
+**P1 Pullback types (SP2 §6.1 measures, recorded at the sweep).** depth = (P0 − X) ÷ atr0 with P0 = highest high of
+the P0 look-back before the sweep; speed = (P0 − sweep-candle low) ÷ atr0 ÷ candles from P0; overlap = mean over
+P0+1 … sweep of max(0, min(high, high[1]) − max(low, low[1])) ÷ (high − low). Fast = speed in the top third, slow =
+bottom third, choppy = overlap in the top third; the cut-offs are the terciles of all design-period setups that
+reached SWEPT on that timeframe, computed once and then applied everywhere. Liquidity pullback = every setup (it swept
+a pool and reclaimed it). Reported: E0 / E1 / E3 (G1 only, 3R) by type, timeframe and period. A type gets a
+"caution" label if its E3 mean R < 0 in both periods with ≥ 30 trades in each; types are never gates.
+Breakout vs reversal: setups deleted as breakdowns — the share whose price reached L − 2·atr0 before closing back
+above L that gold day, and the mean R an E0 entry would have had on them.
+
+**P2 Traps, per timeframe (1 m, 5 m, 15 m).**
+* Trap A (re-sweep): share of RECLAIMED setups with a second sweep before the BOS; share of stopped-out E0, E1 and
+  E3 trades whose 2R target was reached later that gold day; E3 (G1 only and A15 / B5) with vs without a second sweep.
+* Trap B (post-sweep consolidation): "consolidation" = after the reclaim and before the trigger, ≥ 4 candles in a row
+  whose combined range ≤ 1.0·atr0; "reset" = an HL broken while close ≥ X (SP2-053). Reported: how often each happens,
+  E1 vs E3 results on setups with them, and how many E1 trades on those setups were stopped before the E3 trigger.
+
+**P3 Entry models.** E0, E1, E3 with the A15 / B5 gates (G2 and G4 measured at the entry candle for E0, at the BOS
+for E1 / E3; G3 at the sweep; G6 at the entry candle), per timeframe: what waiting gains, in R and in trades.
+
+**P4 CLOSE NOW exits (on A15, B5 and CORE15 trades).** Each is tested as an automatic exit (at that candle's close)
+against holding to stop / 3R / day end: X1 close below the first swing low confirmed after entry (opposite CHoCH);
+X2 close below the HL; X3 low ≤ X + 0.25R (liquidity revisit); X4 the closed H1 state stops being bull; X5 after
+reaching +1R, a close ≤ entry + 0.2R (gave back); X6 RSI(14) closes < 40; X7 no new high for 8 candles (15 m) / 24
+(5 m); X8 time running out: the first candle closing at or after 16:00 New York with the target more than 1R away;
+X9 the 12:00 New York sleep close; X10 news: the last candle closing ≥ 15 minutes before a US high-impact release in
+`data/news_utc.csv` (2023-01 → 2026-01 only; descriptive, small n). An exit becomes an automatic "CLOSE NOW" only if
+it raises mean R against holding by ≥ +0.02R in both periods on 15 m and does not lower it on 5 m; otherwise it is a
+warning. For every warning: the share of trades that still reached the target after it fired, and their mean final
+R. "TP probability" table: on CORE15 and CORE5 trades, the share that reach the target before day end from each
+state (R still to go ≤ 1, 1–2, > 2 × hours left ≤ 1, 1–3, 3–6, > 6), design vs check; shown in the rulebook only for
+cells with ≥ 30 trades in both periods and a difference ≤ 10 points.
+
+**P5 Confluence modules.** Standalone (SP2 §10's protocol: in the H1 trend, entry at the signal close, stop
+1.5·ATR, 2R, day-end exit, one trade at a time, vs random candles in the same H1 trend): S1 EMA9/21 cross; S2 "real"
+cross (SP2-080) plus whipsaw rate (crosses back within 10 candles) and follow-through (+1 ATR before −1 ATR); S3
+RSI(14) crosses up 30 / 40 / above 70; S4 MACD(12,26,9) histogram turns positive; S5 Bollinger(20,2) wick below the
+lower band and close back inside; S6 squeeze breakout (band width in its lowest 20 % of 100 candles, then a close
+above the upper band); S7 volume spike (≥ 2× its 20-candle mean, bullish candle); S8 VWAP bounce (session VWAP from
+18:00 New York, hlc3 × tick volume: low ≤ VWAP < close, bullish candle). A standalone module could become a signal
+only with mean R > 0 in both periods and t ≥ 2 against random; otherwise it is not a signal.
+Inside (each added as one extra gate to A15, and to CORE15, on 15 m; 5 m reported beside): F1 EMA21 held (no close
+below EMA21 from P0 to the sweep); F2 EMA50 held; F3 EMA stack at the trigger; F4 RSI(14) < 30 at the sweep; F5 RSI
+bullish divergence at the sweep (RSI at the sweep candle > RSI at the swept pool's pivot candle); F6 RSI ≥ 50 at the
+trigger; F7 MACD histogram > 0 at the trigger; F8 sweep-candle low below the lower Bollinger band; F9 squeeze
+(band width in its lowest 20 % of 100 candles) at the BOS; F10 sweep-candle volume ≥ 1.5× its 20-candle mean; F11
+RV at the trigger ≥ 1.0; F12 sweep low at or below the prior gold day's VAL (tick-volume profile, rows of 0.03 % of
+the day's high, 70 % value area); F13 trigger close above the prior day's POC; F14 sweep candle closes above VWAP;
+F15 trigger above VWAP; F16 ADX(14) ≥ 20 at the sweep; F17 Choppiness Index(14) ≤ 61.8 at the sweep; F18 overlap
+below the choppy cut-off; F19 D1 state agrees; F20 the swept pool lies within 0.15·atr0 of the prior day's low, the
+Asia-session low (18:00–02:00 New York) or a $10 round number ("external liquidity"); F21 no second sweep (SP2's
+"A+"). Decision for each: **gate** if, on 15 m, mean R with it ≥ mean R without it + 0.05 in both periods, it keeps
+≥ 40 % of the trades, and on 5 m it is not worse by more than 0.05 in either period; **label** if it raises mean R in
+both periods but fails one of the other conditions; **ignore** otherwise. Removal works the same way for SP2's own
+gates G2, G3, G4, G6: each is dropped from A15 in turn and must earn its place by the same rule (measured as "A15"
+vs "A15 without it").
+Bias-timeframe variants (15 m only; separate engine runs because G1 decides which setups start): G1 on H2 or H3
+instead of H1, and G2 on D1 instead of H4. Reported, and adopted only by the gate rule above.
+
+**P6 Final model and ship rules.** The rulebook's signal = A15 plus only the changes that pass P4 / P5 above; nothing
+is tuned beyond that. If Addendum O's verdict is "not reproduced", the rulebook says so first and presents the best
+model by these rules with its numbers, including "no signal is worth trading" if every row is ≤ 0 in either period.
+Risk sizing uses the user's balance as an input (default $60, risk 1 % = $0.60): lots = floor(balance × risk ÷
+(stop $ + cost $) ÷ 100, 0.01); below 0.01 → "SKIP". Reported: the share of 2024–2026 signals that fit at $60 and
+the balance each median stop needs. Drawings (channels, trendlines, S/R zones, containers, previous-day levels) are
+specified in the rulebook from confirmed pivots; they are not backtested here and the rulebook says so. Every result
+is reported, including the rows that fail. No Pine script changes in this addendum.
