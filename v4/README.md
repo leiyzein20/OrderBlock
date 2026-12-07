@@ -11,10 +11,12 @@ Sessions only draw context.
 | `XAU_SMC_v4_Sessions.pine` | **XAU v4 · Sessions v4.0-r4** | Two weekly tables in their own pane: **Prices** (full sessions: Asia, Asia / London overlap, London, London / New York overlap, New York — each one's open / high / low / close, and each day's open and close) and **Moves** (dollars price went in pieces of the day that do not overlap: pre-Asia, Asia alone, Asia / London overlap, London alone, London / New York overlap, New York alone, e.g. +52.00 / −36.00; each row adds up to the day's change; week totals). |
 | `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r15** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
+| `XAU_SN1_Sniper.pine` | **XAU SN1 · Sniper v1.0-r1** | The SN1 rulebook's setup on the **15m** chart (SN-15; 5m = practice): H1 trend → sweep of a swing point → close back over it → BOS → higher low → trigger, 07:00–21:00 PHT now. BUY / SELL with lots from your balance, or grey **SKIP** paper trades when 0.01 lot risks more than 1 %; stop, 3R target, close at the gold day's end; orange warnings with their tested chance of still reaching the target; info table; one alert covers everything. Self-contained, no `request.security`. |
 
-Your plan (Essential) allows 5 indicators per chart, so all five fit.
+Your plan (Essential) allows 5 indicators per chart. **SN1 is a sixth script, so it replaces one** — the Scalper is
+the natural one to remove (see `XAUUSD_sniper_rulebook_SN1.md` §16.6 for every Essential and Pine limit it was built to).
 
-> **Not compiled here.** TradingView's Pine Editor is the only compiler. All five files passed a syntax parse and
+> **Not compiled here.** TradingView's Pine Editor is the only compiler. All six files passed a syntax parse and
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
@@ -27,8 +29,15 @@ at Razor cost), but only its entry time window passed the both-periods rule as a
 **SN-15** (15m, H1 trend, sweep → reclaim → BOS → higher low → trigger, 07:00–21:00 PHT now), averaged +0.18 R a
 trade over 745 trades after costs, about 3 signals a month; 5 minutes was not distinguishable from zero and 1 minute
 lost. No automatic "close now" exit beat holding, so they are warnings with the measured chance of still reaching
-the target. At a $60 balance and 1 % risk every signal is SKIP (today's stops are about $39–44 per 0.01 lot). The Pine
-script is specified (§16) but not written yet; it would take one of the five indicator slots.
+the target. At a $60 balance and 1 % risk every signal is SKIP (today's stops are about $39–44 per 0.01 lot).
+
+**Script (7 Dec 2026): `dist/essential/XAU_SN1_Sniper.pine`.** Put it on a **15m** XAUUSD chart (Pepperstone's feed is
+closest to your MT5 prices) in place of the Scalper. Type your balance in its settings; with $60 every signal shows as
+a grey SKIP paper trade, which is a free forward test. Create one alert on it with "Any alert() function call".
+Size: about 16,600 of the 100,256 compiled tokens, main body 1,575 tokens, no `request.*` calls. A Python copy of the
+script's logic gave the same trades as the backtest engine (15m 102 / 102, 5m 308 / 308 on Dec 2023 → Dec 2026
+candles; `research/sn1_port_check.py`). It is not compiled here: if TradingView shows a red error, send the whole
+line with its number.
 
 ## r15 in short — 14 older years tested (Kaggle): the default signals lost money in every year
 

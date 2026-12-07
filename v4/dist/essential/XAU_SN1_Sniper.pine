@@ -1,0 +1,549 @@
+//@version=6
+indicator("XAU SN1 · Sniper v1.0-r1", "SN1", overlay = true, max_lines_count = 500, max_labels_count = 500, max_boxes_count = 50, max_bars_back = 150)
+
+// XAU SN1 · Sniper — rulebook v4/XAUUSD_sniper_rulebook_SN1.md (rule IDs SN1-xxx).
+// Setup: H1 trend → sweep of a confirmed swing point → close back over it → BOS (close beyond the lower high) →
+// higher low → trigger (close beyond the highest high since the BOS) → entry at that close, stop = sweep extreme
+// − 0.25 ATR, target 3R, exit at the gold day's last candle. Entry window 18:00–08:00 New York.
+// Signals on the 15-minute chart (SN-15) and, as practice, on the 5-minute chart (SN-5). Nothing else.
+// Tested on 21 years of gold (research/reports/sp2_retest.md). A past average is not a promise.
+// No repainting: every state change happens at a candle's close; H1 / H4 / D1 are built from the chart's own
+// candles in New York time (no request.security); swing points are used only after they are confirmed.
+
+// ── inputs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const string GA = "1 · Account (Pepperstone Razor)"
+float  balance = input.float(60.0, "Balance ($)", minval = 1.0, step = 1.0, group = GA, tooltip = "Type your balance. The lot size and SKIP use it (SN1-090).")
+float  riskPct = input.float(1.0, "Risk per trade (%)", minval = 0.1, maxval = 1.0, step = 0.1, group = GA, tooltip = "Your rule: at most 1 %.")
+float  costUsd = input.float(0.30, "Cost per ounce, round trip ($)", minval = 0.0, step = 0.01, group = GA, tooltip = "Razor: raw spread about $0.23 + commission $3.50 per lot per side ($0.07 per ounce). The tests used $0.30.")
+float  ozLot   = input.float(100.0, "Ounces in 1.00 lot", minval = 1.0, group = GA)
+float  minLot  = input.float(0.01, "Minimum lot (= lot step)", minval = 0.01, step = 0.01, group = GA)
+bool   paperOn = input.bool(true, "Draw SKIP signals as paper trades", group = GA, tooltip = "SKIP = 0.01 lot would risk more than your risk %. The paper trade shows what the signal did, so you can forward-test without money (SN1-093).")
+float  dayLim  = input.float(0.0, "Daily loss limit in R (0 = off) · NOT TESTED", minval = 0.0, step = 0.5, group = GA, tooltip = "After this loss today, new signals are drawn as paper only. Counts every signal, paper included.")
+float  wkLim   = input.float(0.0, "Weekly loss limit in R (0 = off) · NOT TESTED", minval = 0.0, step = 0.5, group = GA)
+
+const string GS = "2 · Signals"
+bool   consOn  = input.bool(false, "Conservative: only when H4 agrees AND EMA 9>21>50 at the BOS", group = GS, tooltip = "Tested: SP2-A without its volume filter, +0.336 / +0.257 R in the two test periods, about 1 signal a month (SN1-009).")
+bool   winOn   = input.bool(true, "Entry window 18:00–08:00 New York (tested gate)", group = GS, tooltip = "07:00–21:00 PHT Nov–Mar, 06:00–20:00 PHT Mar–Nov. Turning it off is untested: New York entries averaged below zero (SN1-081).")
+bool   sleepOn = input.bool(false, "Close at 12:00 New York (sleep close)", group = GS, tooltip = "01:00 PHT Nov–Mar. Tested: +0.177 R vs +0.182 R holding to the day's end.")
+float  beAt    = input.float(0.0, "Move stop to entry after +R (0 = off)", minval = 0.0, step = 0.5, group = GS, tooltip = "Tested at 1.5: +0.179 R vs +0.182 R holding (no gain).")
+string newsTx  = input.string("", "US news today, PHT HH:MM · NOT TESTED", group = GS, tooltip = "Example 21:30. No new entry from 15 minutes before to 30 minutes after, today only. Exiting before news was not better in the tests (43 trades).")
+bool   alOn    = input.bool(true, "Alerts: signal, SKIP, exit, warnings", group = GS, tooltip = "Create ONE alert on this script with the condition 'Any alert() function call'. Messages start with SN1.")
+
+const string GD = "3 · Display"
+bool   poolOn  = input.bool(true, "Liquidity pools (swing points not swept yet)", group = GD)
+bool   liveOn  = input.bool(true, "Live setup (sweep box, BOS level, trigger line)", group = GD)
+bool   warnOn  = input.bool(true, "Warnings during a trade", group = GD)
+bool   delOn   = input.bool(false, "Mark ended setups that gave no signal (× reason)", group = GD)
+string posSel  = input.string("Top right", "Table position", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = GD)
+
+// ── profile (tested values, SN1 §3) ────────────────────────────────────────────────────────────────────────────
+int   TF   = timeframe.isminutes ? timeframe.multiplier : 0
+bool  P15  = TF == 15
+bool  ON   = TF == 15 or TF == 5
+int   K    = P15 ? 2 : 3
+int   AGE  = P15 ? 32 : 48
+int   RCL  = P15 ? 2 : 3
+int   BOSN = P15 ? 16 : 24
+int   HLN  = P15 ? 24 : 48
+int   PBL  = P15 ? 32 : 48
+int   STL  = P15 ? 8 : 24
+float CSH  = P15 ? 0.348 : 0.303
+float CSL  = P15 ? 0.204 : 0.182
+float COV  = P15 ? 0.652 : 0.626
+
+const string NY  = "America/New_York"
+const string PHT = "Asia/Manila"
+color CUP = color.new(#26a69a, 0)
+color CDN = color.new(#ef5350, 0)
+color CGR = color.new(#9e9e9e, 0)
+color CWN = color.new(#ff9800, 0)
+
+// ── types ──────────────────────────────────────────────────────────────────────────────────────────────────────
+type Htf
+    int   key  = -1
+    float lc
+    bool  pend = false
+    float e20
+    float e50
+    int   n    = 0
+    bool  bull = false
+    bool  bear = false
+
+type Side
+    int          s
+    array<float> pl
+    array<int>   pb
+    float  lastPH
+    int    st     = 0
+    int    i0     = 0
+    float  L
+    float  X
+    float  LH
+    float  a0
+    int    down   = 0
+    bool   sec    = false
+    int    bos    = -1
+    bool   g2     = false
+    bool   g4     = false
+    float  HH
+    float  HL
+    int    hlc    = -1
+    string pbt    = ""
+    bool   clean  = false
+    bool   chopOK = false
+    bool   bbOK   = false
+    bool   open   = false
+    bool   pap    = false
+    float  E
+    float  SL
+    float  TP
+    float  R
+    int    t0     = -1
+    int    t0c    = 0
+    int    lastX  = -1
+    float  hi
+    int    hib    = 0
+    float  choch
+    bool   gave   = false
+    int    wf     = 0
+    float  tX
+    float  tHL
+    string lastW  = ""
+    float  lots   = 0.0
+    string tag    = ""
+    line   lE
+    line   lS
+    line   lT
+
+type St
+    int    day  = 0
+    float  dayR = 0.0
+    float  wkR  = 0.0
+    string ev   = "—"
+
+var St          S  = St.new()
+var Htf         H1 = Htf.new()
+var Htf         H4 = Htf.new()
+var Htf         D1 = Htf.new()
+var array<Side> SD = array.from(Side.new(1, array.new<float>(), array.new<int>()), Side.new(-1, array.new<float>(), array.new<int>()))
+var array<line> TL = array.new<line>()
+var array<line> DL = array.new<line>()
+var array<box>  DB = array.new<box>()
+
+// Warning names and their test numbers (SN1 §8, final-model trades): TP reached after it fired (%), mean final R if held,
+// mean R if closed at the warning. Order: TIME, NOON, HL, LIQ, CHOCH, RSI, STALL, GAVE, H1.
+var array<string> WN   = array.from("TP unlikely today", "12:00 New York", "close beyond the higher low", "back near the sweep extreme", "opposite CHoCH", "RSI against", "stall", "gave back after +1R", "H1 trend off")
+var array<int>    WP15 = array.from(0, 3, 3, 5, 6, 3, 9, 5, 0)
+var array<int>    WP5  = array.from(0, 5, 6, 6, 10, 11, 15, 15, 4)
+var array<float>  WH15 = array.from(0.53, 0.57, -0.61, -0.57, -0.15, -0.39, 0.23, -0.12, -0.84)
+var array<float>  WC15 = array.from(0.52, 0.56, -0.68, -0.69, -0.36, -0.51, 0.10, -0.03, -0.75)
+var array<float>  WH5  = array.from(0.59, 0.63, -0.61, -0.63, -0.27, -0.14, 0.16, 0.07, -0.69)
+var array<float>  WC5  = array.from(0.56, 0.62, -0.71, -0.75, -0.38, -0.26, 0.06, -0.05, -0.68)
+// TP probability (SN1-069): rows R to go <=1 / 1-2 / >2, columns hours left <=1 / 1-3 / 3-6 / >6; -1 = not enough data
+var array<int>    TPP15 = array.from(-1, -1, -1, 63, 0, 2, 8, 26, 0, 0, 1, 8)
+var array<int>    TPP5  = array.from(-1, -1, 33, 70, 0, 1, 8, 39, 0, 0, 1, 14)
+
+// ── clock (New York; the gold day starts at 18:00 and its last candle closes at 17:00) ────────────────────────
+int  nyMin  = hour(time, NY) * 60 + minute(time, NY)
+int  ms     = (nyMin - 1080 + 1440) % 1440
+int  msc    = ms + TF
+bool newDay = bar_index == 0 or ms < ms[1] or time - time[1] >= 72000000
+bool newWk  = newDay and (dayofweek(time, NY) == dayofweek.sunday or time - time[1] >= 129600000)
+bool lastB  = msc >= 1380
+
+// ── indicators (chart timeframe) ───────────────────────────────────────────────────────────────────────────────
+float atr = ta.atr(14)
+float e9  = ta.ema(close, 9)
+float e21 = ta.ema(close, 21)
+float e50 = ta.ema(close, 50)
+float rsi = ta.rsi(close, 14)
+[bbM, bbU, bbL] = ta.bb(close, 20, 2.0)
+float rng14 = ta.highest(high, 14) - ta.lowest(low, 14)
+float chop  = rng14 > 0 ? 100 * math.log10(math.sum(ta.tr(true), 14) / rng14) / math.log10(14) : na
+
+// swing points (SN1 §3): high[p] above each of the k highs before it and at least each of the k after it
+f_sh(int k) =>
+    bool ok = bar_index >= 2 * k
+    for j = 1 to k
+        if high[k] <= high[k + j] or high[k] < high[k - j]
+            ok := false
+    ok ? high[k] : na
+f_sl(int k) =>
+    bool ok = bar_index >= 2 * k
+    for j = 1 to k
+        if low[k] >= low[k + j] or low[k] > low[k - j]
+            ok := false
+    ok ? low[k] : na
+float shV = f_sh(K)
+float slV = f_sl(K)
+
+// news block (today only, NOT TESTED)
+float newsMin = na
+if str.length(newsTx) >= 4 and str.contains(newsTx, ":")
+    array<string> nwp = str.split(newsTx, ":")
+    newsMin := str.tonumber(nwp.get(0)) * 60 + str.tonumber(nwp.get(1))
+int  phtMin  = hour(time, PHT) * 60 + minute(time, PHT)
+bool newsBlk = not na(newsMin) and phtMin >= newsMin - 15 and phtMin <= newsMin + 30 and str.format_time(time, "yyyyMMdd", PHT) == str.format_time(timenow, "yyyyMMdd", PHT)
+
+// ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────────
+f_px(float p) => str.tostring(p, "0.00")
+f_r(float r) => (r >= 0 ? "+" : "") + str.tostring(r, "0.00") + "R"
+f_ok(bool b) => b ? "✓" : "✗"
+f_pos(string p) => p == "Top left" ? position.top_left : p == "Bottom left" ? position.bottom_left : p == "Bottom right" ? position.bottom_right : position.top_right
+
+// higher-timeframe candle closed: EMA20 / EMA50 of its closes; bull = close > EMA50 and EMA20 > EMA50
+method fin(Htf h, float c) =>
+    h.e20 := na(h.e20) ? c : h.e20 + 2.0 / 21.0 * (c - h.e20)
+    h.e50 := na(h.e50) ? c : h.e50 + 2.0 / 51.0 * (c - h.e50)
+    h.n += 1
+    h.bull := c > h.e50 and h.e20 > h.e50
+    h.bear := c < h.e50 and h.e20 < h.e50
+    h
+
+// feed one chart candle: a new block closes the previous one (gap); a candle that ends its block closes it now
+method feed(Htf h, int blk) =>
+    int key = S.day * 100 + math.floor(ms / blk)
+    if h.pend and key != h.key
+        h.fin(h.lc)
+    h.key := key
+    h.lc := close
+    bool ends = msc % blk == 0 or msc >= 1380
+    h.pend := not ends
+    if ends
+        h.fin(close)
+    h
+
+// ── trades ─────────────────────────────────────────────────────────────────────────────────────────────────────
+method shut(Side d, float px, int xb, string why) =>
+    float r = (px - d.E) / d.R - costUsd / d.R
+    S.dayR += r
+    S.wkR += r
+    d.open := false
+    d.lastX := xb
+    string sd = d.s == 1 ? "BUY" : "SELL"
+    S.ev := sd + (d.pap ? " (paper)" : "") + " closed: " + why + " " + f_r(r)
+    if not d.pap or paperOn
+        d.lE.set_x2(xb)
+        d.lS.set_x2(xb)
+        d.lT.set_x2(xb)
+        label.new(xb, d.s * px, why + " " + f_r(r), color = color.new(r > 0 ? CUP : CDN, d.pap ? 70 : 20), textcolor = color.white, style = label.style_label_left, size = size.small, tooltip = sd + (d.pap ? " paper trade" : "") + ": entry " + f_px(d.s * d.E) + ", exit " + f_px(d.s * px) + ", result " + f_r(r) + " after $" + f_px(costUsd) + " cost per ounce.")
+    if alOn and (not d.pap or paperOn)
+        alert("SN1 " + syminfo.ticker + " " + S.ev + " at " + f_px(d.s * px), alert.freq_once_per_bar_close)
+    d
+
+// warnings: each fires once per trade, at a candle close (SN1-060 … 068)
+method warn(Side d, int i, float hh, float ll, float cc) =>
+    bool fire = false
+    if i == 0
+        fire := msc >= 1320 and d.TP - cc > d.R
+    else if i == 1
+        fire := msc >= 1080 and d.t0c < 1080
+    else if i == 2
+        fire := cc < d.tHL
+    else if i == 3
+        fire := ll <= d.tX + 0.25 * d.R
+    else if i == 4
+        fire := not na(d.choch) and cc < d.choch
+    else if i == 5
+        fire := (d.s == 1 ? rsi : 100 - rsi) < 40
+    else if i == 6
+        fire := bar_index - d.hib >= STL
+    else if i == 7
+        fire := d.gave and cc <= d.E + 0.2 * d.R
+    else
+        fire := not (d.s == 1 ? H1.bull : H1.bear)
+    int bit = int(math.pow(2, i))
+    if fire and math.floor(d.wf / bit) % 2 == 0
+        d.wf += bit
+        int pc = P15 ? WP15.get(i) : WP5.get(i)
+        string nm = i == 5 ? (d.s == 1 ? "RSI < 40" : "RSI > 60") : WN.get(i)
+        d.lastW := nm
+        string tx = "⚠ " + nm + " · TP after this: " + str.tostring(pc) + "%"
+        string tip = "In the tests (" + (P15 ? "15m" : "5m") + "), trades where this fired reached the 3R target " + str.tostring(pc) + "% of the time. Holding them averaged " + f_r(P15 ? WH15.get(i) : WH5.get(i)) + ", closing here averaged " + f_r(P15 ? WC15.get(i) : WC5.get(i)) + ". A warning, not an exit: no early exit beat holding."
+        if warnOn and (not d.pap or paperOn)
+            label.new(bar_index, d.s == 1 ? high : low, tx, color = color.new(CWN, 15), textcolor = color.black, style = d.s == 1 ? label.style_label_down : label.style_label_up, size = size.tiny, tooltip = tip)
+        if alOn and warnOn and (not d.pap or paperOn)
+            alert("SN1 " + syminfo.ticker + " " + (d.s == 1 ? "BUY" : "SELL") + " warning: " + nm + " (TP after this " + str.tostring(pc) + "% in tests)", alert.freq_once_per_bar_close)
+    fire
+
+method manage(Side d, float hh, float ll, float cc, float plNow) =>
+    if d.open and bar_index > d.t0
+        if ll <= d.SL
+            d.shut(d.SL, bar_index, "STOP")
+        else if hh >= d.TP
+            d.shut(d.TP, bar_index, "TARGET")
+        else
+            if hh > d.hi
+                d.hi := hh
+                d.hib := bar_index
+            if hh >= d.E + d.R
+                d.gave := true
+            for i = 0 to 8
+                d.warn(i, hh, ll, cc)
+            if na(d.choch) and not na(plNow)
+                d.choch := plNow
+            bool slp = sleepOn and msc >= 1080 and d.t0c < 1080
+            if lastB or slp
+                d.shut(cc, bar_index, slp ? "CLOSE (12:00 NY)" : "CLOSE NOW: day end")
+            else if beAt > 0 and hh >= d.E + beAt * d.R
+                d.SL := math.max(d.SL, d.E)
+                if not d.pap or paperOn
+                    d.lS.set_y1(d.s * d.SL)
+                    d.lS.set_y2(d.s * d.SL)
+    if d.open and (not d.pap or paperOn)
+        d.lE.set_x2(bar_index)
+        d.lS.set_x2(bar_index)
+        d.lT.set_x2(bar_index)
+    d
+
+// ── setup state machine (SN1 §12), long logic on mirrored prices for shorts ────────────────────────────────────
+method del(Side d, string why) =>
+    d.st := 0
+    if delOn
+        label.new(bar_index, d.s * d.X, "× " + why, color = color.new(CGR, 100), textcolor = CGR, style = d.s == 1 ? label.style_label_up : label.style_label_down, size = size.tiny)
+    d
+
+// pullback measures at the sweep (SN1 §4): speed and candle overlap since the highest point of the look-back
+method pbm(Side d, float ll) =>
+    float p0 = -1e18
+    int off = 1
+    for j = PBL to 1
+        float hv = d.s == 1 ? high[j] : -low[j]
+        if hv > p0
+            p0 := hv
+            off := j
+    float spd = (p0 - ll) / d.a0 / math.max(1, off)
+    float sm = 0.0
+    int cnt = 0
+    for j = off - 1 to 0
+        float rg = high[j] - low[j]
+        if rg > 0
+            sm += math.max(0, math.min(high[j], high[j + 1]) - math.max(low[j], low[j + 1])) / rg
+            cnt += 1
+    float ov = cnt > 0 ? sm / cnt : na
+    d.pbt := (spd >= CSH ? "fast" : spd <= CSL ? "slow" : "medium") + (ov >= COV ? ", choppy" : "")
+    d.clean := ov < COV
+    d.chopOK := chop <= 61.8
+    d.bbOK := d.s == 1 ? low < bbL : high > bbU
+    d
+
+method trig(Side d, float cc) =>
+    string why = lastB ? "day end" : winOn and ms >= 840 ? "outside 18:00–08:00 NY" : d.open or d.lastX >= bar_index ? "trade already open" : consOn and not (d.g2 and d.g4) ? "conservative: H4 / EMA" : newsBlk ? "news block" : ""
+    string sd = d.s == 1 ? "BUY" : "SELL"
+    if why != ""
+        if delOn
+            label.new(bar_index, d.s == 1 ? low : high, "× no signal: " + why, color = color.new(CGR, 100), textcolor = CGR, style = d.s == 1 ? label.style_label_up : label.style_label_down, size = size.tiny)
+    else
+        d.E := cc
+        d.SL := d.X - 0.25 * d.a0
+        d.R := d.E - d.SL
+        d.TP := d.E + 3.0 * d.R
+        d.t0 := bar_index
+        d.t0c := msc
+        d.hi := -1e18
+        d.hib := bar_index
+        d.choch := na
+        d.gave := false
+        d.wf := 0
+        d.lastW := ""
+        d.tX := d.X
+        d.tHL := d.HL
+        d.open := true
+        float stopUsd = d.R
+        float riskUsd = balance * riskPct / 100
+        d.lots := math.floor(riskUsd / ((stopUsd + costUsd) * ozLot) / minLot + 1e-9) * minLot
+        float need = (stopUsd + costUsd) * ozLot * minLot / (riskPct / 100)
+        bool lim = (dayLim > 0 and S.dayR <= -dayLim) or (wkLim > 0 and S.wkR <= -wkLim)
+        d.pap := d.lots < minLot or lim
+        bool d1ok = (d.s == 1 ? D1.bull : D1.bear)
+        d.tag := "H4 " + f_ok(d.g2) + " · D1 " + (D1.n < 50 ? "n/a" : f_ok(d1ok)) + " · " + (d.sec ? "2nd sweep" : "A+") + " · clean " + f_ok(d.clean) + " · EMA " + f_ok(d.g4) + " · " + d.pbt
+        string head = d.pap ? "SKIP " + sd + (lim ? " · loss limit" : " · needs $" + str.tostring(need, "#,###") + " at " + str.tostring(riskPct) + "%") : sd + " " + str.tostring(d.lots, "0.00") + " lot"
+        S.ev := head + " at " + f_px(d.s * d.E)
+        string tip = sd + (P15 ? " · SN-15" : " · SN-5 PRACTICE (5m tested close to zero)") + "\nEntry " + f_px(d.s * d.E) + " · stop " + f_px(d.s * d.SL) + " ($" + f_px(stopUsd) + " per 0.01 lot) · target " + f_px(d.s * d.TP) + " (3R)\nLabels: " + d.tag + " · CHOP≤61.8 " + f_ok(d.chopOK) + " · below/above Bollinger " + f_ok(d.bbOK) + "\nTested labels (15m, with / without): H4 +0.28/+0.23 vs -0.04/+0.02 R · D1 +0.27/+0.26 vs +0.12/+0.06 · A+ +0.24/+0.22 vs +0.14/+0.05 · clean +0.30/+0.18 vs +0.01/+0.12 · EMA +0.26/+0.15 vs +0.08/+0.17 · CHOP and Bollinger: no difference.\nExit: stop, 3R target or the gold day's last candle (06:00 PHT Nov–Mar)."
+        color col = d.pap ? CGR : d.s == 1 ? CUP : CDN
+        label.new(bar_index, d.s == 1 ? low : high, head + "\n" + d.tag, color = color.new(col, d.pap ? 60 : 10), textcolor = color.white, style = d.s == 1 ? label.style_label_up : label.style_label_down, size = size.small, tooltip = tip)
+        if not d.pap or paperOn
+            string st_ = d.pap ? line.style_dotted : line.style_solid
+            d.lE := line.new(bar_index, d.s * d.E, bar_index + 1, d.s * d.E, color = color.new(col, 0), style = st_, width = 2)
+            d.lS := line.new(bar_index, d.s * d.SL, bar_index + 1, d.s * d.SL, color = color.new(CDN, d.pap ? 50 : 0), style = st_)
+            d.lT := line.new(bar_index, d.s * d.TP, bar_index + 1, d.s * d.TP, color = color.new(CUP, d.pap ? 50 : 0), style = st_)
+            TL.push(d.lE)
+            TL.push(d.lS)
+            TL.push(d.lT)
+            if TL.size() > 90
+                for q = 0 to 2
+                    TL.shift().delete()
+        if alOn
+            alert("SN1 " + syminfo.ticker + " " + S.ev + " · stop " + f_px(d.s * d.SL) + " · target " + f_px(d.s * d.TP) + " · " + d.tag, alert.freq_once_per_bar_close)
+    d
+
+method step(Side d) =>
+    float hh = d.s == 1 ? high : -low
+    float ll = d.s == 1 ? low : -high
+    float cc = d.s * close
+    float plNow = d.s == 1 ? slV : -shV
+    float phNow = d.s == 1 ? shV : -slV
+    bool  g1 = d.s == 1 ? H1.bull : H1.bear
+    d.manage(hh, ll, cc, plNow)
+    // 2 swing points: the last swing high (mirrored) and new pools
+    if not na(phNow)
+        d.lastPH := phNow
+    if not na(plNow)
+        d.pl.push(plNow)
+        d.pb.push(bar_index - K)
+    // 3 pools: drop old ones, consume every pool traded through, remember the lowest (mirrored)
+    float swept = na
+    int np = d.pl.size()
+    if np > 0
+        for q = np - 1 to 0
+            float lv = d.pl.get(q)
+            if bar_index - d.pb.get(q) > AGE
+                d.pl.remove(q)
+                d.pb.remove(q)
+            else if ll < lv
+                swept := na(swept) ? lv : math.min(swept, lv)
+                d.pl.remove(q)
+                d.pb.remove(q)
+    // 4 IDLE → SWEPT
+    if d.st == 0 and not na(swept) and g1 and not na(d.lastPH) and d.lastPH > cc
+        d.st := 1
+        d.i0 := bar_index
+        d.L := swept
+        d.X := ll
+        d.LH := d.lastPH
+        d.a0 := atr
+        d.down := 0
+        d.sec := false
+        d.bos := -1
+        d.hlc := -1
+        d.pbm(ll)
+    // 5 SWEPT / RECLAIMED
+    if d.st == 1 or d.st == 2
+        if ll < d.X
+            d.X := ll
+            if d.st == 2
+                d.sec := true
+        d.down := cc < d.L - 0.3 * d.a0 ? d.down + 1 : 0
+        if d.down >= 2
+            d.del("breakdown")
+        else
+            if d.st == 1
+                if cc > d.L
+                    d.st := 2
+                else if bar_index - d.i0 >= RCL
+                    d.del("no reclaim")
+            if d.st == 2
+                if cc > d.LH
+                    d.st := 3
+                    d.bos := bar_index
+                    d.HH := hh
+                    d.g2 := d.s == 1 ? H4.bull : H4.bear
+                    d.g4 := d.s == 1 ? e9 > e21 and e21 > e50 : e9 < e21 and e21 < e50
+                    if alOn and liveOn
+                        alert("SN1 " + syminfo.ticker + " watching " + (d.s == 1 ? "BUY" : "SELL") + ": BOS at " + f_px(close) + ", waiting for a higher low and a trigger", alert.freq_once_per_bar_close)
+                else if bar_index - d.i0 > BOSN
+                    d.del("no BOS")
+    // 6 BOS / HL_FORMED
+    if d.st == 3 or d.st == 4
+        if cc < d.X
+            d.del("failed BOS")
+        else if bar_index - d.bos > HLN
+            d.del("expired")
+        else
+            bool fire = false
+            if d.st == 4
+                if ll < d.HL
+                    d.st := 3
+                else if cc > d.HH and bar_index > d.hlc
+                    fire := true
+            if fire
+                d.st := 0
+                d.trig(cc)
+            else
+                if d.st == 3 and not na(plNow) and bar_index - K > d.bos and plNow > d.X
+                    d.st := 4
+                    d.HL := plNow
+                    d.hlc := bar_index
+                d.HH := math.max(d.HH, hh)
+    d
+
+// ── per candle, at its close ───────────────────────────────────────────────────────────────────────────────────
+if ON and barstate.isconfirmed
+    if newDay
+        S.day += 1
+        for sd in SD
+            if sd.open
+                sd.shut(sd.s * close[1], bar_index - 1, "CLOSE NOW: day end")
+            if sd.st != 0
+                sd.del("day end")
+        S.dayR := 0.0
+        if newWk
+            S.wkR := 0.0
+    H1.feed(60)
+    H4.feed(240)
+    D1.feed(1440)
+    for sd in SD
+        sd.step()
+
+// ── live drawings and table (last candle only) ─────────────────────────────────────────────────────────────────
+var table T = table.new(f_pos(posSel), 2, 9, bgcolor = color.new(chart.bg_color, 10), frame_color = color.new(chart.fg_color, 80), frame_width = 1, border_color = color.new(chart.fg_color, 90), border_width = 1)
+
+f_row(int r, string a, string b, color c) =>
+    T.cell(0, r, a, text_color = chart.fg_color, text_size = size.small, text_halign = text.align_left)
+    T.cell(1, r, b, text_color = c, text_size = size.small, text_halign = text.align_left)
+    r
+
+f_stName(int st) => st == 1 ? "swept, waiting for a close back over" : st == 2 ? "reclaimed, waiting for BOS" : st == 3 ? "BOS, waiting for a higher low" : st == 4 ? "higher low, waiting for the trigger close" : "waiting for a sweep"
+
+f_live() =>
+    for x in DL
+        x.delete()
+    DL.clear()
+    for b in DB
+        b.delete()
+    DB.clear()
+    for sd in SD
+        color sc = sd.s == 1 ? CUP : CDN
+        int np = sd.pl.size()
+        if poolOn and np > 0
+            for q = 0 to np - 1
+                DL.push(line.new(sd.pb.get(q), sd.s * sd.pl.get(q), bar_index + 3, sd.s * sd.pl.get(q), color = color.new(sc, 55), style = line.style_dotted))
+        if liveOn and sd.st != 0
+            DB.push(box.new(sd.i0, math.max(sd.s * sd.L, sd.s * sd.X), bar_index + 3, math.min(sd.s * sd.L, sd.s * sd.X), border_color = color.new(CWN, 40), bgcolor = color.new(CWN, 88)))
+            DL.push(line.new(sd.i0, sd.s * sd.LH, bar_index + 3, sd.s * sd.LH, color = color.new(sc, 20), style = line.style_dashed))
+            if sd.st >= 3
+                DL.push(line.new(sd.bos, sd.s * sd.HH, bar_index + 3, sd.s * sd.HH, color = color.new(CWN, 0), style = line.style_dotted, width = 2))
+    true
+
+f_table() =>
+    f_row(0, "XAU SN1 · Sniper", ON ? (P15 ? "SN-15 (15m)" : "SN-5 PRACTICE (5m)") : "signals on 15m (or 5m practice) only", ON ? chart.fg_color : CWN)
+    if ON
+        bool inWin = ms < 840
+        string ses = ms < 480 ? "Asia" : ms < 840 ? "London" : ms < 1080 ? "New York AM" : "New York PM"
+        f_row(1, "Time PHT", str.format_time(time_close, "HH:mm", PHT) + " · " + ses + " · window " + (inWin ? "OPEN" : "closed (opens 18:00 NY)") + " · day ends in " + str.tostring(math.round((1380 - msc) / 60.0, 1)) + "h", inWin ? CUP : CGR)
+        f_row(2, "Trend", "H1 " + (H1.bull ? "up" : H1.bear ? "down" : "flat") + " · H4 " + (H4.bull ? "up" : H4.bear ? "down" : "flat") + " · D1 " + (D1.n < 50 ? "n/a" : D1.bull ? "up" : D1.bear ? "down" : "flat"), H1.bull ? CUP : H1.bear ? CDN : CGR)
+        string trd = ""
+        string rsk = ""
+        for sd in SD
+            bool g1 = sd.s == 1 ? H1.bull : H1.bear
+            f_row(sd.s == 1 ? 3 : 4, sd.s == 1 ? "BUY setup" : "SELL setup", sd.st == 0 ? (g1 ? "waiting for a sweep" : "off (H1 not " + (sd.s == 1 ? "up)" : "down)")) : f_stName(sd.st) + (sd.st >= 3 ? " · H4 " + f_ok(sd.g2) + " EMA " + f_ok(sd.g4) : ""), sd.st >= 3 ? CWN : CGR)
+            if sd.open
+                float cc = sd.s * close
+                float hl = (1380 - msc) / 60.0
+                float togo = (sd.TP - cc) / sd.R
+                int a = togo <= 1 ? 0 : togo <= 2 ? 1 : 2
+                int b = hl <= 1 ? 0 : hl <= 3 ? 1 : hl <= 6 ? 2 : 3
+                int p = P15 ? TPP15.get(a * 4 + b) : TPP5.get(a * 4 + b)
+                trd += (trd == "" ? "" : "\n") + (sd.s == 1 ? "BUY" : "SELL") + (sd.pap ? " (paper)" : "") + " " + f_px(sd.s * sd.E) + " · SL " + f_px(sd.s * sd.SL) + " · TP " + f_px(sd.s * sd.TP) + "\n" + f_r((cc - sd.E) / sd.R) + " now · TP chance " + (p < 0 ? "n/a" : str.tostring(p) + "%") + " · " + str.tostring(math.round(hl, 1)) + "h left" + (sd.lastW == "" ? "" : " · ⚠ " + sd.lastW)
+                rsk += (rsk == "" ? "" : "\n") + (sd.pap ? "SKIP" : str.tostring(sd.lots, "0.00") + " lot") + " · stop $" + f_px(sd.R) + " per 0.01 lot"
+        float maxStop = balance * riskPct / 100 / (ozLot * minLot) - costUsd
+        f_row(5, "Trade", trd == "" ? "none" : trd, trd == "" ? CGR : chart.fg_color)
+        f_row(6, "Risk", (rsk == "" ? "no trade" : rsk) + "\n" + str.tostring(riskPct) + "% of $" + str.tostring(balance, "#,###.##") + " = $" + f_px(balance * riskPct / 100) + " · " + str.tostring(minLot, "0.00") + " lot fits a stop up to $" + f_px(math.max(0, maxStop)), CGR)
+        f_row(7, "Today / week", f_r(S.dayR) + " / " + f_r(S.wkR) + " (incl. paper) · last: " + S.ev, CGR)
+        f_row(8, "Tested", P15 ? "+0.18R a trade after costs, 47% won, ~3 a month (2004–2026). Not a promise." : "5m: +0.065R a trade, range includes 0. Practice only.", CGR)
+    true
+
+if barstate.islast
+    if ON
+        f_live()
+    f_table()

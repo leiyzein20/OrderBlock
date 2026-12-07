@@ -537,7 +537,8 @@ from confirmed swing points, delete a drawing when it becomes invalid.
 
 ## 16. Pine Script v6 specification (SN1-120 … 139)
 
-**Not written yet** (Addendum P allowed no script changes). This is the specification for the next step.
+**Written (7 Dec 2026):** `dist/essential/XAU_SN1_Sniper.pine`, *XAU SN1 · Sniper v1.0-r1*. The specification
+below is kept as written; §16.6 lists the limits it was built to and §16.7 the few places where the script differs.
 
 ### 16.1 Where it fits on TradingView Essential
 
@@ -602,6 +603,38 @@ group "Display"
 | SN1-137 | Alerts with `alert(..., alert.freq_once_per_bar_close)`, one per event: SN1 BUY / SELL, SN1 SKIP, SN1 STOP / TARGET / CLOSE NOW, SN1 warning (optional), SN1 watching (BOS reached, optional). One TradingView alert ("any alert() function call") covers them all. |
 | SN1-138 | Repainting test (must pass): signals are created only at candle close; no `request.security`, no `varip`, no intrabar logic; swing points used only after confirmation. Put it on a chart, note the marks, reload and scroll back: nothing may move or disappear except deleted setups' drawings. |
 | SN1-139 | Verification: replay 3–5 of the Feb–Dec 2026 trades in §14.3 (dates in `research/reports/sp2_retest.md`) on a 15m chart and check each state change against §12. TradingView's feed differs from the backtest feeds, so a few trades will differ; the logic must not. |
+
+### 16.6 Limits it was built to (TradingView Essential and Pine Script)
+
+| Limit | Value | SN1 |
+|---|---|---|
+| Indicators per chart (Essential) | 5 | Uses 1. Your 5 are full, so SN1 **replaces one**: the Scalper is the natural one to remove (its 1m / 5m signals are a different system and lost money on the 2010–2023 check). Keep the Map: it already draws PDH / PDL, round numbers, S/R and sessions, so SN1 does not repeat them (that saves tokens and drawings). |
+| Charts per layout (Essential) | 2 | Nothing needed: SN1 builds H1 / H4 / D1 itself, so one 15m chart is enough. |
+| Historical candles (Essential) | 10,000 | 15m ≈ 108 trading days, 5m ≈ 36. H1 trend needs ~2 days, H4 ~9 days, D1 50 days (shows "n/a" before that, always on 5m). |
+| Alerts (Essential) | 20 price + 20 technical | SN1 needs **one** alert: condition "Any alert() function call" (messages start with `SN1`). |
+| Compiled tokens (error CE10117) | 100,256 | Estimate ≈ 16,600 (repo tool `build/tools/est.py`, calibrated at 1.73 × the inlined count). |
+| Main-body size (error CE10295) | failed near 23k tokens in an earlier script | 1,575 tokens (`build/tools/mainbody.py`). |
+| Lines / labels / boxes | 500 / 500 / 500 max | Declared 500 / 500 / 50; trade lines keep the last 30 trades; old labels drop off automatically. |
+| `request.*` calls | 40 | 0 (higher timeframes built from the chart's candles). |
+| History look-back | `max_bars_back` | 150 (the pullback measure looks back up to 49 candles). |
+
+### 16.7 Where the script differs from this specification
+
+| Spec | Script | Why |
+|---|---|---|
+| `dayLossR = 2, weekLossR = 4` | 0 = off by default (NOT TESTED either way) | "Defaults = tested values": the tests ran without brakes. Type 2 / 4 to use them; they count every signal, paper included. |
+| Display: showSR, showTrend, showChannels, showRefLevels | not included | Drawn by the Map already (§15 drawings were never tested). |
+| `max_boxes_count = 500` | 50 | Only the live sweep box is drawn. |
+| News block | input "US news today, PHT HH:MM" | Today only, −15 / +30 minutes, NOT TESTED. |
+| Holiday days (no 17:00 New York candle) | the open trade is closed at the previous candle's close when the next day's first candle closes | Same price as the backtest; the alert comes at the next open. |
+
+Offline checks (7 Dec 2026): syntax parse (pynescript), names in scope, arguments, return types, shadowing, global
+assignment in functions, table indices, member names — all pass. **Not compiled**: TradingView's editor is the only
+compiler. Logic check: `research/sn1_port_check.py` runs a line-by-line Python copy of the script's per-candle logic
+(clock, in-script H1 / H4 / D1, swing points, pools, state machine, trigger reasons, exits) on the Twelve Data candles
+(Dec 2023 → 4 Dec 2026) and compares it with the engine's final model: **15m 102 / 102 trades identical, 5m 308 / 308
+identical**, H1 / H4 states and day boundaries equal on every candle. This checks the logic as written, not the
+compiled script on TradingView's feed (SN1-139 still applies).
 
 ---
 

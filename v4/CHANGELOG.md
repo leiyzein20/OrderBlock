@@ -1,5 +1,22 @@
 # Changelog
 
+## SN1 Sniper v1.0-r1 — new script `dist/essential/XAU_SN1_Sniper.pine`
+
+* The SN1 rulebook as one indicator: H1 trend → sweep of a confirmed swing point → close back over it → BOS → higher
+  low → trigger on the 15m chart (SN-15; 5m labelled practice), entry window 18:00–08:00 New York, stop = sweep
+  extreme − 0.25 ATR, target 3R, close at the gold day's last candle. Shorts are the mirror.
+* Lots from the balance input (default $60, 1 %, $0.30 Razor cost); SKIP + grey paper trade when 0.01 lot risks
+  more than that. Labels H4 / D1 / A+ / clean / EMA / pullback type; CHOP and Bollinger in the tooltip.
+* Nine warnings during a trade (each once, with its tested "TP after this" %), live TP chance in the info table,
+  optional conservative mode, sleep close, breakeven, news block and loss limits (the last three NOT TESTED).
+* Built for TradingView Essential: one indicator slot (replaces one of the five), no `request.security` (H1 / H4 / D1
+  built from the chart's candles), one alert for everything, ~16.6k of 100,256 compiled tokens (estimate), main
+  body 1,575 tokens.
+* Offline checks pass (syntax parse, names, arguments, return types, shadowing, global assignment in functions,
+  table indices, members). `research/sn1_port_check.py`: a Python copy of the script's logic matches the engine's
+  final model trade for trade (15m 102 / 102, 5m 308 / 308, Twelve Data Dec 2023 → Dec 2026).
+* Rulebook §16 now says it is written and adds §16.6 (limits) and §16.7 (differences from the spec).
+
 ## Research — SP2 re-test and sniper rulebook SN1 (no script changes)
 
 * `XAUUSD_sniper_rulebook_SN1.md`: rule IDs SN1-001 … SN1-149, results and "what failed" tables, the setup state
