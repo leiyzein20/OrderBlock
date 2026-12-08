@@ -26,7 +26,7 @@ import pandas as pd
 
 def read_dump(path):
     raw = json.load(open(path))["result"].strip().split("\n")
-    if not raw or not raw[0].startswith("datetime"):
+    if not raw or raw[0].strip() != "datetime;open;high;low;close":     # other symbols carry a volume column
         return None
     rows = [x.split(";") for x in raw[1:] if x]
     df = pd.DataFrame(rows, columns=["t", "open", "high", "low", "close"])

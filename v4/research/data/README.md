@@ -155,3 +155,23 @@ python3 tools/kaggle_merge.py --start 2004-06-01 --end 2026-02-01 -o data/kaggle
 only by `tools/session_stats.py` (`reports/session_stats.md`) and to replay the Scalper on 30 Nov – 4 Dec 2026; the
 pre-registered tests before Addendum O keep using `xauusd_m5_utc.csv`. Addenda O and P use it for "TD-new"
 (2026-02-02 → 2026-12-04, after the Kaggle data ends) and a feed check (2023-12-12 → 2026-01-30). Not committed.
+
+## gbpusd_m5_utc.csv (Addendum Q, GBPUSD study)
+
+Twelve Data GBP/USD 5-minute candles (their forex feed; no volume; the feed does not state bid, ask or mid), fetched on 2026-12-08
+with the `time_series` request in windows of 15–23 days (5,000 rows at most per request, newest first). Timestamps
+come in the account's time zone, Australia/Sydney, and are converted to UTC (DST aware; the 1-hour daylight-saving
+overlap / gap is dropped). Recent years carry thin weekend quotes; they are cut as a retail broker shows the week:
+Friday 17:00 New York to Sunday 17:00 New York. Windows that came back capped at 5,000 rows (nine in 2026, because of
+the weekend quotes) were re-fetched from their start date and merged; duplicates are dropped. Not committed; rebuild
+with:
+
+```
+python3 research/tools/fx_td_merge.py -o research/data/gbpusd_m5_utc.csv <the saved time_series dumps>
+```
+
+498,341 candles, 2020-03-18 15:05 → 2026-12-08 10:40 UTC; about 73,700 candles per full year (2021–2025), i.e.
+about 98–99 % of a 24 × 5 week. Gaps longer than 30 minutes: Christmas / New Year each year; from March 2024 the
+feed reopens on Sunday at 18:00–19:00 New York instead of 17:00 (rollover hours, never traded in the study); besides
+those, 50 holes: 35 of 35 minutes to 2 hours, 9 of 2–6 hours (largest 4 h 40 m, 2021-04-15 05:00 UTC) and 6 holiday
+closures of more than 6 hours (Christmas and New Year 2023–2026). Used only by `run_gbp.py` (`reports/gbp_study.md`).
