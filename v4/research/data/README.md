@@ -203,3 +203,12 @@ crash weeks), so tight stops are hit somewhat more often on Oanda prices. Typica
 Twelve Data years: median 5-minute range 3.3–5.6 pips in 2012–2019 (2.9–5.0 in 2021–2026), median daily range
 80–128 pips (72–113). These range checks are the only statistics computed on the Oanda data before Addendum R was
 frozen; no setup, warning or time-of-day result was looked at.
+
+## gbpusd_oanda_m1_utc.csv (Addendum S, 1-minute timeframe)
+
+The same Oanda files kept as 1-minute candles (weekend removed the same way):
+
+```
+python3 research/tools/oanda_merge.py --minutes 1 --start 2009-06-01 --end 2020-05-15 \
+    -o research/data/gbpusd_oanda_m1_utc.csv repo/pyfinancialdata/data/currencies/oanda/GBP_USD
+```

@@ -9,6 +9,7 @@ weekend as a retail broker shows it (Friday 17:00 New York to Sunday 17:00 New Y
 in New York), keep --start <= time < --end.
 
 Usage: python3 tools/oanda_merge.py --start 2005-01-01 --end 2020-03-19 -o data/gbpusd_oanda_m5_utc.csv DIR
+       python3 tools/oanda_merge.py --minutes 1 --start 2009-06-01 --end 2020-05-15 -o data/gbpusd_oanda_m1_utc.csv DIR
 """
 import argparse
 import glob
@@ -23,6 +24,7 @@ def main(argv):
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--start", default="2005-01-01")
     ap.add_argument("--end", default="2020-03-19")
+    ap.add_argument("--minutes", type=int, default=5, help="candle size; 1 = keep the 1-minute candles")
     ap.add_argument("folder")
     a = ap.parse_args(argv)
     paths = sorted(glob.glob(os.path.join(a.folder, "*", "oanda-GBP_USD-*.csv")))
@@ -37,7 +39,7 @@ def main(argv):
     df["time"] = pd.to_datetime(df["time"], utc=True)
     df = df.drop_duplicates("time", keep="last").set_index("time").sort_index()
     n1 = len(df)
-    r = df.resample("5min", label="left", closed="left")
+    r = df.resample(f"{a.minutes}min", label="left", closed="left")
     m5 = pd.DataFrame(dict(open=r["open"].first(), high=r["high"].max(), low=r["low"].min(), close=r["close"].last(),
                            volume=r["volume"].sum()))
     m5 = m5.dropna(subset=["open"])
@@ -49,7 +51,7 @@ def main(argv):
     out = m5.reset_index()
     out["time_utc"] = out["time"].dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     out[["time_utc", "open", "high", "low", "close", "volume"]].to_csv(a.out, index=False)
-    print(f"files {len(parts)}; 1-minute rows {n1:,}; 5-minute candles {len(m5):,}; {m5.index[0]} -> {m5.index[-1]}")
+    print(f"files {len(parts)}; 1-minute rows {n1:,}; {a.minutes}-minute candles {len(m5):,}; {m5.index[0]} -> {m5.index[-1]}")
     d = m5.index.to_series().diff()
     nyx = m5.index.tz_convert("America/New_York")
     big = d[(d > pd.Timedelta("30min")) & ~((nyx.dayofweek == 6) & (nyx.hour == 17))]

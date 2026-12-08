@@ -828,3 +828,58 @@ otherwise it is shown as **WATCH** with its measured "still reached the target" 
 
 **$ check.** For any SIGNAL: trades a day, net $ a day and per London + NY hour at 0.04 lot, the lot needed for $5 an
 hour, and its worst drawdown in $ at that lot against a $60 balance.
+
+## Addendum S — GBPUSD on other timeframes: 1-minute, 15-minute, 30-minute, 1-hour, 4-hour, daily (frozen 2026-12-08, before any outcome statistic of this addendum)
+
+The user asks not to limit the search to 5 minutes. The same kinds of setups are written once, in bars, and run on
+every timeframe; each timeframe has its own untouched holdout, used once.
+
+**Timeframes and periods.**
+* **1 m** — Oanda 1-minute candles only (Twelve Data's 1-minute history starts 2020-04-07 and would take about 500
+  requests): design 2010-01-01 → 2014-12-31, check 2015-01-01 → 2017-12-31, **holdout 2018-01-01 → 2020-03-18**.
+* **15 m, 30 m, 1 h** — from 5-minute candles: discovery = Twelve Data (design 2020-04-01 → 2023-06-30, check
+  2023-07-01 → 2026-12-08), **holdout = Oanda 2010-01-01 → 2020-03-18** (as Addendum R).
+* **4 h, 1 D** — from one continuous 5-minute series (Oanda to 2020-03-18 15:00 UTC, Twelve Data after, so long
+  indicators warm up): design 2006-01-01 → 2012-12-31, check 2013-01-01 → 2020-03-18, **holdout = Twelve Data
+  2020-04-01 → 2026-12-08**. 4-hour and daily candles follow the forex day (4-hour blocks from 17:00 New York; the
+  day 17:00 → 17:00 New York); 15 m / 30 m / 1 h are clock candles.
+**Higher timeframe for the trend filter:** 1 m → 15 m, 15 m → 1 h, 30 m → 4 h, 1 h → 4 h, 4 h → 1 D, 1 D → weekly
+(week from Sunday 17:00 New York). Trend up = higher-timeframe close > EMA50 and EMA20 > EMA50, closed candles only.
+
+**Costs.** 0.9 pip a trade plus an **overnight swap of 0.5 pip per rollover held (three on Wednesday)**, both
+directions (assumed: Pepperstone's live GBPUSD swap could not be read; a comparison site listed −0.17 / −0.34). Stress:
+1.5 pip a trade and 1.0 pip a night.
+
+**Common rules.** Entry at the signal candle's close; stop never closer than 3 pips; stop counted first; one trade at
+a time per family and side. Timeframes up to 1 h: no entry on candles opening 16:00–19:00 New York or on Friday from
+15:00 New York; trades are closed at the last candle before a gap of more than 2 hours (weekend). 4 h and 1 D: trades
+may be held over weekends (closed only before a gap of more than 4 days).
+
+**Families (long rules; shorts mirrored).**
+* **T1 PULLBACK** — higher-timeframe trend up; EMA21 > EMA50; a low ≤ EMA21 within the last 3 candles; close > the
+  previous candle's high and > EMA21. Stop = lowest low of 4 candles − 0.1·ATR(14). Target 1.5R or 2R; time stop 12 candles.
+* **T2 DONCHIAN BREAKOUT (trend following)** — higher-timeframe trend up; close > highest high of the previous 20
+  candles. Stop = entry − 2·ATR. Exit variants: (a) trailing: the first close below the lowest low of the previous
+  10 candles (maximum 200 candles); (b) target 3R, time stop 50 candles.
+* **T3 FAKEOUT FADE** — a close above the previous 20-candle high, then within 3 candles a close back below that
+  level → short. Stop = highest high since the break + 0.1·ATR. Target 1.5R or 2R; time stop 12 candles.
+* **T4 BAND FADE** — previous close below the lower Bollinger band (20, 2), this close back above it → long. Stop =
+  lowest low of 3 candles − 0.1·ATR. Target = the middle band (skipped if less than 0.5R away); time stop 12 candles.
+* **T5 MOVING-AVERAGE CROSS (1 h, 4 h, 1 D only)** — EMA50 crosses above EMA200 → long. Stop = 3·ATR. Exit at the
+  close when EMA50 crosses back below EMA200 (maximum 500 candles).
+
+**Random baseline:** random candles in the same period, session, side and (T1, T2) trend state; stops in ATR units
+and targets in R drawn from the family's own trades; the same exit rule; 20 per trade; seed 20261208.
+
+**Choice of variant (discovery only):** per family and timeframe, the variant with the highest min(design, check)
+mean R at base cost; ties → the first listed.
+
+**Discovery pass:** mean R > 0 in design and in check with at least 100 trades each (4 h: 50; 1 D: 25); check t
+against random ≥ 2.0; discovery mean R ≥ 0 at stress cost.
+
+**Holdout pass (once):** mean R > 0 with t against zero ≥ 2.6; mean R ≥ 0 at stress cost; mean R > 0 in at least
+60 % of the calendar years in the holdout that have trades.
+
+**Decision:** SIGNAL = discovery pass and holdout pass. A SIGNAL is built into a script for its own timeframe, with
+its lot shown against the $60 balance (0.01 lot = $0.10 a pip is the smallest size); everything else is reported
+and stays out of the scripts (or practice only). Nothing is re-tuned after the holdout.
