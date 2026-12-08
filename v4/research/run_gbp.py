@@ -709,7 +709,7 @@ def _f(x, nd=3, sign=True):
 
 
 def _pht(ny):
-    return f"{(ny + 12) % 24:02d}–{(ny + 13) % 24:02d}"
+    return f"{(ny + 12) % 24:02d}:00 / {(ny + 13) % 24:02d}:00"
 
 
 def write_md(res, path):
@@ -725,7 +725,8 @@ def write_md(res, path):
       "`prereg_v4.md` Addendum Q before any result was seen; nothing below was tuned after the results.")
     a("")
     a("Times: New York (NY) clock. Philippine time (PHT) = NY + 12 h from mid-March to early November (US summer time), "
-      "NY + 13 h in the northern winter. Tables give PHT as summer–winter.")
+      "NY + 13 h in the northern winter (now, early November to mid-March). The hourly table gives the PHT start of each "
+      "hour as summer / winter.")
     a("")
     a("## Verdict")
     a("")
@@ -755,7 +756,7 @@ def write_md(res, path):
     a("A *perfect trade* is the best move from the hour's open in either direction, with hindsight, minus the 0.9-pip cost "
       f"— the most any entry at the open could have made. $5 at {LOT} lot = 12.5 pips; $10 = 25 pips.")
     a("")
-    a("| NY hour | PHT | median range (pips) | range ≥ 12.5 | range ≥ 25 | perfect ≥ 12.5 | perfect ≥ 25 | median open→close (pips) |")
+    a("| NY hour | PHT start (summer / winter) | median range (pips) | range ≥ 12.5 | range ≥ 25 | perfect ≥ 12.5 | perfect ≥ 25 | median open→close (pips) |")
     a("|---|---|---|---|---|---|---|---|")
     for h in q0["hours"]:
         a(f"| {h['ny']:02d}:00 | {_pht(h['ny'])} | {h['med_range']:.1f} | {100 * h['p125']:.0f} % | {100 * h['p25']:.0f} % | "
@@ -789,13 +790,14 @@ def write_md(res, path):
     a("")
     a("### Fakeouts (a close beyond the level, then a close back inside within 6 candles = 30 minutes)")
     a("")
-    a("| level | period | breaks | fakeout rate | median / 75th-percentile extension beyond the level (pips) |")
+    a("| level | period | breaks | fakeout rate | failed breaks: median / 75th-percentile push beyond the level (pips) |")
     a("|---|---|---|---|---|")
     for t in q0["fakeouts"]["table"]:
         a(f"| {t['kind']} | {t['per']} | {t['n']:,} | {100 * t['fake_rate']:.0f} % | {t['ext_med']:.1f} / {t['ext_p75']:.1f} |")
     a("")
     a("About 6 in 10 breaks of a 2-hour high/low, the Asian range, the previous day's high/low or a 00/50 round number "
-      "closed back inside within 30 minutes, in every session, and the typical push beyond the level was only 3–6 pips. "
+      "closed back inside within 30 minutes, in every main session; the breaks that failed went only 3–6 pips beyond "
+      "the level (median) before coming back. "
       "Most 'breakouts' on GBPUSD 5-minute charts are fakeouts.")
     a("")
     a("## Q1 Breakout warning (squeeze)")

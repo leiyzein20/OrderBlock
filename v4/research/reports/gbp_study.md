@@ -2,7 +2,7 @@
 
 Data: Twelve Data GBP/USD 5-minute candles, 2020-03-18 → 2026-12-08 (498,341 candles, weekend removed; see `data/README.md`). Design period 2020-04-01 → 2023-06-30, check period 2023-07-01 → 2026-12-08. Cost 0.9 pip a trade (Pepperstone Razor: about 0.2 pip spread + $7 a lot round-trip commission = 0.7 pip); stress cost 1.5 pip. Money at 0.04 lot: 1 pip = $0.40. Rules frozen in `prereg_v4.md` Addendum Q before any result was seen; nothing below was tuned after the results.
 
-Times: New York (NY) clock. Philippine time (PHT) = NY + 12 h from mid-March to early November (US summer time), NY + 13 h in the northern winter. Tables give PHT as summer–winter.
+Times: New York (NY) clock. Philippine time (PHT) = NY + 12 h from mid-March to early November (US summer time), NY + 13 h in the northern winter (now, early November to mid-March). The hourly table gives the PHT start of each hour as summer / winter.
 
 ## Verdict
 
@@ -18,32 +18,32 @@ Median daily range 88 pips; median Asian range (19:00–02:00 NY) 28 pips.
 
 A *perfect trade* is the best move from the hour's open in either direction, with hindsight, minus the 0.9-pip cost — the most any entry at the open could have made. $5 at 0.04 lot = 12.5 pips; $10 = 25 pips.
 
-| NY hour | PHT | median range (pips) | range ≥ 12.5 | range ≥ 25 | perfect ≥ 12.5 | perfect ≥ 25 | median open→close (pips) |
+| NY hour | PHT start (summer / winter) | median range (pips) | range ≥ 12.5 | range ≥ 25 | perfect ≥ 12.5 | perfect ≥ 25 | median open→close (pips) |
 |---|---|---|---|---|---|---|---|
-| 00:00 | 12–13 | 9.0 | 22 % | 2 % | 12 % | 1 % | 4.0 |
-| 01:00 | 13–14 | 11.5 | 43 % | 6 % | 23 % | 3 % | 5.0 |
-| 02:00 | 14–15 | 19.0 | 82 % | 28 % | 58 % | 16 % | 8.8 |
-| 03:00 | 15–16 | 22.5 | 91 % | 41 % | 70 % | 23 % | 10.0 |
-| 04:00 | 16–17 | 21.0 | 88 % | 35 % | 64 % | 20 % | 9.0 |
-| 05:00 | 17–18 | 18.5 | 80 % | 26 % | 55 % | 15 % | 8.0 |
-| 06:00 | 18–19 | 18.5 | 80 % | 26 % | 55 % | 14 % | 8.0 |
-| 07:00 | 19–20 | 19.0 | 82 % | 28 % | 57 % | 16 % | 8.1 |
-| 08:00 | 20–21 | 25.0 | 92 % | 49 % | 73 % | 30 % | 11.0 |
-| 09:00 | 21–22 | 25.5 | 94 % | 51 % | 75 % | 32 % | 11.0 |
-| 10:00 | 22–23 | 28.0 | 96 % | 59 % | 82 % | 38 % | 12.0 |
-| 11:00 | 23–00 | 21.0 | 88 % | 34 % | 65 % | 19 % | 9.5 |
-| 12:00 | 00–01 | 16.5 | 72 % | 17 % | 46 % | 9 % | 7.0 |
-| 13:00 | 01–02 | 14.5 | 60 % | 11 % | 36 % | 7 % | 6.0 |
-| 14:00 | 02–03 | 13.0 | 52 % | 12 % | 31 % | 8 % | 6.0 |
-| 15:00 | 03–04 | 10.6 | 37 % | 7 % | 21 % | 4 % | 4.5 |
-| 16:00 | 04–05 | 8.5 | 22 % | 3 % | 10 % | 2 % | 3.5 |
-| 17:00 | 05–06 | 11.0 | 38 % | 3 % | 16 % | 2 % | 2.8 |
-| 18:00 | 06–07 | 8.0 | 21 % | 4 % | 13 % | 3 % | 3.5 |
-| 19:00 | 07–08 | 8.6 | 24 % | 4 % | 13 % | 3 % | 4.0 |
-| 20:00 | 08–09 | 12.5 | 48 % | 8 % | 28 % | 4 % | 5.4 |
-| 21:00 | 09–10 | 12.0 | 47 % | 7 % | 26 % | 4 % | 5.0 |
-| 22:00 | 10–11 | 10.0 | 29 % | 3 % | 15 % | 2 % | 4.5 |
-| 23:00 | 11–12 | 8.7 | 21 % | 2 % | 11 % | 1 % | 3.5 |
+| 00:00 | 12:00 / 13:00 | 9.0 | 22 % | 2 % | 12 % | 1 % | 4.0 |
+| 01:00 | 13:00 / 14:00 | 11.5 | 43 % | 6 % | 23 % | 3 % | 5.0 |
+| 02:00 | 14:00 / 15:00 | 19.0 | 82 % | 28 % | 58 % | 16 % | 8.8 |
+| 03:00 | 15:00 / 16:00 | 22.5 | 91 % | 41 % | 70 % | 23 % | 10.0 |
+| 04:00 | 16:00 / 17:00 | 21.0 | 88 % | 35 % | 64 % | 20 % | 9.0 |
+| 05:00 | 17:00 / 18:00 | 18.5 | 80 % | 26 % | 55 % | 15 % | 8.0 |
+| 06:00 | 18:00 / 19:00 | 18.5 | 80 % | 26 % | 55 % | 14 % | 8.0 |
+| 07:00 | 19:00 / 20:00 | 19.0 | 82 % | 28 % | 57 % | 16 % | 8.1 |
+| 08:00 | 20:00 / 21:00 | 25.0 | 92 % | 49 % | 73 % | 30 % | 11.0 |
+| 09:00 | 21:00 / 22:00 | 25.5 | 94 % | 51 % | 75 % | 32 % | 11.0 |
+| 10:00 | 22:00 / 23:00 | 28.0 | 96 % | 59 % | 82 % | 38 % | 12.0 |
+| 11:00 | 23:00 / 00:00 | 21.0 | 88 % | 34 % | 65 % | 19 % | 9.5 |
+| 12:00 | 00:00 / 01:00 | 16.5 | 72 % | 17 % | 46 % | 9 % | 7.0 |
+| 13:00 | 01:00 / 02:00 | 14.5 | 60 % | 11 % | 36 % | 7 % | 6.0 |
+| 14:00 | 02:00 / 03:00 | 13.0 | 52 % | 12 % | 31 % | 8 % | 6.0 |
+| 15:00 | 03:00 / 04:00 | 10.6 | 37 % | 7 % | 21 % | 4 % | 4.5 |
+| 16:00 | 04:00 / 05:00 | 8.5 | 22 % | 3 % | 10 % | 2 % | 3.5 |
+| 17:00 | 05:00 / 06:00 | 11.0 | 38 % | 3 % | 16 % | 2 % | 2.8 |
+| 18:00 | 06:00 / 07:00 | 8.0 | 21 % | 4 % | 13 % | 3 % | 3.5 |
+| 19:00 | 07:00 / 08:00 | 8.6 | 24 % | 4 % | 13 % | 3 % | 4.0 |
+| 20:00 | 08:00 / 09:00 | 12.5 | 48 % | 8 % | 28 % | 4 % | 5.4 |
+| 21:00 | 09:00 / 10:00 | 12.0 | 47 % | 7 % | 26 % | 4 % | 5.0 |
+| 22:00 | 10:00 / 11:00 | 10.0 | 29 % | 3 % | 15 % | 2 % | 4.5 |
+| 23:00 | 11:00 / 12:00 | 8.7 | 21 % | 2 % | 11 % | 1 % | 3.5 |
 
 London + New York window (02:00–12:00 NY = 14:00–24:00 PHT in summer, 15:00–01:00 in winter): median hourly range 21.5 pips; a perfect trade reached 12.5 pips ($5) in 65 % of hours and 25 pips ($10) in 22 % of hours.
 
@@ -62,7 +62,7 @@ London (02:00–08:00 NY) vs the Asian range, 1739 days: broke only the Asian hi
 
 ### Fakeouts (a close beyond the level, then a close back inside within 6 candles = 30 minutes)
 
-| level | period | breaks | fakeout rate | median / 75th-percentile extension beyond the level (pips) |
+| level | period | breaks | fakeout rate | failed breaks: median / 75th-percentile push beyond the level (pips) |
 |---|---|---|---|---|
 | 2-hour H/L | check | 18,302 | 61 % | 3.0 / 5.0 |
 | 2-hour H/L | design | 16,814 | 62 % | 4.5 / 7.5 |
@@ -73,7 +73,7 @@ London (02:00–08:00 NY) vs the Asian range, 1739 days: broke only the Asian hi
 | Round 00/50 | check | 11,070 | 62 % | 3.5 / 6.0 |
 | Round 00/50 | design | 13,900 | 62 % | 5.0 / 8.5 |
 
-About 6 in 10 breaks of a 2-hour high/low, the Asian range, the previous day's high/low or a 00/50 round number closed back inside within 30 minutes, in every session, and the typical push beyond the level was only 3–6 pips. Most 'breakouts' on GBPUSD 5-minute charts are fakeouts.
+About 6 in 10 breaks of a 2-hour high/low, the Asian range, the previous day's high/low or a 00/50 round number closed back inside within 30 minutes, in every main session; the breaks that failed went only 3–6 pips beyond the level (median) before coming back. Most 'breakouts' on GBPUSD 5-minute charts are fakeouts.
 
 ## Q1 Breakout warning (squeeze)
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## GBPUSD Map v1.0 and Signals v1.0 — new scripts; Addendum Q study
+
+* `dist/essential/GBP_Map.pine` (GBPUSD 5-minute, context only): session colours and start labels in PHT (worked out
+  from the date, so summer and winter are both right), Asian range box, previous day high / low, 2-hour high / low,
+  00 / 50 round numbers, a break-watch label on the first London break of the Asian range or the previous day's
+  high / low ("6 in 10 fail", updated to "→ fakeout" or "→ held 30 min" after 6 candles), optional alert (off), and a
+  table: H1 trend (EMA 20 / 50 from the chart's candles), speed now (ATR, ER), this hour's usual range and how often
+  a $5 / $10 move was possible (study numbers by New York hour), this hour so far, London vs Asia, lot in $ a pip.
+* `dist/essential/GBP_Signals.pine` (GBPUSD 5-minute, practice only): S1 pullback, S2 rally, S3 breakout, S4 retest,
+  S5 London breakout, S6 Asian-range fakeout, with the exact tested rules and the filters the gate rule adopted.
+  All **off by default** (none passed). Grey marks with stop (≥ 3 pips), 1.5R target, risk in $ and %, exits by stop,
+  target, 1-hour time stop or week end, a practice score, and a table of each setup's tested check-period result.
+* Both: no `request.*` calls; Map about 2,900 and Signals about 1,900 estimated tokens. Offline checks pass (syntax
+  parse, names, arguments, return types, shadowing, global assignment in functions, table indices); the Map's
+  hourly numbers and the Signals table were checked against `research/reports/gbp_study.json`.
+* Research: `research/run_gbp.py`, `research/reports/gbp_study.md` / `.json` (rules frozen in `research/prereg_v4.md`
+  Addendum Q; 498,341 Twelve Data GBP/USD 5-minute candles, Mar 2020 → Dec 2026). No setup passed; the squeeze
+  breakout warning failed; about 6 in 10 level breaks were fakeouts. The study's hourly table now gives PHT start
+  times as summer / winter.
+
 ## SN1 Sniper v1.0-r1 — new script `dist/essential/XAU_SN1_Sniper.pine`
 
 * The SN1 rulebook as one indicator: H1 trend → sweep of a confirmed swing point → close back over it → BOS → higher

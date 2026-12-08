@@ -1,0 +1,279 @@
+//@version=6
+indicator("GBPUSD Map v1.0", "GBP MAP", overlay = true, max_lines_count = 100, max_labels_count = 100, max_boxes_count = 10)
+
+// GBPUSD Map — what GBPUSD is doing now and how it usually moves, from 2020–2026 5-minute data
+// (research/reports/gbp_study.md, Addendum Q). No buy / sell signals in this script.
+// Shows: sessions in Philippine time, the Asian range box, the previous day's high / low, 00 / 50 round numbers,
+// the 2-hour high / low, the H1 trend, speed (ATR in pips, ER), how much this hour usually moves, and what happens
+// to breaks of key levels (about 6 in 10 closed back inside within 30 minutes in the tests).
+// The squeeze "breakout is coming" warning was tested and failed on GBPUSD, so it is not shown as a warning.
+// No repainting: levels use closed candles; the H1 trend is built from the chart's own candles (no request.security).
+
+// ── inputs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const string GA = "1 · Account"
+float  lot     = input.float(0.04, "Your lot", minval = 0.01, step = 0.01, group = GA, tooltip = "GBPUSD: 1.00 lot = $10 a pip, so 0.04 lot = $0.40 a pip.")
+float  usdPip  = input.float(10.0, "$ a pip for 1.00 lot", minval = 0.1, group = GA, tooltip = "GBPUSD on a USD account: $10.")
+float  balance = input.float(60.0, "Balance ($)", minval = 1.0, step = 1.0, group = GA)
+
+const string GD = "2 · Display"
+bool   sesOn   = input.bool(true, "Session colours and start labels (PHT)", group = GD)
+bool   asiaOn  = input.bool(true, "Asian range box (19:00–02:00 New York)", group = GD)
+bool   pdOn    = input.bool(true, "Previous day high / low (day ends 17:00 New York)", group = GD)
+bool   rndOn   = input.bool(true, "Round numbers 00 / 50 near price", group = GD)
+bool   h2On    = input.bool(true, "2-hour high / low (closed candles)", group = GD)
+bool   brkOn   = input.bool(true, "Break watch: Asian and previous-day high / low breaks, with the 30-minute result", group = GD, tooltip = "Marks the first close beyond the Asian high / low (02:00–05:00 New York) and the previous day's high / low, then writes whether price closed back inside within 6 candles (fakeout) or held. Tested rate: about 6 in 10 were fakeouts.")
+bool   alOn    = input.bool(false, "Alerts for those breaks", group = GD, tooltip = "Create ONE alert on this script with 'Any alert() function call'. Messages start with GBP MAP.")
+string posSel  = input.string("Top right", "Table position", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = GD)
+
+// ── clock (New York and Philippine time) ───────────────────────────────────────────────────────────────────────
+const string NY  = "America/New_York"
+const string PHT = "Asia/Manila"
+const float  PIP = 0.0001
+int  TF    = timeframe.isminutes ? timeframe.multiplier : 0
+int  nyH   = hour(time, NY)
+int  m     = nyH * 60 + minute(time, NY)
+int  nyW   = timestamp("UTC", year(time, NY), month(time, NY), dayofmonth(time, NY), nyH, minute(time, NY))
+int  fxDay = math.floor((nyW + 25200000) / 86400000.0)        // forex day: 17:00 New York to 17:00
+bool newDay = fxDay != fxDay[1]
+string ses  = m >= 1140 or m < 120 ? "Asia" : m < 480 ? "London" : m < 720 ? "London + New York" : m < 1020 ? "New York afternoon" : "Rollover"
+
+// ── H1 trend from the chart's candles (clock hours, closed H1 candles only) ───────────────────────────────────
+type Htf
+    float e20  = na
+    float e50  = na
+    float c    = na
+    int   key  = -1
+    bool  pend = false
+    float last = na
+
+method fin(Htf this, float c) =>
+    this.e20 := na(this.e20) ? c : this.e20 + 2.0 / 21.0 * (c - this.e20)
+    this.e50 := na(this.e50) ? c : this.e50 + 2.0 / 51.0 * (c - this.e50)
+    this.c   := c
+    this
+
+var Htf H = Htf.new()
+int hk = math.floor(time / 3600000.0)
+if H.pend and hk != H.key
+    H.fin(H.last)
+H.key  := hk
+H.last := close
+bool hEnd = time_close % 3600000 == 0
+H.pend := not hEnd
+if hEnd
+    H.fin(close)
+bool h1Up = not na(H.e50) and H.c > H.e50 and H.e20 > H.e50
+bool h1Dn = not na(H.e50) and H.c < H.e50 and H.e20 < H.e50
+
+// ── speed and consistency ──────────────────────────────────────────────────────────────────────────────────────
+float atr  = ta.atr(14)
+float den  = math.sum(math.abs(ta.change(close)), 12)
+float er12 = den > 0 ? math.abs(close - close[12]) / den : na
+// tested hour statistics (2020–2026, one-hour candles by New York hour): median range in pips, share of hours in
+// which a perfect entry at the open could make 12.5 pips ($5 at 0.04 lot) and 25 pips ($10), after 0.9-pip cost
+var array<float> HRNG = array.from(9.0, 11.5, 19.0, 22.5, 21.0, 18.5, 18.5, 19.0, 25.0, 25.5, 28.0, 21.0, 16.5, 14.5, 13.0, 10.6, 8.5, 11.0, 8.0, 8.6, 12.5, 12.0, 10.0, 8.7)
+var array<int>   HP12 = array.from(12, 23, 58, 70, 64, 55, 55, 57, 73, 75, 82, 65, 46, 36, 31, 21, 10, 16, 13, 13, 28, 26, 15, 11)
+var array<int>   HP25 = array.from(1, 3, 16, 23, 20, 15, 14, 16, 30, 32, 38, 19, 9, 7, 8, 4, 2, 2, 3, 3, 4, 4, 2, 1)
+var float hHi = na
+var float hLo = na
+int hourKey = math.floor(time / 3600000.0)
+if hourKey != hourKey[1]
+    hHi := high
+    hLo := low
+else
+    hHi := math.max(nz(hHi, high), high)
+    hLo := math.min(nz(hLo, low), low)
+
+// ── Asian range and previous day ───────────────────────────────────────────────────────────────────────────────
+var float aHi = na
+var float aLo = na
+var float dHi = na
+var float dLo = na
+var float pdh = na
+var float pdl = na
+var int   aBar = na
+var box   aBox = na
+var line  aTop = na
+var line  aBot = na
+var line  pdhL = na
+var line  pdlL = na
+var label pdhT = na
+var label pdlT = na
+color CAS = color.new(#7e57c2, 0)
+color CPD = color.new(#ff9800, 0)
+if newDay
+    pdh := dHi
+    pdl := dLo
+    dHi := high
+    dLo := low
+    aHi := na
+    aLo := na
+    aBar := na
+    if pdOn and not na(pdh)
+        line.delete(pdhL)
+        line.delete(pdlL)
+        label.delete(pdhT)
+        label.delete(pdlT)
+        pdhL := line.new(bar_index, pdh, bar_index, pdh, color = CPD, style = line.style_dashed, width = 1)
+        pdlL := line.new(bar_index, pdl, bar_index, pdl, color = CPD, style = line.style_dashed, width = 1)
+        pdhT := label.new(bar_index, pdh, "PDH", style = label.style_label_left, color = color(na), textcolor = CPD, size = size.tiny)
+        pdlT := label.new(bar_index, pdl, "PDL", style = label.style_label_left, color = color(na), textcolor = CPD, size = size.tiny)
+else
+    dHi := na(dHi) ? high : math.max(dHi, high)
+    dLo := na(dLo) ? low : math.min(dLo, low)
+if pdOn and not na(pdhL)
+    line.set_x2(pdhL, bar_index)
+    line.set_x2(pdlL, bar_index)
+    label.set_x(pdhT, bar_index + 2)
+    label.set_x(pdlT, bar_index + 2)
+bool asia = m >= 1140 or m < 120
+if asia
+    if na(aHi)
+        aBar := bar_index
+        aHi := high
+        aLo := low
+        if asiaOn
+            box.delete(aBox)
+            line.delete(aTop)
+            line.delete(aBot)
+            aBox := box.new(bar_index, high, bar_index, low, border_color = color.new(#7e57c2, 40), bgcolor = color.new(#7e57c2, 90), text = "Asia", text_size = size.tiny, text_color = color.new(#7e57c2, 30), text_halign = text.align_left, text_valign = text.align_top)
+    else
+        aHi := math.max(aHi, high)
+        aLo := math.min(aLo, low)
+    if asiaOn and not na(aBox)
+        box.set_top(aBox, aHi)
+        box.set_bottom(aBox, aLo)
+        box.set_right(aBox, bar_index)
+bool aOk = not na(aHi) and m >= 120 and m < 1020
+if asiaOn and aOk and m < 720
+    if na(aTop) or line.get_y1(aTop) != aHi or m == 120
+        line.delete(aTop)
+        line.delete(aBot)
+        aTop := line.new(bar_index, aHi, bar_index, aHi, color = CAS, style = line.style_dotted)
+        aBot := line.new(bar_index, aLo, bar_index, aLo, color = CAS, style = line.style_dotted)
+    line.set_x2(aTop, bar_index)
+    line.set_x2(aBot, bar_index)
+
+// London vs the Asian range today (tested: high only 33 %, low only 33 %, both sides 32 %, neither 2 %)
+var bool tookH = false
+var bool tookL = false
+if newDay
+    tookH := false
+    tookL := false
+if aOk and m < 480
+    tookH := tookH or high > aHi
+    tookL := tookL or low < aLo
+
+// ── 2-hour high / low and round numbers ────────────────────────────────────────────────────────────────────────
+int   n2  = TF > 0 and TF <= 60 ? math.max(1, int(120 / TF)) : 24
+float h2  = ta.highest(high, n2)[1]
+float l2  = ta.lowest(low, n2)[1]
+plot(h2On ? h2 : na, "2-hour high", color.new(#90a4ae, 30), 1, plot.style_stepline)
+plot(h2On ? l2 : na, "2-hour low", color.new(#90a4ae, 30), 1, plot.style_stepline)
+var array<line>  RL = array.new<line>()
+var array<label> RT = array.new<label>()
+if rndOn and barstate.islast
+    for ln in RL
+        line.delete(ln)
+    for lb in RT
+        label.delete(lb)
+    array.clear(RL)
+    array.clear(RT)
+    float base = math.floor(close / 0.005) * 0.005
+    for k = -1 to 2
+        float lv = base + k * 0.005
+        bool big = math.abs(lv / 0.01 - math.round(lv / 0.01)) < 1e-6
+        array.push(RL, line.new(bar_index - 1, lv, bar_index, lv, extend = extend.both, color = color.new(#bdbdbd, big ? 40 : 65), style = line.style_dotted, width = big ? 2 : 1))
+        array.push(RT, label.new(bar_index + 4, lv, str.tostring(lv, "#.0000"), style = label.style_label_left, color = color(na), textcolor = color.new(#9e9e9e, 0), size = size.tiny))
+
+// ── sessions ───────────────────────────────────────────────────────────────────────────────────────────────────
+color sesCol = ses == "London" ? color.new(#2196f3, 93) : ses == "London + New York" ? color.new(#4caf50, 92) : ses == "Asia" ? color.new(#7e57c2, 96) : na
+bgcolor(sesOn ? sesCol : na, title = "Sessions")
+bool sesStart = ses != ses[1]
+if sesOn and sesStart and ses != "Rollover"
+    label.new(bar_index, high, ses + " " + str.format_time(time, "HH:mm", PHT) + " PHT", style = label.style_label_down, color = color(na), textcolor = color.new(#78909c, 0), size = size.tiny)
+
+// ── break watch: first close beyond the Asian high / low (02:00–05:00 NY) and the previous day's high / low ───
+type Brk
+    float lvl
+    int   d
+    int   b
+    label lb
+    string nm
+
+var array<Brk> BW = array.new<Brk>()
+var bool doneAH = false
+var bool doneAL = false
+var bool donePH = false
+var bool donePL = false
+if newDay
+    doneAH := false
+    doneAL := false
+    donePH := false
+    donePL := false
+// results of earlier breaks (a close back inside within 6 candles = fakeout)
+if array.size(BW) > 0
+    for i = array.size(BW) - 1 to 0
+        Brk q = array.get(BW, i)
+        bool back = q.d == 1 ? close < q.lvl : close > q.lvl
+        if bar_index > q.b and back
+            label.set_text(q.lb, q.nm + " → fakeout")
+            label.set_textcolor(q.lb, color.new(#ef5350, 0))
+            array.remove(BW, i)
+        else if bar_index - q.b >= 6
+            label.set_text(q.lb, q.nm + " → held 30 min")
+            label.set_textcolor(q.lb, color.new(#26a69a, 0))
+            array.remove(BW, i)
+newBreak(string nm, float lvl, int d) =>
+    label lb = label.new(bar_index, d == 1 ? high : low, nm + " · 6 in 10 fail", style = d == 1 ? label.style_label_down : label.style_label_up, color = color.new(#000000, 100), textcolor = color.new(#ff9800, 0), size = size.tiny)
+    if alOn
+        alert("GBP MAP: " + nm + " at " + str.tostring(lvl, "#.00000") + " — about 6 in 10 such breaks closed back inside within 30 min (2020–2026). Not a signal.", alert.freq_once_per_bar_close)
+    Brk.new(lvl, d, bar_index, lb, nm)
+bool w5 = aOk and m >= 120 and m < 300
+if brkOn and TF == 5
+    if w5 and not doneAH and close > aHi
+        doneAH := true
+        array.push(BW, newBreak("Asian high break", aHi, 1))
+    if w5 and not doneAL and close < aLo
+        doneAL := true
+        array.push(BW, newBreak("Asian low break", aLo, -1))
+    if not na(pdh) and not donePH and close > pdh
+        donePH := true
+        array.push(BW, newBreak("PDH break", pdh, 1))
+    if not na(pdl) and not donePL and close < pdl
+        donePL := true
+        array.push(BW, newBreak("PDL break", pdl, -1))
+
+// ── table ──────────────────────────────────────────────────────────────────────────────────────────────────────
+pos() =>
+    posSel == "Top right" ? position.top_right : posSel == "Bottom right" ? position.bottom_right : posSel == "Top left" ? position.top_left : position.bottom_left
+var table T = table.new(pos(), 2, 12, bgcolor = color.new(#131722, 10), border_color = color.new(#363a45, 0), border_width = 1)
+color CTX = color.new(#d1d4dc, 0)
+color CMU = color.new(#9598a1, 0)
+color CWN = color.new(#ff9800, 0)
+cell(int r, string a, string b, color cb) =>
+    table.cell(T, 0, r, a, text_color = CMU, text_size = size.small, text_halign = text.align_left)
+    table.cell(T, 1, r, b, text_color = cb, text_size = size.small, text_halign = text.align_left)
+if barstate.islast
+    float pipUsd = lot * usdPip
+    int hrN = nyH % 24
+    float typ = array.get(HRNG, hrN)
+    float sofar = (hHi - hLo) / PIP
+    string spd = atr / PIP >= 6 ? "fast" : atr / PIP >= 4 ? "normal" : "slow"
+    string cons = na(er12) ? "–" : er12 >= 0.30 ? "steady (one way)" : "choppy (back and forth)"
+    string lva = not aOk ? "Asian range not finished" : tookH and tookL ? "took BOTH sides" : tookH ? "took the Asian HIGH" : tookL ? "took the Asian LOW" : m < 480 ? "inside the Asian range so far" : "stayed inside"
+    cell(0, "GBPUSD Map", str.format_time(timenow, "HH:mm", PHT) + " PHT", CTX)
+    int po = (hour(time, PHT) - nyH + 24) % 24                    // 12 in US summer time, 13 in winter
+    int s0 = ses == "Asia" ? 19 : ses == "London" ? 2 : ses == "London + New York" ? 8 : ses == "New York afternoon" ? 12 : 17
+    int s1 = ses == "Asia" ? 2 : ses == "London" ? 8 : ses == "London + New York" ? 12 : ses == "New York afternoon" ? 17 : 19
+    cell(1, "Session", ses + " (PHT " + str.tostring((s0 + po) % 24, "00") + ":00–" + str.tostring((s1 + po) % 24, "00") + ":00)", CTX)
+    cell(2, "H1 trend (EMA 20 / 50)", h1Up ? "UP" : h1Dn ? "DOWN" : "mixed", h1Up ? color.new(#26a69a, 0) : h1Dn ? color.new(#ef5350, 0) : CMU)
+    cell(3, "Speed now", str.tostring(atr / PIP, "#.0") + " pips a candle (ATR) · " + spd + " · ER " + str.tostring(er12, "#.00") + " " + cons, CTX)
+    cell(4, "This hour usually", str.tostring(typ, "#.0") + " pips range · $5 move possible " + str.tostring(array.get(HP12, hrN)) + " % · $10 " + str.tostring(array.get(HP25, hrN)) + " % of hours", CTX)
+    cell(5, "This hour so far", str.tostring(sofar, "#.0") + " pips (" + str.tostring(sofar / typ * 100, "#") + " % of usual)", CTX)
+    cell(6, "Asian range today", aOk ? str.tostring((aHi - aLo) / PIP, "#.0") + " pips" : "building", CTX)
+    cell(7, "London vs Asia", lva + " (both sides on 32 % of days)", CTX)
+    cell(8, "Breaks (tested)", "about 6 in 10 breaks of the 2-h, Asian, previous-day high / low and 00 / 50 closed back inside within 30 min", CWN)
+    cell(9, "Squeeze", "tested: NOT a breakout warning on GBPUSD (big moves were less likely after it; direction 50 / 50)", CMU)
+    cell(10, "Your lot", str.tostring(lot, "#.00") + " = $" + str.tostring(pipUsd, "#.00") + " a pip · 20-pip stop = $" + str.tostring(20 * pipUsd, "#.00") + " (" + str.tostring(20 * pipUsd / balance * 100, "#.0") + " % of $" + str.tostring(balance, "#") + ")", CTX)
+    cell(11, "Chart", TF == 5 ? "5-minute: everything on" : "break watch needs the 5-minute chart", TF == 5 ? CMU : CWN)

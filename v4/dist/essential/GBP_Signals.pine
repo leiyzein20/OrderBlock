@@ -1,0 +1,302 @@
+//@version=6
+indicator("GBPUSD Signals v1.0 · practice only", "GBP SIG", overlay = true, max_lines_count = 300, max_labels_count = 300, max_bars_back = 100)
+
+// GBPUSD Signals — the six scalp setups tested in research/reports/gbp_study.md (Addendum Q, GBPUSD 5-minute
+// candles 2020-03 → 2026-12, cost 0.9 pip, design period → 2023-06, check period 2023-07 → 2026-12).
+// RESULT: NO SETUP PASSED. Every setup lost money after costs in both periods and was not better than random
+// entries, so by the frozen rule there are no BUY / SELL signals here — only grey PRACTICE marks, all OFF by default.
+// Turn one on to watch it on a demo account (forward test). Each mark shows its stop, target and $ risk at your lot,
+// then its result (stop / target / time) and a running practice score. The rules are the tested ones.
+// 5-minute GBPUSD chart only. No repainting: everything happens at a candle's close; the H1 trend is built from
+// the chart's own candles (clock hours, closed H1 candles only).
+
+// ── inputs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const string GA = "1 · Account (Pepperstone Razor)"
+float  balance = input.float(60.0, "Balance ($)", minval = 1.0, step = 1.0, group = GA)
+float  lot     = input.float(0.04, "Your lot", minval = 0.01, step = 0.01, group = GA, tooltip = "GBPUSD: 1.00 lot = $10 a pip, so 0.04 lot = $0.40 a pip.")
+float  usdPip  = input.float(10.0, "$ a pip for 1.00 lot", minval = 0.1, group = GA, tooltip = "GBPUSD on a USD account: $10.")
+float  costPip = input.float(0.9, "Cost a trade (pips)", minval = 0.0, step = 0.1, group = GA, tooltip = "Razor: about 0.2 pip spread + $7 a lot round trip (0.7 pip). The tests used 0.9; the practice score subtracts it.")
+
+const string GS = "2 · Practice setups (none passed the test)"
+bool   on1 = input.bool(false, "S1 Pullback to EMA 21 · fast market · 02:00–12:00 NY", group = GS, tooltip = "H1 trend up, EMA21 > EMA50, a low touched EMA21 in the last 3 candles, close above the previous high and EMA21; filters adopted by the test: last 3 candles' range ≥ 1.5 ATR and 02:00–12:00 New York (14:00–24:00 PHT summer, 15:00–01:00 winter). Stop: lowest low of 4 candles − 0.1 ATR. Tested 2023–26: −0.12 R a trade after costs, 41 % wins, about 2.9 a day.")
+bool   on2 = input.bool(false, "S2 Rally candle · 02:00–12:00 NY", group = GS, tooltip = "H1 trend up, body ≥ ATR, close in the top quarter of the candle and above the 12-candle high. Stop: candle low − 0.1 ATR. Tested 2023–26: −0.10 R, 42 % wins, about 2.4 a day.")
+bool   on3 = input.bool(false, "S3 Breakout of the 2-hour high · 02:00–12:00 NY", group = GS, tooltip = "H1 trend up, close above the 24-candle high after 12 candles without a new 24-candle high. Stop: max(level − ATR, lowest low of 6 − 0.1 ATR). Tested 2023–26: −0.14 R, 42 % wins, about 1.1 a day.")
+bool   on4 = input.bool(false, "S4 Retest of that breakout · fast · 02:00–12:00 NY", group = GS, tooltip = "Within 12 candles after an S3 breakout of level L: low ≤ L + 0.2 ATR and close above L. Stop: low − 0.2 ATR. Tested 2023–26: −0.23 R, 39 % wins, about 0.7 a day.")
+bool   on5 = input.bool(false, "S5 London breakout of the Asian range", group = GS, tooltip = "First close beyond the Asian high (low) between 02:00 and 05:00 New York, Asian range 10–60 pips. Stop: middle of the Asian range. Exit 1.5R, stop or 12:00 New York. Tested 2023–26: −0.09 R, 40 % wins, about 1 a day.")
+bool   on6 = input.bool(false, "S6 Asian-range fakeout (stop hunt) reversal", group = GS, tooltip = "02:00–05:00 New York: price breaks 0.1 ATR below the Asian low (above the high), then a candle closes back inside within 6 candles. Stop: lowest low since the break − 0.1 ATR. Exit 1.5R, stop or 12:00 New York. Tested 2023–26: −0.20 R, 39 % wins, about 0.8 a day.")
+
+const string GD = "3 · Display"
+bool   linesOn = input.bool(true, "Stop and target lines of practice trades", group = GD)
+bool   alOn    = input.bool(false, "Alerts for practice marks", group = GD, tooltip = "Create ONE alert on this script with 'Any alert() function call'. Messages start with GBP PRACTICE.")
+string posSel  = input.string("Bottom right", "Table position", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = GD)
+
+// ── clock, indicators ──────────────────────────────────────────────────────────────────────────────────────────
+const string NY  = "America/New_York"
+const float  PIP = 0.0001
+int  TF    = timeframe.isminutes ? timeframe.multiplier : 0
+bool ON    = TF == 5
+int  m     = hour(time, NY) * 60 + minute(time, NY)
+int  nyW   = timestamp("UTC", year(time, NY), month(time, NY), dayofmonth(time, NY), hour(time, NY), minute(time, NY))
+int  fxDay = math.floor((nyW + 25200000) / 86400000.0)        // forex day: 17:00 New York to 17:00
+bool newDay  = fxDay != fxDay[1]
+bool friLate = dayofweek(time, NY) == dayofweek.friday and m >= 960
+bool weekEnd = dayofweek(time, NY) == dayofweek.friday and m >= 1015
+float atr  = ta.atr(14)
+float e21  = ta.ema(close, 21)
+float e50  = ta.ema(close, 50)
+bool okT   = ON and not friLate and not na(atr)
+bool win   = m >= 120 and m < 720
+bool fast  = ta.highest(high, 3) - ta.lowest(low, 3) >= 1.5 * atr
+
+// H1 trend from the chart's candles (clock hours; a closed H1 candle counts from the candle that ends it)
+type Htf
+    float e20  = na
+    float e50  = na
+    float c    = na
+    int   key  = -1
+    bool  pend = false
+    float last = na
+
+method fin(Htf this, float c) =>
+    this.e20 := na(this.e20) ? c : this.e20 + 2.0 / 21.0 * (c - this.e20)
+    this.e50 := na(this.e50) ? c : this.e50 + 2.0 / 51.0 * (c - this.e50)
+    this.c   := c
+    this
+
+var Htf H = Htf.new()
+int hk = math.floor(time / 3600000.0)
+if H.pend and hk != H.key
+    H.fin(H.last)
+H.key  := hk
+H.last := close
+bool hEnd = time_close % 3600000 == 0
+H.pend := not hEnd
+if hEnd
+    H.fin(close)
+bool h1Up = not na(H.e50) and H.c > H.e50 and H.e20 > H.e50
+bool h1Dn = not na(H.e50) and H.c < H.e50 and H.e20 < H.e50
+
+// Asian range of the forex day (19:00–02:00 New York), usable 02:00–17:00
+var float aHi = na
+var float aLo = na
+if newDay
+    aHi := na
+    aLo := na
+if m >= 1140 or m < 120
+    aHi := na(aHi) ? high : math.max(aHi, high)
+    aLo := na(aLo) ? low : math.min(aLo, low)
+bool aOk = not na(aHi) and m >= 120 and m < 1020
+
+// ── setups for one side (s = 1 long, -1 short; prices mirrored for shorts, as in the tests) ────────────────────
+type St
+    float L4 = na
+    int   b4 = na
+    bool  d5 = false
+    float r0 = na
+    int   k6 = na
+    bool  d6 = false
+    float L6 = na
+    float lo6 = na
+
+sideSig(St st, int s) =>
+    float hh  = s == 1 ? high : -low
+    float ll  = s == 1 ? low : -high
+    float cc  = s * close
+    float oo  = s * open
+    float x21 = s * e21
+    float x50 = s * e50
+    bool  trd = s == 1 ? h1Up : h1Dn
+    // S1 pullback
+    bool  b1 = okT and trd and x21 > x50 and ta.lowest(ll - x21, 3) <= 0 and cc > hh[1] and cc > x21 and fast and win
+    float l1 = ta.lowest(ll, 4) - 0.1 * atr
+    // S2 rally
+    float rg = hh - ll
+    bool  b2 = okT and trd and cc - oo >= atr and rg > 0 and cc - ll >= 0.75 * rg and cc > ta.highest(hh, 12)[1] and win
+    float l2 = ll - 0.1 * atr
+    // S3 breakout (event = any qualifying break; signal = event inside the tested hours)
+    float h24 = ta.highest(hh, 24)[1]
+    bool  nh  = hh > h24
+    bool  qt  = math.sum(nh ? 1.0 : 0.0, 12)[1] == 0
+    bool  e3  = trd and cc > h24 and qt and not na(atr)
+    bool  b3  = e3 and okT and win
+    float l3  = math.max(h24 - atr, ta.lowest(ll, 6) - 0.1 * atr)
+    // S4 retest of the last S3 event, first touch within 12 candles
+    bool  b4 = false
+    float l4 = na
+    if not na(st.b4) and bar_index > st.b4
+        if bar_index > st.b4 + 12
+            st.b4 := na
+        else if ll <= st.L4 + 0.2 * atr and cc > st.L4
+            b4 := okT and fast and win
+            l4 := ll - 0.2 * atr
+            st.b4 := na
+    if e3
+        st.L4 := h24
+        st.b4 := bar_index
+    // S5 / S6 on the Asian range, 02:00–05:00 New York, first chance per day and side
+    if newDay
+        st.d5 := false
+        st.r0 := na
+        st.k6 := na
+        st.d6 := false
+    float AH = s == 1 ? aHi : -aLo
+    float AL = s == 1 ? aLo : -aHi
+    bool  w5 = aOk and m >= 120 and m < 300
+    bool  b5 = false
+    float l5 = na
+    if w5 and na(st.r0)
+        st.r0 := (aHi - aLo) / PIP
+    if w5 and not st.d5 and cc > AH
+        st.d5 := true
+        b5 := okT and st.r0 >= 10 and st.r0 <= 60
+        l5 := (AH + AL) / 2
+    bool  b6 = false
+    float l6 = na
+    if w5 and na(st.k6) and not st.d6 and ll <= AL - 0.1 * atr
+        st.k6  := bar_index
+        st.L6  := AL
+        st.lo6 := ll
+    else if not na(st.k6) and not st.d6
+        st.lo6 := math.min(st.lo6, ll)
+    if not na(st.k6) and not st.d6
+        if cc > st.L6
+            st.d6 := true
+            b6 := okT
+            l6 := st.lo6 - 0.1 * atr
+        else if bar_index >= st.k6 + 6
+            st.d6 := true
+    [b1, l1, b2, l2, b3, l3, b4, l4, b5, l5, b6, l6]
+
+var St SL_ = St.new()
+var St SS_ = St.new()
+[u1, ul1, u2, ul2, u3, ul3, u4, ul4, u5, ul5, u6, ul6] = sideSig(SL_, 1)
+[d1, dl1, d2, dl2, d3, dl3, d4, dl4, d5, dl5, d6, dl6] = sideSig(SS_, -1)
+
+// ── practice trades: one at a time per setup and side; target 1.5R; time stop 12 candles (S5 / S6: 12:00 NY) ──
+type Pos
+    bool  on    = false
+    int   s     = 0
+    float E     = na
+    float SL    = na
+    float TP    = na
+    int   t0    = na
+    int   lastX = -1
+    line  lS    = na
+    line  lT    = na
+
+var array<string> NAMES = array.from("S1", "S2", "S3", "S4", "S5", "S6")
+var array<Pos> P = array.new<Pos>()
+if barstate.isfirst
+    for i = 0 to 11
+        array.push(P, Pos.new())
+var int   nT  = 0
+var float pT  = 0.0
+var int   nD  = 0
+var float pD  = 0.0
+if newDay
+    nD := 0
+    pD := 0.0
+color CG = color.new(#9e9e9e, 0)
+float pipUsd = lot * usdPip
+
+// exits first (stop counted first when stop and target are inside the same candle)
+for i = 0 to 11
+    Pos q = array.get(P, i)
+    if q.on and bar_index > q.t0
+        int  k    = int(i / 2)
+        bool hitS = q.s == 1 ? low <= q.SL : high >= q.SL
+        bool hitT = q.s == 1 ? high >= q.TP : low <= q.TP
+        bool tEnd = k >= 4 ? m >= 715 : bar_index - q.t0 >= 12
+        if hitS or hitT or tEnd or weekEnd
+            float px  = hitS ? q.SL : hitT ? q.TP : close
+            float net = q.s * (px - q.E) / PIP - costPip
+            nT += 1
+            pT += net
+            nD += 1
+            pD += net
+            string why = hitS ? "stop" : hitT ? "target" : "time"
+            label.new(bar_index, px, array.get(NAMES, k) + " " + why + " " + str.tostring(net, "+#.0;-#.0") + " p", style = label.style_label_left, color = color(na), textcolor = net >= 0 ? color.new(#26a69a, 20) : color.new(#ef5350, 20), size = size.tiny)
+            if linesOn
+                line.set_x2(q.lS, bar_index)
+                line.set_x2(q.lT, bar_index)
+            q.on    := false
+            q.lastX := bar_index
+    else if q.on and linesOn
+        line.set_x2(q.lS, bar_index)
+        line.set_x2(q.lT, bar_index)
+
+// entries
+open1(int k, int s, float slSide) =>
+    Pos q = array.get(P, k * 2 + (s == 1 ? 0 : 1))
+    if not q.on and q.lastX < bar_index and not na(slSide)
+        float slR = s * slSide
+        float sl  = s == 1 ? math.min(slR, close - 3 * PIP) : math.max(slR, close + 3 * PIP)
+        float R   = math.abs(close - sl)
+        q.on := true
+        q.s  := s
+        q.E  := close
+        q.SL := sl
+        q.TP := close + s * 1.5 * R
+        q.t0 := bar_index
+        float rp = R / PIP
+        string nm = array.get(NAMES, k) + (s == 1 ? " BUY" : " SELL") + " · practice"
+        string tt = nm + "\nEntry " + str.tostring(close, "#.00000") + "\nStop " + str.tostring(sl, "#.00000") + " (" + str.tostring(rp, "#.0") + " pips = $" + str.tostring(rp * pipUsd, "#.00") + " at " + str.tostring(lot, "#.00") + " lot, " + str.tostring(rp * pipUsd / balance * 100, "#.0") + " % of balance)\nTarget " + str.tostring(q.TP, "#.00000") + " (1.5R)\nThis setup LOST after costs in the 2020–2026 test. Practice only."
+        label.new(bar_index, s == 1 ? low : high, array.get(NAMES, k), style = s == 1 ? label.style_label_up : label.style_label_down, color = color.new(#9e9e9e, 40), textcolor = color.white, size = size.tiny, tooltip = tt)
+        if linesOn
+            q.lS := line.new(bar_index, sl, bar_index, sl, color = color.new(#ef5350, 50), style = line.style_dotted)
+            q.lT := line.new(bar_index, q.TP, bar_index, q.TP, color = color.new(#26a69a, 50), style = line.style_dotted)
+        if alOn
+            alert("GBP PRACTICE " + nm + " " + str.tostring(close, "#.00000") + " stop " + str.tostring(sl, "#.00000") + " (" + str.tostring(rp, "#.0") + " pips = $" + str.tostring(rp * pipUsd, "#.00") + ") target " + str.tostring(q.TP, "#.00000") + ". Tested: lost after costs — practice only.", alert.freq_once_per_bar_close)
+    q.on
+
+if ON
+    if on1 and u1
+        open1(0, 1, ul1)
+    if on1 and d1
+        open1(0, -1, dl1)
+    if on2 and u2
+        open1(1, 1, ul2)
+    if on2 and d2
+        open1(1, -1, dl2)
+    if on3 and u3
+        open1(2, 1, ul3)
+    if on3 and d3
+        open1(2, -1, dl3)
+    if on4 and u4
+        open1(3, 1, ul4)
+    if on4 and d4
+        open1(3, -1, dl4)
+    if on5 and u5
+        open1(4, 1, ul5)
+    if on5 and d5
+        open1(4, -1, dl5)
+    if on6 and u6
+        open1(5, 1, ul6)
+    if on6 and d6
+        open1(5, -1, dl6)
+
+// ── table: the tested numbers (check period 2023-07 → 2026-12, after 0.9-pip cost) ──────────────────────────────
+pos() =>
+    posSel == "Top right" ? position.top_right : posSel == "Bottom right" ? position.bottom_right : posSel == "Top left" ? position.top_left : position.bottom_left
+var table T = table.new(pos(), 3, 11, bgcolor = color.new(#131722, 10), border_color = color.new(#363a45, 0), border_width = 1)
+color CTX = color.new(#d1d4dc, 0)
+color CMU = color.new(#9598a1, 0)
+color CWN = color.new(#ff9800, 0)
+usd(float x) =>
+    (x < 0 ? "−$" : "+$") + str.tostring(math.abs(x), "#.00")
+row(int r, string a, string b, string c, color cc) =>
+    table.cell(T, 0, r, a, text_color = CMU, text_size = size.small, text_halign = text.align_left)
+    table.cell(T, 1, r, b, text_color = cc, text_size = size.small, text_halign = text.align_left)
+    table.cell(T, 2, r, c, text_color = cc, text_size = size.small, text_halign = text.align_left)
+if barstate.islast
+    row(0, "GBPUSD Signals", "NO SETUP PASSED THE TEST", "practice marks only", CWN)
+    row(1, "Setup (on / off)", "tested 2023–26, after costs", "$ a trade at your lot", CMU)
+    row(2, "S1 pullback " + (on1 ? "ON" : "off"), "−0.12 R · 41 % wins · 2.9 a day", usd(-1.18 * pipUsd), CTX)
+    row(3, "S2 rally " + (on2 ? "ON" : "off"), "−0.10 R · 42 % wins · 2.4 a day", usd(-0.66 * pipUsd), CTX)
+    row(4, "S3 breakout " + (on3 ? "ON" : "off"), "−0.14 R · 42 % wins · 1.1 a day", usd(-0.69 * pipUsd), CTX)
+    row(5, "S4 retest " + (on4 ? "ON" : "off"), "−0.23 R · 39 % wins · 0.7 a day", usd(-1.12 * pipUsd), CTX)
+    row(6, "S5 London breakout " + (on5 ? "ON" : "off"), "−0.09 R · 40 % wins · 1.0 a day", usd(-1.40 * pipUsd), CTX)
+    row(7, "S6 Asian fakeout " + (on6 ? "ON" : "off"), "−0.20 R · 39 % wins · 0.8 a day", usd(-0.90 * pipUsd), CTX)
+    row(8, "Your lot", str.tostring(lot, "#.00") + " lot = $" + str.tostring(pipUsd, "#.00") + " a pip", "10-pip stop = $" + str.tostring(10 * pipUsd, "#.00") + " (" + str.tostring(10 * pipUsd / balance * 100, "#.0") + " %)", CTX)
+    row(9, "Practice score", "today " + str.tostring(nD) + " trades, " + str.tostring(pD, "+#.0;-#.0") + " pips", "on chart " + str.tostring(nT) + ", " + str.tostring(pT, "+#.0;-#.0") + " pips = " + usd(pT * pipUsd), pT >= 0 ? color.new(#26a69a, 0) : color.new(#ef5350, 0))
+    row(10, "Chart", ON ? "5-minute GBPUSD" : "switch to the 5-minute chart", ON ? "" : "nothing is marked on other timeframes", ON ? CMU : CWN)

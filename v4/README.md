@@ -12,14 +12,68 @@ Sessions only draw context.
 | `XAU_SMC_v4_Scalper.pine` | **XAU v4 · Scalper v4.0-r15** | Stop-hunt zones (where stops sit, how far spikes go, a warning when price is near) and plain ▲ BUY / ▼ SELL signals on the M1 or M5 chart, only WITH the H1 + H4 (or M15 + H1) trend and after a confirmation candle (Breakout, Trend dip, Stop-hunt and more), TP1 / TP2 and 💰 TAKE PROFIT NOW, daily loss stop in **every session, no H4 / H1 needed**: SWEEP (sweep of an M15 swing + M5 structure shift, with a WATCH mark first) and BB-FADE on by default; PULL, RALLY, RETEST, FVG, 3LS and 4HR switchable. Each entry draws entry, stop, target, your risk in $ and the setup's 3-year test record; alerts for watch, entry and exit. Self-contained. |
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 | `XAU_SN1_Sniper.pine` | **XAU SN1 · Sniper v1.0-r1** | The SN1 rulebook's setup on the **15m** chart (SN-15; 5m = practice): H1 trend → sweep of a swing point → close back over it → BOS → higher low → trigger, 07:00–21:00 PHT now. BUY / SELL with lots from your balance, or grey **SKIP** paper trades when 0.01 lot risks more than 1 %; stop, 3R target, close at the gold day's end; orange warnings with their tested chance of still reaching the target; info table; one alert covers everything. Self-contained, no `request.security`. |
+| `GBP_Map.pine` | **GBPUSD Map v1.0** | **GBPUSD, 5-minute chart.** Context only: session colours with start times in PHT, Asian range box, previous day high / low, 2-hour high / low, 00 / 50 round numbers, a *break watch* label on the first London break of the Asian range or yesterday's high / low ("6 in 10 fail", then "→ fakeout" or "→ held 30 min"), and a table: H1 trend, speed now, how big this hour usually is and how often a $5 / $10 move was possible, London vs the Asian range, your lot in $ a pip. |
+| `GBP_Signals.pine` | **GBPUSD Signals v1.0 · practice only** | **GBPUSD, 5-minute chart.** Six tested scalp setups (pullback, rally, breakout, retest, London breakout, Asian-range fakeout) as grey PRACTICE marks with stop, 1.5R target and risk in $ and %; **all off by default because none passed the test**. Table with each setup's tested result and a practice score. |
 
 Your plan (Essential) allows 5 indicators per chart. **SN1 is a sixth script, so it replaces one** — the Scalper is
 the natural one to remove (see `XAUUSD_sniper_rulebook_SN1.md` §16.6 for every Essential and Pine limit it was built to).
+The two GBP scripts go on a **separate GBPUSD chart** (the limit is per chart), so they use 2 of that chart's 5 slots.
 
-> **Not compiled here.** TradingView's Pine Editor is the only compiler. All six files passed a syntax parse and
+> **Not compiled here.** TradingView's Pine Editor is the only compiler. All eight files passed a syntax parse and
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## GBPUSD (8 Dec 2026) — `GBP_Map.pine`, `GBP_Signals.pine`, `research/reports/gbp_study.md`
+
+You switched to GBPUSD and asked for a map, a breakout warning, and pullback / rally / breakout / retest scalps for
+$5–10 an hour at 0.04 lot. Rules were frozen first (`research/prereg_v4.md` Addendum Q), then tested on 498,341
+five-minute candles (Twelve Data, Mar 2020 → Dec 2026; design period to Jun 2023, check period after) at Razor cost
+(0.9 pip a trade; 1.5 pip stress test). Full results: `research/reports/gbp_study.md`.
+
+* **No setup passed.** All six scalps lost after costs in both periods (−0.09 to −0.25 R a trade), also with the
+  filters the test allowed (London + New York hours, fast market). Before costs they were about break-even
+  (−0.09 to +0.01 R); the 0.9-pip cost on 3–9-pip stops decides it. Unfiltered, pullback, rally and breakout did worse
+  than random entries. The gold SN1 model on GBPUSD 15-minute was slightly positive but not distinguishable from random,
+  with median stops of 31–54 pips ($13–22 a trade at 0.04 lot).
+* **Breakout warning: failed.** After a squeeze, a big move was *less* likely, and its direction was a coin flip. The
+  Map shows no squeeze warning.
+* **Fakeouts:** about 6 in 10 breaks of a 2-hour, Asian, previous-day or 00 / 50 level closed back inside within
+  30 minutes; the failed ones went only 3–6 pips past the level (median). Moves are slightly more likely to be partly
+  reversed than continued (negative autocorrelation on 5 m, 15 m and 1 h) — that is why chasing breaks lost.
+* **Smart-money pattern, measured:** London broke at least one side of the Asian range on 98 % of days and both
+  sides on 32 % (the "Judas swing" stop hunt is real as a pattern) — but trading the fake-out back (S6) still lost after costs.
+* **When it moves (Philippine time now, Nov – Mar):** 21:00–24:00 PHT is the fastest (median 25–28 pips an hour;
+  10 pips in about 25 minutes), London 15:00–21:00 next (10 pips in about 30 minutes); Asia 08:00–15:00 is slow
+  (85 minutes for 10 pips). One hour earlier from mid-March.
+* **$5–10 an hour:** $5 = 12.5 pips, $10 = 25 pips at 0.04 lot. Even a perfect hindsight trade reached $5 in only 65 %
+  of London + New York hours and $10 in 22 %. Every tested setup made a small loss per hour. Risk does matter:
+  a 20-pip stop at 0.04 lot is $8 = 13 % of $60.
+
+**Install:** open a GBPUSD **5-minute** chart (Pepperstone feed), add both scripts (Pine Editor → New → Indicator →
+paste → Save → Add to chart). The Signals marks stay off until you switch a setup on; use them on a demo account only.
+Alerts are off by default; to use them, switch them on in settings and create one alert with
+"Any alert() function call". Size: Map about 2,900 and Signals about 1,900 estimated tokens, no `request.*` calls.
+Offline checks pass (syntax parse, names, arguments, return types, shadowing, global assignment in functions, table
+indices); not compiled here — if TradingView shows a red error, send the whole line with its number.
+
+**Sources read (web and YouTube):** London breakout on GBP/USD: [Backtrex 2016–2026 test, −60 %](https://backtrex.com/en/backtests/london-breakout-gbp-usd),
+[Trader's Second Brain](https://traderssecondbrain.com/strategies/london-breakout-gbpusd-20-pip-stop),
+[RelicusRoad (self-reported ~44 % first-hour fakeouts)](https://relicusroad-md-website.pages.dev/blog/london-breakout-strategy),
+[fxnx Frankfurt trap](https://fxnx.com/en/blog/london-breakout-strategy-how-outsmart-frankfurt-trap). Scalping guides:
+[fxnx GBP/USD scalping](https://fxnx.com/en/blog/scalping-gbp-usd-guide-cable-mastery),
+[Admirals scalping guide](https://admiralmarkets.com/education/articles/forex-strategy/simple-forex-scalping-strategies-and-techniques).
+Volatility and hours: [Babypips volatility per hour](https://support.babypips.com/hc/en-us/articles/26639578179988-Volatility-Per-Hour),
+[EBC best time to trade GBPUSD](https://www.ebc.com/forex/best-time-to-trade-gbpusd),
+[TitanFX GBP/USD guide](https://research.titanfx.com/forex-trading/gbpusd-forex-trading). Costs:
+[Pepperstone spreads and commissions](https://pepperstone.com/en/trading/spreads-swaps-commissions). Smart money / Judas
+swing: [LuxAlgo](https://www.luxalgo.com/library/concept/judas-swing/), [TMGM](https://www.tmgm.com/en-in/academy/trading-academy/judas-swing),
+[TradingView GBPUSD Judas swing journal](https://tw.tradingview.com/chart/GBPUSD/jUn0cZfC-Trading-GBPUSD-Judas-Swing-Strategy-18-03-2025),
+[Asia Forex Mentor ICT/SMC London session video](https://www.youtube.com/watch?v=Ujtiqz4bLeU). Research papers:
+[Breedon & Ranaldo, intraday FX patterns (2013)](https://econpapers.repec.org/RePEc:wly:jmoncb:v:45:y:2013:i:5:p:953-965),
+[Elaut, Frömmel & Lampaert, intraday momentum in FX (2018, RUB/USD)](https://econpapers.repec.org/RePEc:eee:finmar:v:37:y:2018:i:c:p:35-51),
+[Krohn, Mueller & Whelan, FX premia around the clock](https://acfr.aut.ac.nz/__data/assets/pdf_file/0007/190753/Krohn_Mueller_Whelan_Jun2018_FXPremiaAroundTheClock.pdf),
+[Bank of Canada 2021-48, FX fixings and returns around the clock](https://www.bankofcanada.ca/2021/10/staff-working-paper-2021-48/).
 
 ## Sniper rulebook SN1 (research, 7 Dec 2026) — `XAUUSD_sniper_rulebook_SN1.md`
 
