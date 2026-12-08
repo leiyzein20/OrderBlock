@@ -24,6 +24,30 @@ The two GBP scripts go on a **separate GBPUSD chart** (the limit is per chart), 
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
 
+## GBPUSD confluence search (8 Dec 2026) — `research/reports/gbp_confluence.md`
+
+You listed many more setups and confluences and asked to combine and improve them. Each became an exact rule
+(`research/prereg_v4.md` Addendum T): **27 entry triggers** — RSI oversold and divergence, MACD cross and divergence,
+EMA 9/50 cross, engulfing, pin bar, inside-bar breakout, morning star, Bollinger re-entry and squeeze breakout,
+20-candle breakout, break and retest, liquidity sweep, Wyckoff spring, FVG retest, order-block retest, support
+bounce, trendline bounce, counter-trendline break, channel, double bottom, POC and value-area bounces, the 80 % rule,
+volume breakout and volume climax — each alone and with one or two of **17 confluences** (trend, EMAs, RSI, MACD,
+support, bands, strong candle, session, divergence, FVG / order block, ADX, recent sweep, volume), with 4 exits, on
+5 m, 15 m, 1 h and 4 h: **66,528 combinations**, plus two models that use every confluence at once (a confluence
+count and a ridge regression).
+
+* **Result: nothing passed.** The best 50 per timeframe went to a second period; only 39 % of them stayed positive
+  (luck would give about 50 %). Two passed the second stage and both lost on the untouched data (4 h pin bar at
+  support in a quiet market: −0.21 R a trade over 131 trades in 2020–2026; 15 m RSI oversold + support + volume:
+  −0.14 R over 302 trades in 2018–2020).
+* **Closest misses:** the 4-hour 80 % rule (value-area re-entry with volume) was positive in both periods (+0.42 and
+  +0.49 R) but on only 58 and 31 trades, and not clearly better than random entries.
+* **Combined models:** trading only when 8–10 confluences agree lost on every timeframe; the ridge model avoided the
+  worst trades but its picks still lost after costs.
+* No script changes. Engine checks: pivots and the stateful triggers rebuilt by separate loops (0 differences), the
+  short side equal to the long side on negated prices (0 differences except 3 volume-profile ties), the fast evaluator
+  equal to the trade-by-trade path, ~1,200 trades re-simulated (0 mismatches).
+
 ## GBPUSD on other timeframes (8 Dec 2026) — `research/reports/gbp_timeframes.md`
 
 You asked not to stop at 5 minutes. Five common setups were written once in candles and run on **1-minute, 15-minute,

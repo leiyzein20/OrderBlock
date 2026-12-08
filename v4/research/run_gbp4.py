@@ -1291,6 +1291,61 @@ USER_LIST = [
 ]
 
 
+def reading(res):
+    """Closest misses and a plain-words summary, all numbers from the results."""
+    rows = []
+    for tf, T in res["tf"].items():
+        for k, X in T["tracks"].items():
+            for r in X["shortlist"]:
+                d, c = r["design"], r["check"]
+                if d.get("n") and c.get("n") and d["meanR"] > 0 and c["meanR"] > 0:
+                    rows.append((tf, k, r))
+    rows.sort(key=lambda x: -(x[2]["check"].get("t0") or 0))
+    seen, best = set(), []
+    for tf, k, r in rows:
+        key = (tf, r["trigger"])
+        if key in seen:
+            continue
+        seen.add(key)
+        best.append((tf, k, r))
+        if len(best) == 6:
+            break
+    L = ["## Closest misses (positive in both discovery periods, best check t; one per trigger and timeframe)", "",
+         "| Timeframe | Track | Combination | Design | Check | t (check) | Random t | Why it stopped |", "|---|---|---|---|---|---|---|---|"]
+    for tf, k, r in best:
+        c = r["check"]
+        why = []
+        if c["n"] < NMIN[tf]:
+            why.append(f"only {c['n']} check trades (needs {NMIN[tf]})")
+        if (c.get("t0") or 0) < 2.0:
+            why.append("check t < 2")
+        if (r["t_random"] or 0) < 2.0:
+            why.append("not clearly better than random entries")
+        if r["stress"].get("meanR", -9) < 0:
+            why.append("loses at stress cost")
+        hold = next((h for h in res["holdout"] if h["tf"] == tf and h["label"] == r["label"]), None)
+        if hold is not None:
+            why.append(f"holdout {_r(hold['all'].get('meanR'))} R ({hold['all']['n']} trades)")
+        L.append(f"| {tf} | {k} | {r['label']} | {_c(r['design'])} | {_c(c)} | {_r(c.get('t0'), 1)} | "
+                 f"{_r(r['t_random'], 1)} | {'; '.join(why) or 'passed stage 2'} |")
+    m5 = res["tf"]["5m"]["models"]["ridge"]
+    npos = (sum(X["check_pos"] for T in res["tf"].values() for X in T["tracks"].values()),
+            sum(len(X["shortlist"]) for T in res["tf"].values() for X in T["tracks"].values()))
+    L += ["", "## What this means in plain words", "",
+          "* **5-minute:** not one of the thousands of 5-minute combinations reached design t ≥ 2 — after the 0.9-pip "
+          "cost, nothing on 5-minute candles came close.",
+          f"* **Most best-looking combinations were luck:** of the {npos[1]} best in the design period, {npos[0]} "
+          f"({100 * npos[0] / max(npos[1], 1):.0f} %) stayed positive in the check period — worse than a coin flip. "
+          "Real edges would mostly stay positive. (The 4-hour volume list stayed positive more often, but most of its "
+          "rows are the same 80 %-rule trades with confluences that hardly change them.)",
+          f"* **All confluences together:** the ridge model learned to avoid the worst trades (on 5-minute it beat "
+          f"random picks clearly, t {_r(m5['t_random'], 1)}) but its trades still lost ({_r(m5['check'].get('meanR'))} R "
+          "in check). The confluence count (trade only when 8–10 confluences agree) lost on every timeframe.",
+          "* **Closest misses** (table above) were positive in both periods but on too few trades to tell them from "
+          "luck. The two that passed the check stage lost on the untouched data."]
+    return "\n".join(L)
+
+
 def write_md(res, path):
     L = []
     w = L.append
@@ -1331,6 +1386,8 @@ def write_md(res, path):
               f"{_r(h['stress'].get('meanR'))} | {h['years_pos']}/{h['years_n']} | {'**pass**' if h['pass'] else 'fail'} |")
     else:
         w("None — no combination or model passed stage 2, so the holdout was not used.")
+    w("")
+    w(reading(res))
     w("")
     w("## Your list → what was tested")
     w("")

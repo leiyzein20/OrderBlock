@@ -1,5 +1,13 @@
 # Changelog
 
+## Addendum T — GBPUSD confluence search (research only, no script change)
+
+* Research: `research/run_gbp4.py`, `research/reports/gbp_confluence.md` / `.json`; rules frozen first in
+  `research/prereg_v4.md` Addendum T. 27 triggers × 17 confluences (none, one or two) × 4 exits on 5 m / 15 m / 1 h /
+  4 h (66,528 combinations) plus confluence-count and ridge models; Oanda tick volume for the volume-profile and
+  volume setups. Three stages (design shortlist → check with random entries → one holdout run): 2 reached the
+  holdout, 0 passed. Full table of every combination: `research/data/gbp_confluence_all.csv.gz` (not in git).
+
 ## Addendum S — GBPUSD on 1 m, 15 m, 30 m, 1 h, 4 h and daily (research only, no script change)
 
 * Research: `research/run_gbp3.py`, `research/reports/gbp_timeframes.md` / `.json`; rules frozen first in
