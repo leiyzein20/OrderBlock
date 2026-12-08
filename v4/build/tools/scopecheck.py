@@ -9,7 +9,7 @@ lines = code.split('\n')
 B = set("""true false na and or not if else for to in while break continue switch var varip by method type enum const
 int float bool string color box line label table array map matrix void linefill polyline chart
 indicator input request ta math str box line label table time time_close timenow volume high low open close bar_index
-barstate syminfo timeframe chart runtime log alert plot bgcolor display xloc yloc size text font position order
+barstate syminfo timeframe chart runtime log alert plot plotshape shape location bgcolor display xloc yloc size text font position order
 barmerge extend last_bar_index year month dayofmonth dayofweek hour minute timestamp nz format shape location
 weekofyear""".split())
 glob = set()

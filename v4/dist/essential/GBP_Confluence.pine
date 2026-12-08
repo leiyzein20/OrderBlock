@@ -1,0 +1,700 @@
+//@version=6
+indicator("GBPUSD Confluence v1.0 · practice only", "GBP CONF", overlay = true, max_lines_count = 300, max_labels_count = 400, max_boxes_count = 200, max_bars_back = 150)
+
+// GBPUSD Confluence — your list of setups and confluences, exactly as tested in research/reports/gbp_confluence.md
+// (Addendum T): 27 entry triggers × up to two of 17 confluences × 4 exits on 5 m, 15 m, 1 h and 4 h candles —
+// 66,528 combinations, after a 0.9-pip cost and 0.5 pip a night of swap.
+// RESULT: NOTHING PASSED. The two combinations that passed the check stage lost money on the untouched data.
+// So this script gives NO buy / sell signals — only grey PRACTICE marks for the one setup you choose, with its stop,
+// target and $ risk at your lot, its result, and a running practice score on your own chart (a forward test).
+// It also draws the levels from your list (support / resistance, trendlines, regression channel, FVG and order-block
+// zones, the previous day's POC / VAH / VAL, EMA 9 / 50 / 200, Bollinger bands) and shows a live checklist of the
+// 17 confluences for a BUY and a SELL.
+// GBPUSD on 5 m, 15 m, 1 h or 4 h only. No repainting: everything is decided at a candle's close; pivots count
+// 3 candles after they form; the higher-timeframe trend is built from the chart's own closed candles.
+
+// ── inputs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+const string GA = "1 · Account (Pepperstone Razor)"
+float  balance = input.float(60.0, "Balance ($)", minval = 1.0, step = 1.0, group = GA)
+float  lot     = input.float(0.04, "Your lot", minval = 0.01, step = 0.01, group = GA, tooltip = "GBPUSD: 1.00 lot = $10 a pip, so 0.04 lot = $0.40 a pip.")
+float  usdPip  = input.float(10.0, "$ a pip for 1.00 lot", minval = 0.1, group = GA, tooltip = "GBPUSD on a USD account: $10.")
+float  costPip = input.float(0.9, "Cost a trade (pips)", minval = 0.0, step = 0.1, group = GA, tooltip = "Razor: about 0.2 pip spread + $7 a lot round trip (0.7 pip). The tests used 0.9; the practice score subtracts it.")
+float  swapPip = input.float(0.5, "Swap a night held (pips)", minval = 0.0, step = 0.1, group = GA, tooltip = "Charged at each 17:00 New York rollover a trade is held through, three times on Wednesday. The tests used 0.5.")
+
+const string GS = "2 · Setup to practise (nothing passed the test)"
+string preSel = input.string("Custom: choose below", "Preset", options = ["Custom: choose below", "P1 · 4h · 80 % rule + strong candle + volume · 2R", "P2 · 4h · pin bar at support, quiet market · 3R", "P3 · 15m · RSI back from oversold at support + volume · 2R", "P4 · 1h · breakout with volume, London/NY, trending · 1.5R", "P5 · 5m · engulfing in FVG/OB, London/NY · trailing", "P6 · 1h · Bollinger re-entry, RSI low, after a sweep · 3R"], group = GS, tooltip = "The six combinations that came closest in the tests (table: research/reports/gbp_confluence.md). P2 and P3 passed the check stage and then LOST on the untouched data (P2 −0.21 R a trade on 131 trades 2010–20; P3 −0.14 R on 302 trades 2018–20). P1, P4, P5 and P6 were positive in both discovery periods but too weak or too rare to tell from luck. Each preset only marks on its own timeframe.")
+string trgSel = input.string("13 Break and retest", "Trigger", options = ["1 RSI back from oversold / overbought", "2 RSI divergence", "3 MACD cross", "4 MACD divergence", "5 EMA 9 / 50 cross", "6 Engulfing candle", "7 Pin bar", "8 Inside-bar breakout", "9 Morning / evening star", "10 Bollinger re-entry", "11 Bollinger squeeze breakout", "12 20-candle breakout", "13 Break and retest", "14 Liquidity sweep", "15 Wyckoff spring / upthrust", "16 FVG retest", "17 Order-block retest", "18 Support / resistance bounce", "19 Trendline bounce", "20 Counter-trendline break", "21 Channel-line bounce", "22 Double bottom / top", "23 POC bounce (volume)", "24 VAL / VAH bounce (volume)", "25 80 % rule: back inside the value area (volume)", "26 Breakout with volume", "27 Volume climax reversal"], group = GS, tooltip = "BUY rules (SELL is the mirror). Stop = the level named − 0.1 ATR, at least 3 pips. 1: RSI 14 closes back above 30; stop lowest low of 5. 2: a pivot low lower than the previous one (5–50 candles earlier) with higher RSI, RSI < 40; stop the pivot. 3: MACD 12/26/9 crosses above its signal; lowest of 5. 4: as 2 with MACD below 0. 5: EMA 9 crosses above EMA 50; lowest of 10. 6: bearish then bullish candle that engulfs its body; low of the two. 7: lower wick ≥ 2× body and ≥ 60 % of the candle, close in the top third, candle ≥ 0.5 ATR, lowest low of 5; its low. 8: inside candle, then a close above the mother high; mother low. 9: bearish body ≥ 0.5 ATR, small candle, bullish close above the first body's middle; lowest of 3. 10: previous close below the lower band, close back above; lowest of 3. 11: band width in its lowest 20 % of 120 candles, close above the upper band; middle band. 12: close above the previous 20-candle high; lowest of 5. 13: first close above the last pivot high, then within 12 candles a dip to it (≤ 0.2 ATR above) that closes above; the dip's low. 14: low below the last pivot low (≤ 50 candles old), close back above; its low. 15: 40-candle range ≤ 8 ATR, low below it, close back inside; its low. 16: bullish gap ≥ 0.3 ATR, first touch within 30 candles closes bullish above its bottom; low or gap bottom. 17: 2-ATR push above a pivot high, last bearish candle 4–8 before it is the zone; first touch within 50 candles closes bullish inside or above. 18: low within 0.15 ATR of one of the last 5 pivot lows (200 candles) or yesterday's low, bullish close 0.1 ATR above it. 19: rising line through the last two pivot lows; touch and bullish close above. 20: falling line through the last two pivot highs; close crosses above it; lowest of 10. 21: 50-candle regression channel rising, low at the −2 sd line, close back above. 22: two pivot lows 10–60 candles apart within 0.3 ATR, first close above the high between them within 30 candles. 23 / 24: low within 0.1 ATR above to 0.5 ATR below yesterday's POC (VAL; SELL at VAH), bullish close above it. 25: the day opened below yesterday's VAL, first close back above it 02:00–12:00 New York; lowest low of the day. 26: as 12 with volume ≥ 2× its 20-candle average. 27: volume ≥ 3× average, lower wick ≥ half the candle, close in the upper half, lowest low of 20.")
+string cASel  = input.string("F1 higher-timeframe trend agrees", "Confluence A", options = ["none", "F1 higher-timeframe trend agrees", "F2 close beyond EMA 50", "F3 EMA 9 beyond EMA 50", "F4 close beyond EMA 200", "F5 RSI ≤ 40 in the last 3 candles", "F6 RSI ≥ 50", "F7 MACD histogram rising", "F8 at support or a 00 / 50 number", "F9 Bollinger band touched (last 3)", "F10 strong candle (top 40 %)", "F11 London / New York hours", "F12 RSI divergence lately", "F13 inside a live FVG or order block", "F14 trending (ADX ≥ 25)", "F15 quiet (ADX < 20)", "F16 liquidity sweep lately", "F17 volume ≥ 1.5× average"], group = GS, tooltip = "Written for a BUY; a SELL uses the mirror (below the EMA, RSI ≥ 60, at resistance, upper band…). F1: the 20 / 50 EMA trend of the higher timeframe (5 m and 15 m → 1 h, 1 h → 4 h, 4 h → day). F8: within 0.5 ATR above one of the last 5 pivot lows or yesterday's low, or a 00 / 50 round number, or one was touched in the last 3 candles. F11: 02:00–12:00 New York (14:00–24:00 PHT in summer, 15:00–01:00 in winter). F12 / F16: in the last 10 candles. F17 needs a chart with volume.")
+string cBSel  = input.string("none", "Confluence B", options = ["none", "F1 higher-timeframe trend agrees", "F2 close beyond EMA 50", "F3 EMA 9 beyond EMA 50", "F4 close beyond EMA 200", "F5 RSI ≤ 40 in the last 3 candles", "F6 RSI ≥ 50", "F7 MACD histogram rising", "F8 at support or a 00 / 50 number", "F9 Bollinger band touched (last 3)", "F10 strong candle (top 40 %)", "F11 London / New York hours", "F12 RSI divergence lately", "F13 inside a live FVG or order block", "F14 trending (ADX ≥ 25)", "F15 quiet (ADX < 20)", "F16 liquidity sweep lately", "F17 volume ≥ 1.5× average"], group = GS)
+string exSel  = input.string("X2 2R (time stop 24 candles)", "Exit", options = ["X1 1.5R (time stop 24 candles)", "X2 2R (time stop 24 candles)", "X3 3R (time stop 24 candles)", "X4 trailing: close beyond the last 10 candles (max 100)"], group = GS, tooltip = "The stop is always checked first. X1–X3: target 1.5 / 2 / 3 times the risk, otherwise closed after 24 candles. X4: no target; closed at the first close below the lowest low of the previous 10 candles (SELL: above the highest high), at most 100 candles. On 5 m to 1 h, trades are closed before the weekend and there are no entries 16:00–19:00 New York or after 15:00 on Friday, as in the tests.")
+string sideSel = input.string("Both", "Direction", options = ["Both", "Buy only", "Sell only"], group = GS)
+
+const string GD = "3 · Display"
+bool   srOn    = input.bool(true, "Support / resistance (last 5 pivots each side)", group = GD)
+bool   tlOn    = input.bool(true, "Trendlines (last two pivots)", group = GD)
+bool   chOn    = input.bool(false, "Regression channel (50 candles, ± 2 sd)", group = GD)
+bool   znOn    = input.bool(true, "FVG and order-block zones", group = GD)
+bool   vpOn    = input.bool(true, "Previous day POC / VAH / VAL", group = GD, tooltip = "Volume profile of the previous forex day (17:00–17:00 New York) in 1-pip steps, from this chart's candles and tick volume; value area = 70 %. The tests built it from 5-minute candles, so on 1 h and 4 h charts the levels can differ by a few pips.")
+bool   emaOn   = input.bool(true, "EMA 9 / 50 / 200", group = GD)
+bool   bbOn    = input.bool(false, "Bollinger bands (20, 2)", group = GD)
+bool   dotOn   = input.bool(false, "Grey dot when the trigger fires without the confluences", group = GD)
+bool   linesOn = input.bool(true, "Stop and target lines of practice trades", group = GD)
+bool   chkOn   = input.bool(true, "Confluence checklist in the table", group = GD)
+bool   alOn    = input.bool(false, "Alerts for practice marks", group = GD, tooltip = "Create ONE alert on this script with 'Any alert() function call'. Messages start with GBP CONF PRACTICE.")
+string posSel  = input.string("Bottom right", "Table position", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = GD)
+
+// ── chosen setup ────────────────────────────────────────────────────────────────────────────────────────────────
+fnum(string x) =>
+    x == "none" ? 0 : int(str.tonumber(str.substring(str.split(x, " ").get(0), 1)))
+int PRE = str.startswith(preSel, "P") ? int(str.tonumber(str.substring(preSel, 1, 2))) : 0
+int TRG = PRE == 0 ? int(str.tonumber(str.split(trgSel, " ").get(0))) : PRE == 1 ? 25 : PRE == 2 ? 7 : PRE == 3 ? 1 : PRE == 4 ? 26 : PRE == 5 ? 6 : 10
+int CA  = PRE == 0 ? fnum(cASel) : PRE == 1 ? 10 : PRE == 2 or PRE == 3 ? 8 : PRE == 4 or PRE == 5 ? 11 : 5
+int CB  = PRE == 0 ? fnum(cBSel) : PRE == 1 or PRE == 3 ? 17 : PRE == 2 ? 15 : PRE == 4 ? 14 : PRE == 5 ? 13 : 16
+int EX  = PRE == 0 ? int(str.tonumber(str.substring(exSel, 1, 2))) : PRE == 4 ? 1 : PRE == 1 or PRE == 3 ? 2 : PRE == 5 ? 4 : 3
+
+// ── clock, indicators ──────────────────────────────────────────────────────────────────────────────────────────
+const string NY  = "America/New_York"
+const float  PIP = 0.0001
+int  TF    = timeframe.isminutes ? timeframe.multiplier : 0
+bool ON    = TF == 5 or TF == 15 or TF == 60 or TF == 240
+bool TFi   = TF <= 60
+int  PTF   = PRE == 1 or PRE == 2 ? 240 : PRE == 3 ? 15 : PRE == 4 or PRE == 6 ? 60 : PRE == 5 ? 5 : TF
+int  m     = hour(time, NY) * 60 + minute(time, NY)
+int  nyW   = timestamp("UTC", year(time, NY), month(time, NY), dayofmonth(time, NY), hour(time, NY), minute(time, NY))
+int  fxDay = math.floor((nyW + 25200000) / 86400000.0)        // forex day: 17:00 New York to 17:00
+bool newDay = fxDay != fxDay[1]
+bool cf    = barstate.isconfirmed
+bool gapB  = time - time_close[1] > (TFi ? 7200000 : 345600000)   // a gap before this candle: trades close at the last close
+bool blk   = TFi and ((m >= 960 and m < 1140) or (dayofweek(time, NY) == dayofweek.friday and m >= 900))
+float atr  = ta.atr(14)
+bool okT   = ON and not blk and atr > 0
+float e9   = ta.ema(close, 9)
+float e50  = ta.ema(close, 50)
+float e200 = ta.ema(close, 200)
+float rsi  = ta.rsi(close, 14)
+[mLine, mSig, mHist] = ta.macd(close, 12, 26, 9)
+[bMid, bUp, bLo] = ta.bb(close, 20, 2)
+float bbw  = (bUp - bLo) / math.abs(bMid)
+float bbq  = ta.percentile_linear_interpolation(bbw, 120, 20)
+[diP, diM, adx] = ta.dmi(14, 14)
+float lrE  = ta.linreg(close, 50, 0)
+float lrK  = lrE - ta.linreg(close, 50, 1)
+float lrSd = math.sqrt(math.max(50 * ta.variance(close, 50) - lrK * lrK * 10412.5, 0) / 48)
+bool  hasV = ta.cum(nz(volume)) > 0
+float vavg = ta.sma(volume, 20)[1]
+bool  needV = TRG >= 23 or CA == 17 or CB == 17
+bool  gate = ON and TF == PTF and (hasV or not needV)
+
+// higher-timeframe trend (F1): 5 m / 15 m → 1 h, 1 h → 4 h, 4 h → day; closed candles of the forex day only
+type Htf
+    float e20  = na
+    float e50  = na
+    float c    = na
+    int   key  = -1
+    bool  pend = false
+    float last = na
+
+method fin(Htf this, float c) =>
+    this.e20 := na(this.e20) ? c : this.e20 + 2.0 / 21.0 * (c - this.e20)
+    this.e50 := na(this.e50) ? c : this.e50 + 2.0 / 51.0 * (c - this.e50)
+    this.c   := c
+    this
+
+var Htf H = Htf.new()
+float HP  = TF <= 15 ? 3600000.0 : TF == 60 ? 14400000.0 : 86400000.0
+int   hk  = math.floor((nyW + 25200000) / HP)
+bool  hEnd = math.floor((nyW + 25200000 + TF * 60000) / HP) != hk
+if cf
+    if H.pend and hk != H.key
+        H.fin(H.last)
+    H.key  := hk
+    H.last := close
+    H.pend := not hEnd
+    if hEnd
+        H.fin(close)
+bool hUp = not na(H.e50) and H.c > H.e50 and H.e20 > H.e50
+bool hDn = not na(H.e50) and H.c < H.e50 and H.e20 < H.e50
+
+// previous forex day: high, low and volume profile (POC, value area 70 %, 1-pip steps)
+type Day
+    float hi  = na
+    float lo  = na
+    float pdh = na
+    float pdl = na
+    float poc = na
+    float val = na
+    float vah = na
+    int   bLo = na
+    int   bHi = na
+    map<int, float> vp
+
+method roll(Day d) =>
+    if newDay
+        d.pdh := d.hi
+        d.pdl := d.lo
+        d.hi  := high
+        d.lo  := low
+        d.poc := na
+        d.val := na
+        d.vah := na
+        if hasV and not na(d.bLo)
+            int   n   = d.bHi - d.bLo + 1
+            float tot = 0.0
+            float pv  = -1.0
+            int   pk  = 0
+            for b = 0 to n - 1
+                float x = nz(d.vp.get(d.bLo + b))
+                tot += x
+                if x > pv
+                    pv := x
+                    pk := b
+            if tot > 0
+                int   a   = pk
+                int   z   = pk
+                float acc = pv
+                while acc < 0.7 * tot
+                    float up = z + 1 < n ? nz(d.vp.get(d.bLo + z + 1)) : -1.0
+                    float dn = a > 0 ? nz(d.vp.get(d.bLo + a - 1)) : -1.0
+                    if up < 0 and dn < 0
+                        break
+                    if up >= dn
+                        z   += 1
+                        acc += up
+                    else
+                        a   -= 1
+                        acc += dn
+                d.poc := (d.bLo + pk) * PIP
+                d.val := (d.bLo + a - 0.5) * PIP
+                d.vah := (d.bLo + z + 0.5) * PIP
+        d.vp.clear()
+        d.bLo := na
+        d.bHi := na
+    else
+        d.hi := na(d.hi) ? high : math.max(d.hi, high)
+        d.lo := na(d.lo) ? low : math.min(d.lo, low)
+    int li = math.round(low / PIP)
+    int hi = math.round(high / PIP)
+    float w = nz(volume) / (hi - li + 1)
+    for b = li to hi
+        d.vp.put(b, nz(d.vp.get(b)) + w)
+    d.bLo := na(d.bLo) ? li : math.min(d.bLo, li)
+    d.bHi := na(d.bHi) ? hi : math.max(d.bHi, hi)
+    d
+
+var Day D = Day.new(vp = map.new<int, float>())
+if cf
+    D.roll()
+
+// ── one side's triggers and confluences (s = 1 buy, -1 sell; prices mirrored for sells, as in the tests) ──────────
+type St
+    int   la = na
+    float lA = na
+    float rA = na
+    float mA = na
+    int   lb = na
+    float lB = na
+    int   ha = na
+    float hA = na
+    int   hb = na
+    float hB = na
+    array<float> sv
+    array<int>   si
+    bool  rOn = false
+    float rL  = na
+    int   rT  = na
+    bool  fOn = false
+    float fT  = na
+    float fB  = na
+    int   fG  = na
+    box   fBx = na
+    bool  oOn = false
+    float oT  = na
+    float oB  = na
+    int   oD  = na
+    box   oBx = na
+    bool  dOn = false
+    float dN  = na
+    float dS  = na
+    float dOp = na
+    float dLo = na
+    bool  vDn = false
+    int   lastDiv = na
+    int   lastSw  = na
+    bool  xs  = false
+    array<bool> F
+
+color CZB = color.new(#26a69a, 85)
+color CZS = color.new(#ef5350, 85)
+
+sideSig(St st, int s, int trg) =>
+    float hh   = s == 1 ? high : -low
+    float ll   = s == 1 ? low : -high
+    float cc   = s * close
+    float oo   = s * open
+    float rr   = s == 1 ? rsi : 100 - rsi
+    float xm   = s * mLine
+    float xg   = s * mSig
+    float x9   = s * e9
+    float x50  = s * e50
+    float xbl  = s == 1 ? bLo : -bUp
+    float xpd  = s == 1 ? D.pdl : -D.pdh
+    float xpoc = s * D.poc
+    float xval = s == 1 ? D.val : -D.vah
+    float rg   = hh - ll
+    float lw   = math.min(oo, cc) - ll
+    float lo3  = ta.lowest(ll, 3)
+    float lo5  = ta.lowest(ll, 5)
+    float lo10 = ta.lowest(ll, 10)
+    float lo20 = ta.lowest(ll, 20)
+    float lo40 = ta.lowest(ll, 40)[1]
+    float hi40 = ta.highest(hh, 40)[1]
+    bool  don  = cc > ta.highest(hh, 20)[1]
+    bool  rLow = ta.lowest(rr, 3) <= 40
+    bool  bTch = ta.highest(xbl - ll, 3) >= 0
+    st.xs := cc < ta.lowest(ll, 10)[1]
+    bool  pl = ll[3] < math.min(ll[4], ll[5], ll[6]) and ll[3] < math.min(ll[2], ll[1], ll)
+    bool  ph = hh[3] > math.max(hh[4], hh[5], hh[6]) and hh[3] > math.max(hh[2], hh[1], hh)
+    int   t  = bar_index
+    bool  zin = (st.fOn and t - st.fG <= 30 and ll <= st.fT and hh >= st.fB) or (st.oOn and t - st.oD <= 50 and ll <= st.oT and hh >= st.oB)
+    bool  divR = false
+    bool  divM = false
+    bool  e13  = false
+    bool  e16  = false
+    bool  e17  = false
+    bool  e22  = false
+    bool  e25  = false
+    float s16  = na
+    float s17  = na
+    float s25  = na
+    if cf
+        // pivots (3 candles each side), last two lows and highs, last 5 lows as supports
+        if pl
+            int p = t - 3
+            if not na(st.la) and p - st.la >= 5 and p - st.la <= 50 and ll[3] < st.lA
+                divR := rr[3] > st.rA and rr[3] < 40
+                divM := xm[3] > st.mA and xm[3] < 0
+            st.lb := st.la
+            st.lB := st.lA
+            st.la := p
+            st.lA := ll[3]
+            st.rA := rr[3]
+            st.mA := xm[3]
+            st.sv.unshift(ll[3])
+            st.sv.pop()
+            st.si.unshift(p)
+            st.si.pop()
+            st.dOn := false
+            if not na(st.lb) and p - st.lb >= 10 and p - st.lb <= 60 and math.abs(st.lA - st.lB) <= 0.3 * atr[3]
+                float N = hh[3]
+                for j = 4 to t - st.lb
+                    N := math.max(N, hh[j])
+                st.dN  := N
+                st.dS  := math.min(st.lA, st.lB)
+                st.dOn := cc[1] <= N and cc[2] <= N
+        if ph
+            st.hb := st.ha
+            st.hB := st.hA
+            st.ha := t - 3
+            st.hA := hh[3]
+        if divR
+            st.lastDiv := t
+        // break and retest of the last pivot high
+        if st.rOn
+            if t - st.rT > 12
+                st.rOn := false
+            else if ll <= st.rL + 0.2 * atr and cc > st.rL
+                e13    := true
+                st.rOn := false
+        if not na(st.hA) and cc > st.hA and cc[1] <= st.hA
+            st.rOn := true
+            st.rL  := st.hA
+            st.rT  := t
+        // fair-value gap: first touch within 30 candles
+        if st.fOn and t - st.fG > 30
+            st.fOn := false
+        if st.fOn and not na(st.fBx)
+            st.fBx.set_right(t)
+        if st.fOn and ll <= st.fT
+            e16    := cc > st.fB and cc > oo
+            s16    := math.min(ll, st.fB)
+            st.fOn := false
+        if ll > hh[2] and ll - hh[2] >= 0.3 * atr
+            st.fOn := true
+            st.fT  := ll
+            st.fB  := hh[2]
+            st.fG  := t
+            if znOn
+                st.fBx := box.new(t - 2, math.max(s * ll, s * hh[2]), t, math.min(s * ll, s * hh[2]), border_color = na, bgcolor = s == 1 ? CZB : CZS)
+        // order block: last opposite candle 4–8 before a 2-ATR push through a pivot high; first touch within 50
+        if st.oOn and t - st.oD > 50
+            st.oOn := false
+        if st.oOn and not na(st.oBx)
+            st.oBx.set_right(t)
+        if st.oOn and ll <= st.oT
+            e17    := cc > st.oB and cc > oo
+            s17    := math.min(ll, st.oB)
+            st.oOn := false
+        if not na(st.hA) and cc - oo[3] >= 2 * atr and cc > st.hA
+            int j = 0
+            for i = 4 to 8
+                if j == 0 and cc[i] < oo[i]
+                    j := i
+            if j > 0
+                st.oOn := true
+                st.oT  := hh[j]
+                st.oB  := ll[j]
+                st.oD  := t
+                if znOn
+                    st.oBx := box.new(t - j, math.max(s * hh[j], s * ll[j]), t, math.min(s * hh[j], s * ll[j]), border_color = s == 1 ? color.new(#26a69a, 30) : color.new(#ef5350, 30), bgcolor = s == 1 ? CZB : CZS)
+        // double bottom: first close above the high between the two lows, within 30 candles of the second
+        if st.dOn and t - st.la <= 30 and cc > st.dN
+            e22    := true
+            st.dOn := false
+        // 80 % rule: the day opened below yesterday's VAL, first close back above it 02:00–12:00 New York
+        if newDay
+            st.dOp := oo
+            st.dLo := ll
+            st.vDn := false
+        else
+            st.dLo := math.min(st.dLo, ll)
+        if not st.vDn and st.dOp < xval and m >= 120 and m < 720 and cc > xval and cc[1] <= xval
+            e25    := true
+            s25    := st.dLo
+            st.vDn := true
+    // liquidity sweep of the last pivot low
+    bool e14 = not na(st.la) and t - st.la <= 50 and ll < st.lA and cc > st.lA
+    if cf and e14
+        st.lastSw := t
+    // support bounce and "near support" (last 5 pivot lows within 200 candles, yesterday's low, 00 / 50 numbers)
+    bool near = false
+    bool e18  = false
+    for j = 0 to 5
+        int   jj = math.min(j, 4)
+        float S  = j == 5 ? xpd : t - st.si.get(jj) <= 200 ? st.sv.get(jj) : na
+        if not na(S)
+            if math.abs(ll - S) <= 0.15 * atr and cc > S + 0.1 * atr and cc > oo
+                e18 := true
+            if (S <= ll and ll - S <= 0.5 * atr) or (lo3 <= S and S < cc)
+                near := true
+    float R1 = math.floor(ll / 0.005 + 1e-7) * 0.005
+    float R2 = math.floor(cc / 0.005 + 1e-7) * 0.005
+    near := near or ll - R1 <= 0.5 * atr or (R2 >= cc ? R2 - 0.005 : R2) >= lo3
+    // trendlines through the last two pivots
+    bool e19 = false
+    if not na(st.lb) and st.lA > st.lB and t - st.la <= 60
+        float L = st.lB + (st.lA - st.lB) * (t - st.lb) / (st.la - st.lb)
+        e19 := ll <= L + 0.1 * atr and cc > L and cc > oo
+    bool e20 = false
+    if not na(st.hb) and st.hA < st.hB
+        float U  = st.hB + (st.hA - st.hB) * (t - st.hb) / (st.ha - st.hb)
+        float U1 = st.hB + (st.hA - st.hB) * (t - 1 - st.hb) / (st.ha - st.hb)
+        e20 := cc[1] <= U1 and cc > U
+    float chL = s * lrE - 2 * lrSd
+    float b2  = oo[2] - cc[2]
+    bool ev = switch trg
+        1  => rr[1] < 30 and rr >= 30
+        2  => divR
+        3  => xm[1] <= xg[1] and xm > xg
+        4  => divM
+        5  => x9[1] <= x50[1] and x9 > x50
+        6  => cc[1] < oo[1] and cc > oo and oo <= cc[1] and cc >= oo[1] and cc - oo > oo[1] - cc[1]
+        7  => rg > 0 and lw >= 2 * math.abs(cc - oo) and lw >= 0.6 * rg and cc >= hh - rg / 3 and rg >= 0.5 * atr and ll <= lo5
+        8  => hh[1] <= hh[2] and ll[1] >= ll[2] and cc > hh[2]
+        9  => b2 > 0 and b2 >= 0.5 * atr[2] and math.abs(cc[1] - oo[1]) <= 0.3 * b2 and cc > oo and cc > (oo[2] + cc[2]) / 2
+        10 => cc[1] < xbl[1] and cc > xbl
+        11 => bbw[1] <= bbq[1] and cc > (s == 1 ? bUp : -bLo)
+        12 => don
+        13 => e13
+        14 => e14
+        15 => hi40 - lo40 <= 8 * atr and ll < lo40 and cc > lo40
+        16 => e16
+        17 => e17
+        18 => e18
+        19 => e19
+        20 => e20
+        21 => s * lrK > 0 and ll <= chL and cc > chL
+        22 => e22
+        23 => ll <= xpoc + 0.1 * atr and ll >= xpoc - 0.5 * atr and cc > xpoc and cc > oo
+        24 => ll <= xval + 0.1 * atr and ll >= xval - 0.5 * atr and cc > xval and cc > oo
+        25 => e25
+        26 => don and volume >= 2 * vavg
+        27 => volume >= 3 * vavg and rg > 0 and lw >= 0.5 * rg and cc >= ll + 0.5 * rg and ll <= lo20
+        => false
+    float sx = switch trg
+        1  => lo5
+        2  => ll[3]
+        3  => lo5
+        4  => ll[3]
+        5  => lo10
+        6  => math.min(ll, ll[1])
+        8  => ll[2]
+        9  => lo3
+        10 => lo3
+        11 => s * bMid
+        12 => lo5
+        16 => s16
+        17 => s17
+        20 => lo10
+        22 => st.dS
+        25 => s25
+        26 => lo5
+        => ll
+    // confluences F1–F17 (BUY wording; mirrored for the SELL side)
+    st.F.set(0, s == 1 ? hUp : hDn)
+    st.F.set(1, cc > x50)
+    st.F.set(2, x9 > x50)
+    st.F.set(3, cc > s * e200)
+    st.F.set(4, rLow)
+    st.F.set(5, rr >= 50)
+    st.F.set(6, s * mHist > s * mHist[1])
+    st.F.set(7, near)
+    st.F.set(8, bTch)
+    st.F.set(9, cc > oo and cc >= ll + 0.6 * rg)
+    st.F.set(10, m >= 120 and m < 720)
+    st.F.set(11, t - nz(st.lastDiv, -100) <= 9)
+    st.F.set(12, zin)
+    st.F.set(13, adx >= 25)
+    st.F.set(14, adx < 20)
+    st.F.set(15, t - nz(st.lastSw, -100) <= 9)
+    st.F.set(16, hasV and volume >= 1.5 * vavg)
+    [ev, sx]
+
+var St SB = St.new(sv = array.new<float>(5, na), si = array.new<int>(5, na), F = array.new<bool>(17, false))
+var St SS = St.new(sv = array.new<float>(5, na), si = array.new<int>(5, na), F = array.new<bool>(17, false))
+[evB, slB] = sideSig(SB, 1, TRG)
+[evS, slS] = sideSig(SS, -1, TRG)
+
+confOK(St st) =>
+    (CA == 0 or st.F.get(CA - 1)) and (CB == 0 or st.F.get(CB - 1))
+
+// ── tested numbers of the chosen setup (design · check period; trades · mean R a trade after costs) ─────────────
+tested() =>
+    string a = "no combination passed (66,528 tested)"
+    string b = "look up any combination in research/reports/gbp_confluence.md"
+    if PRE == 1
+        a := "2010–14: 58 trades · +0.42 R · 2015–17: 31 · +0.49 R"
+        b := "too few trades to tell from luck; never run on untouched data"
+    else if PRE == 2
+        a := "2020–23: 144 trades · +0.34 R · 2023–26: 112 · +0.41 R"
+        b := "untouched 2010–20: 131 trades · −0.21 R — LOST"
+    else if PRE == 3
+        a := "2010–14: 653 trades · +0.09 R · 2015–17: 352 · +0.16 R"
+        b := "untouched 2018–20: 302 trades · −0.14 R — LOST"
+    else if PRE == 4
+        a := "2010–14: 362 trades · +0.10 R · 2015–17: 186 · +0.10 R"
+        b := "too weak to tell from luck (t 1.6); never run on untouched data"
+    else if PRE == 5
+        a := "2020–23: 485 trades · +0.03 R · 2023–26: 515 · +0.21 R"
+        b := "too weak to tell from luck (t 1.5); never run on untouched data"
+    else if PRE == 6
+        a := "2020–23: 569 trades · +0.09 R · 2023–26: 557 · +0.09 R"
+        b := "too weak to tell from luck (t 1.3); never run on untouched data"
+    [a, b]
+[TS1, TS2] = tested()
+string SETUP = PRE > 0 ? preSel : trgSel + (CA > 0 ? " + " + cASel : "") + (CB > 0 ? " + " + cBSel : "") + " · " + exSel
+
+// ── practice trades: one at a time per side, entry at the signal candle's close, stop checked first ──────────────
+type Pos
+    bool  on     = false
+    int   s      = 0
+    float E      = na
+    float SL     = na
+    float TP     = na
+    float R      = na
+    int   t0     = na
+    int   lastX  = -1
+    int   nights = 0
+    line  lS     = na
+    line  lT     = na
+
+type Sc
+    int   n = 0
+    int   w = 0
+    float r = 0.0
+    float p = 0.0
+
+var Pos PB = Pos.new()
+var Pos PS = Pos.new()
+var Sc  SC = Sc.new()
+float pipUsd = lot * usdPip
+color CWW = color.new(#ff9800, 0)
+
+fl(St st) =>
+    string o = ""
+    for i = 0 to 16
+        if st.F.get(i)
+            o += "F" + str.tostring(i + 1) + " "
+    o
+
+doExit(Pos q, St st) =>
+    bool out = false
+    if q.on and bar_index > q.t0
+        float  px  = na
+        string why = ""
+        int    xb  = bar_index
+        if gapB
+            px  := close[1]
+            why := "gap"
+            xb  := bar_index - 1
+        else
+            if newDay and bar_index >= q.t0 + 2
+                q.nights += (fxDay[1] + 3) % 7 == 2 ? 3 : 1
+            if q.s == 1 ? low <= q.SL : high >= q.SL
+                px  := q.s == 1 ? math.min(open, q.SL) : math.max(open, q.SL)
+                why := "stop"
+            else if not na(q.TP) and (q.s == 1 ? high >= q.TP : low <= q.TP)
+                px  := q.TP
+                why := "target"
+            else if EX == 4 and st.xs
+                px  := close
+                why := "trail"
+            else if bar_index - q.t0 >= (EX == 4 ? 100 : 24)
+                px  := close
+                why := "time"
+        if not na(px)
+            float net = q.s * (px - q.E) / PIP - costPip - swapPip * q.nights
+            float rR  = net / (q.R / PIP)
+            SC.n += 1
+            SC.w += net > 0 ? 1 : 0
+            SC.r += rR
+            SC.p += net
+            label.new(xb, px, why + " " + str.tostring(rR, "+0.00;-0.00") + "R", style = label.style_label_left, color = color(na), textcolor = net >= 0 ? color.new(#26a69a, 10) : color.new(#ef5350, 10), size = size.tiny, tooltip = (q.s == 1 ? "BUY" : "SELL") + " practice closed at " + why + ": " + str.tostring(net, "+0.0;-0.0") + " pips after costs = " + str.tostring(net * pipUsd, "+0.00;-0.00") + " $ at " + str.tostring(lot, "0.00") + " lot")
+            if linesOn
+                q.lS.set_x2(xb)
+                if not na(q.lT)
+                    q.lT.set_x2(xb)
+            if alOn
+                alert("GBP CONF PRACTICE " + (q.s == 1 ? "BUY" : "SELL") + " closed (" + why + ") " + str.tostring(net, "+0.0;-0.0") + " pips, " + str.tostring(rR, "+0.00;-0.00") + "R", alert.freq_once_per_bar_close)
+            q.on    := false
+            q.lastX := xb
+            out     := true
+        else if linesOn
+            q.lS.set_x2(bar_index)
+            if not na(q.lT)
+                q.lT.set_x2(bar_index)
+    out
+
+doEntry(Pos q, St st, int s, float slv) =>
+    bool ok = not q.on and q.lastX < bar_index and not na(slv)
+    if ok
+        float ev = s * close
+        float sv = math.min(slv - 0.1 * atr, ev - 3 * PIP)
+        float R  = ev - sv
+        float tg = EX == 1 ? 1.5 : EX == 2 ? 2.0 : EX == 3 ? 3.0 : na
+        q.on     := true
+        q.s      := s
+        q.E      := close
+        q.SL     := s * sv
+        q.TP     := na(tg) ? na : close + s * tg * R
+        q.R      := R
+        q.t0     := bar_index
+        q.nights := 0
+        float rp = R / PIP
+        string nm = (s == 1 ? "BUY" : "SELL") + " · practice"
+        string tt = nm + "\n" + SETUP + "\nEntry " + str.tostring(close, "0.00000") + "\nStop " + str.tostring(q.SL, "0.00000") + " (" + str.tostring(rp, "0.0") + " pips = $" + str.tostring(rp * pipUsd, "0.00") + " at " + str.tostring(lot, "0.00") + " lot, " + str.tostring(rp * pipUsd / balance * 100, "0.0") + " % of balance)\n" + (na(tg) ? "No target: trailing exit (X4)" : "Target " + str.tostring(q.TP, "0.00000") + " (" + str.tostring(tg, "0.0") + "R)") + "\nConfluences now: " + fl(st) + "\nTested: " + TS1 + "\n" + TS2 + "\nPractice only: nothing passed the test."
+        label.new(bar_index, s == 1 ? low : high, s == 1 ? "BUY·P" : "SELL·P", style = s == 1 ? label.style_label_up : label.style_label_down, color = color.new(#9e9e9e, 40), textcolor = color.white, size = size.tiny, tooltip = tt)
+        if linesOn
+            q.lS := line.new(bar_index, q.SL, bar_index, q.SL, color = color.new(#ef5350, 40), style = line.style_dotted)
+            q.lT := na(tg) ? na : line.new(bar_index, q.TP, bar_index, q.TP, color = color.new(#26a69a, 40), style = line.style_dotted)
+        if alOn
+            alert("GBP CONF PRACTICE " + nm + " " + str.tostring(close, "0.00000") + " stop " + str.tostring(q.SL, "0.00000") + " (" + str.tostring(rp, "0.0") + " pips = $" + str.tostring(rp * pipUsd, "0.00") + ")" + (na(tg) ? " trailing" : " target " + str.tostring(q.TP, "0.00000")) + ". Tested: no edge after costs — practice only.", alert.freq_once_per_bar_close)
+    ok
+
+if cf and gate
+    doExit(PB, SB)
+    doExit(PS, SS)
+    if evB and okT and sideSel != "Sell only" and confOK(SB)
+        doEntry(PB, SB, 1, slB)
+    if evS and okT and sideSel != "Buy only" and confOK(SS)
+        doEntry(PS, SS, -1, slS)
+
+plotshape(dotOn and cf and gate and okT and evB and not confOK(SB), "Trigger without confluences (buy)", shape.circle, location.belowbar, color.new(#9e9e9e, 30), size = size.tiny)
+plotshape(dotOn and cf and gate and okT and evS and not confOK(SS), "Trigger without confluences (sell)", shape.circle, location.abovebar, color.new(#9e9e9e, 30), size = size.tiny)
+
+// ── levels ──────────────────────────────────────────────────────────────────────────────────────────────────────
+plot(emaOn ? e9 : na, "EMA 9", color.new(#ffeb3b, 30))
+plot(emaOn ? e50 : na, "EMA 50", color.new(#2196f3, 20))
+plot(emaOn ? e200 : na, "EMA 200", color.new(#ab47bc, 20), 2)
+plot(bbOn ? bUp : na, "BB upper", color.new(#78909c, 30))
+plot(bbOn ? bMid : na, "BB middle", color.new(#78909c, 60))
+plot(bbOn ? bLo : na, "BB lower", color.new(#78909c, 30))
+plot(vpOn and not newDay ? D.poc : na, "Previous-day POC", color.new(#ff9800, 0), 2, plot.style_linebr)
+plot(vpOn and not newDay ? D.vah : na, "Previous-day VAH", color.new(#ff9800, 50), 1, plot.style_linebr)
+plot(vpOn and not newDay ? D.val : na, "Previous-day VAL", color.new(#ff9800, 50), 1, plot.style_linebr)
+
+var array<line> LV = array.new<line>()
+drawLv() =>
+    for ln in LV
+        ln.delete()
+    LV.clear()
+    if srOn
+        for j = 0 to 4
+            int i1 = SB.si.get(j)
+            if not na(i1) and bar_index - i1 <= 200
+                LV.push(line.new(i1, SB.sv.get(j), bar_index + 5, SB.sv.get(j), color = color.new(#26a69a, 35)))
+            int i2 = SS.si.get(j)
+            if not na(i2) and bar_index - i2 <= 200
+                LV.push(line.new(i2, -SS.sv.get(j), bar_index + 5, -SS.sv.get(j), color = color.new(#ef5350, 35)))
+    if tlOn
+        if not na(SB.lb) and SB.lA > SB.lB
+            LV.push(line.new(SB.lb, SB.lB, SB.la, SB.lA, extend = extend.right, color = color.new(#26a69a, 10), style = line.style_dashed, width = 2))
+        if not na(SB.hb) and SB.hA < SB.hB
+            LV.push(line.new(SB.hb, SB.hB, SB.ha, SB.hA, extend = extend.right, color = color.new(#ef5350, 10), style = line.style_dashed, width = 2))
+    if chOn and not na(lrSd)
+        float y0 = lrE - 49 * lrK
+        for k = -1 to 1
+            LV.push(line.new(bar_index - 49, y0 + 2 * k * lrSd, bar_index, lrE + 2 * k * lrSd, color = color.new(#7e57c2, k == 0 ? 60 : 20), style = k == 0 ? line.style_dashed : line.style_solid))
+    LV.size()
+
+// ── table ───────────────────────────────────────────────────────────────────────────────────────────────────────
+pos() =>
+    posSel == "Top right" ? position.top_right : posSel == "Bottom right" ? position.bottom_right : posSel == "Top left" ? position.top_left : position.bottom_left
+var table T = table.new(pos(), 3, 30, bgcolor = color.new(#131722, 10), border_color = color.new(#363a45, 0), border_width = 1)
+color CTX = color.new(#d1d4dc, 0)
+color CMU = color.new(#9598a1, 0)
+color CGN = color.new(#26a69a, 0)
+var array<string> FN = array.from("F1 higher-timeframe trend agrees", "F2 close beyond EMA 50", "F3 EMA 9 beyond EMA 50", "F4 close beyond EMA 200", "F5 RSI ≤ 40 in the last 3 candles", "F6 RSI ≥ 50", "F7 MACD histogram rising", "F8 at support or a 00 / 50 number", "F9 Bollinger band touched (last 3)", "F10 strong candle (top 40 %)", "F11 London / New York hours", "F12 RSI divergence lately", "F13 inside a live FVG or order block", "F14 trending (ADX ≥ 25)", "F15 quiet (ADX < 20)", "F16 liquidity sweep lately", "F17 volume ≥ 1.5× average")
+
+row(int r, string a, string b, string c, color cb) =>
+    table.cell(T, 0, r, a, text_color = CMU, text_size = size.small, text_halign = text.align_left)
+    table.cell(T, 1, r, b, text_color = cb, text_size = size.small, text_halign = text.align_left)
+    table.cell(T, 2, r, c, text_color = cb, text_size = size.small, text_halign = text.align_left)
+
+tfs(int x) =>
+    x == 240 ? "4h" : x == 60 ? "1h" : str.tostring(x) + "m"
+
+openTx(Pos q) =>
+    q.on ? (q.s == 1 ? "BUY " : "SELL ") + str.tostring(q.E, "0.00000") + " · stop " + str.tostring(q.SL, "0.00000") + (na(q.TP) ? " · trailing" : " · target " + str.tostring(q.TP, "0.00000")) : "none"
+
+drawT() =>
+    string chTx = not ON ? "tested on 5m, 15m, 1h and 4h only — nothing is marked here" : TF != PTF ? "this preset was tested on " + tfs(PTF) + " — switch the chart to " + tfs(PTF) : needV and not hasV ? "this chart has no volume — choose a setup without volume" : tfs(TF) + " GBPUSD · higher timeframe " + (TF <= 15 ? "1h" : TF == 60 ? "4h" : "day")
+    row(0, "GBPUSD Confluence v1.0", "NOTHING PASSED — 66,528 combinations tested", "grey practice marks only", CWW)
+    row(1, "Setup", SETUP, sideSel, CTX)
+    row(2, "Chart", chTx, gate ? "marking" : "not marking", gate ? CMU : CWW)
+    row(3, "Tested (after costs)", TS1, TS2, CTX)
+    row(4, "Open practice trade", openTx(PB), openTx(PS), CTX)
+    int r = 5
+    if chkOn
+        row(r, "Confluence (SELL = mirror)", "BUY", "SELL", CMU)
+        r += 1
+        int nb = 0
+        int ns = 0
+        for i = 0 to 16
+            bool fb = SB.F.get(i)
+            bool fs = SS.F.get(i)
+            nb += fb ? 1 : 0
+            ns += fs ? 1 : 0
+            bool pick = i + 1 == CA or i + 1 == CB
+            table.cell(T, 0, r, (pick ? "★ " : "") + FN.get(i), text_color = pick ? color.new(#ffeb3b, 0) : CMU, text_size = size.small, text_halign = text.align_left)
+            table.cell(T, 1, r, fb ? "✔" : "·", text_color = fb ? CGN : CMU, text_size = size.small)
+            table.cell(T, 2, r, fs ? "✔" : "·", text_color = fs ? color.new(#ef5350, 0) : CMU, text_size = size.small)
+            r += 1
+        row(r, "Count", str.tostring(nb) + " / 17", str.tostring(ns) + " / 17", CTX)
+        r += 1
+    row(r, "Your lot", str.tostring(lot, "0.00") + " lot = $" + str.tostring(pipUsd, "0.00") + " a pip", "10-pip stop = $" + str.tostring(10 * pipUsd, "0.00") + " (" + str.tostring(10 * pipUsd / balance * 100, "0.0") + " % of $" + str.tostring(balance, "0") + ")", CTX)
+    row(r + 1, "Practice score (this chart)", str.tostring(SC.n) + " trades · " + (SC.n > 0 ? str.tostring(100.0 * SC.w / SC.n, "0") + " % wins · " + str.tostring(SC.r / SC.n, "+0.00;-0.00") + " R a trade" : "none yet"), str.tostring(SC.p, "+0.0;-0.0") + " pips = " + str.tostring(SC.p * pipUsd, "+0.00;-0.00") + " $", SC.p >= 0 ? CGN : color.new(#ef5350, 0))
+    r + 2
+
+if barstate.islast
+    drawLv()
+    drawT()

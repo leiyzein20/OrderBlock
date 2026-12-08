@@ -1,5 +1,18 @@
 # Changelog
 
+## GBPUSD Confluence v1.0 — your setup list as a TradingView practice tool
+
+* `dist/essential/GBP_Confluence.pine` (new): levels (S/R pivots, trendlines, regression channel, FVG / order-block
+  zones, previous-day POC / VAH / VAL, EMA 9 / 50 / 200, Bollinger), a live F1–F17 confluence checklist for BUY and
+  SELL, and grey practice marks for any of the 27 Addendum T triggers with up to two confluences and one of four exits,
+  or six presets (the closest combinations) with their tested numbers; practice score, alerts. No signals: nothing
+  passed. Offline checks pass; about 22k of 100k compiled tokens (estimate).
+* `research/gbp_conf_port_check.py` (new): line-by-line port of the script checked against `run_gbp4.py` — triggers,
+  stops, confluences, volume profile and the six presets' practice trades all equal (one trendline formula aligned with
+  the engine to avoid floating-point ties).
+* Check tools: `membercheck.py` understands `map<…>` fields and the `shape` / `location` / `plot` namespaces;
+  `scopecheck.py` knows `plotshape`.
+
 ## Addendum T — GBPUSD confluence search (research only, no script change)
 
 * Research: `research/run_gbp4.py`, `research/reports/gbp_confluence.md` / `.json`; rules frozen first in

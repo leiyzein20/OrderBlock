@@ -14,15 +14,44 @@ Sessions only draw context.
 | `XAU_SN1_Sniper.pine` | **XAU SN1 · Sniper v1.0-r1** | The SN1 rulebook's setup on the **15m** chart (SN-15; 5m = practice): H1 trend → sweep of a swing point → close back over it → BOS → higher low → trigger, 07:00–21:00 PHT now. BUY / SELL with lots from your balance, or grey **SKIP** paper trades when 0.01 lot risks more than 1 %; stop, 3R target, close at the gold day's end; orange warnings with their tested chance of still reaching the target; info table; one alert covers everything. Self-contained, no `request.security`. |
 | `GBP_Map.pine` | **GBPUSD Map v1.0** | **GBPUSD, 5-minute chart.** Context only: session colours with start times in PHT, Asian range box, previous day high / low, 2-hour high / low, 00 / 50 round numbers, a *break watch* label on the first London break of the Asian range or yesterday's high / low ("6 in 10 fail", then "→ fakeout" or "→ held 30 min"), and a table: H1 trend, speed now, how big this hour usually is and how often a $5 / $10 move was possible, London vs the Asian range, your lot in $ a pip. |
 | `GBP_Signals.pine` | **GBPUSD Signals v1.1 · practice only** | **GBPUSD, 5-minute chart.** Six tested scalp setups (pullback, rally, breakout, retest, London breakout, Asian-range fakeout) and one day trade (D7 previous-day breakout, 3R) as grey PRACTICE marks with stop, target and risk in $ and %; **all off by default because none passed** (tests 2010–2026). While a practice trade is open, orange **⚠ warnings** (W1–W5: trend turned, signal candle broken, strong candle against, no progress, gave back) show the tested chance that it still reaches the target. Table with each setup's tested result and a practice score. |
+| `GBP_Confluence.pine` | **GBPUSD Confluence v1.0 · practice only** | **GBPUSD, 5 m / 15 m / 1 h / 4 h.** Your list of setups and confluences exactly as tested in Addendum T: draws support / resistance, trendlines, a regression channel, FVG and order-block zones, the previous day's POC / VAH / VAL, EMA 9 / 50 / 200 and Bollinger bands; a live **checklist of the 17 confluences** for a BUY and a SELL; grey PRACTICE marks for **any one of the 27 triggers** with up to two confluences and one of four exits (or one of six presets — the closest combinations), with stop, target, $ risk, result and a running practice score. **No BUY / SELL signals: nothing passed** (66,528 combinations). |
 
 Your plan (Essential) allows 5 indicators per chart. **SN1 is a sixth script, so it replaces one** — the Scalper is
 the natural one to remove (see `XAUUSD_sniper_rulebook_SN1.md` §16.6 for every Essential and Pine limit it was built to).
-The two GBP scripts go on a **separate GBPUSD chart** (the limit is per chart), so they use 2 of that chart's 5 slots.
+The three GBP scripts go on a **separate GBPUSD chart** (the limit is per chart), so they use 3 of that chart's 5 slots.
 
-> **Not compiled here.** TradingView's Pine Editor is the only compiler. All eight files passed a syntax parse and
+> **Not compiled here.** TradingView's Pine Editor is the only compiler. All nine files passed a syntax parse and
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## GBPUSD Confluence script (8 Dec 2026) — `GBP_Confluence.pine`
+
+You asked for Pine code for your TradingView. Nothing in the confluence search passed, so this script gives **no
+BUY / SELL signals**. It puts your whole list on the chart, exactly as it was tested, so you can watch it work (or not)
+on a demo account:
+
+* **Levels:** support / resistance (the last 5 pivot lows and highs within 200 candles), trendlines through the last two
+  pivot lows (rising) and highs (falling), an optional 50-candle regression channel (± 2 sd), FVG and order-block zones
+  while they are live, the previous forex day's POC / VAH / VAL (from the chart's tick volume), EMA 9 / 50 / 200 and
+  optional Bollinger bands.
+* **Checklist:** the 17 confluences (F1–F17) for a BUY and for a SELL, ✔ or ·, with the count; your chosen ones get ★.
+* **Practice marks:** pick one of the 27 triggers, up to two confluences and one of four exits — or a preset (the six
+  closest combinations, each on its own timeframe). Grey **BUY·P / SELL·P** with entry, stop, target, $ risk and % of
+  your balance in the tooltip; a result label at the exit; one practice trade at a time per side; a running score
+  (trades, wins, R a trade, pips and $) in the table. Optional alerts.
+* **Tested numbers in the table** for each preset: P2 and P3 passed the check stage and then **lost** on untouched data;
+  P1, P4, P5 and P6 were positive twice but too weak or too rare to tell from luck.
+* **Same rules as the research:** `research/gbp_conf_port_check.py` runs a line-by-line Python copy of the script's
+  logic on the engine's candles: all 27 triggers and stops (about 148,000 events on 1 h and 4 h, both sides), the
+  confluences F2–F17, the previous-day POC / VAL / VAH (a year of 5-minute candles) and the practice trades of all six
+  presets (4,967 trades: entry, exit candle, exit price, nights held) — **all equal**. Indicators come from
+  TradingView's own `ta.*` functions, so values can differ in the last digits from the engine's.
+* GBPUSD on **5 m, 15 m, 1 h or 4 h**. Decided at candle close; pivots count 3 candles after they form; no repainting.
+  On 1 h and 4 h charts the volume profile is built from the chart's own candles (the tests used 5-minute candles), so
+  POC / VAH / VAL can differ by a few pips there.
+* Size: about 22,000 of TradingView's 100,000 compiled tokens (estimate); main body about 2,300 tokens. It is the
+  third indicator on the GBPUSD chart (3 of the Essential plan's 5).
 
 ## GBPUSD confluence search (8 Dec 2026) — `research/reports/gbp_confluence.md`
 
