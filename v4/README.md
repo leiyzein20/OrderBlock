@@ -13,7 +13,7 @@ Sessions only draw context.
 | `XAU_SMC_v4_VolumeZones.pine` | **XAU v4 · Volume & Zones v4.0-r4** | The prior gold day's POC, value area, HVN / LVN, naked POCs, H1 supply / demand zones, **four volume-profile and three scalp practice setups** with explanations and their backtest record, the **Speed** and **Account** rows, optional `[PRACTICE]` alerts. |
 | `XAU_SN1_Sniper.pine` | **XAU SN1 · Sniper v1.0-r1** | The SN1 rulebook's setup on the **15m** chart (SN-15; 5m = practice): H1 trend → sweep of a swing point → close back over it → BOS → higher low → trigger, 07:00–21:00 PHT now. BUY / SELL with lots from your balance, or grey **SKIP** paper trades when 0.01 lot risks more than 1 %; stop, 3R target, close at the gold day's end; orange warnings with their tested chance of still reaching the target; info table; one alert covers everything. Self-contained, no `request.security`. |
 | `GBP_Map.pine` | **GBPUSD Map v1.0** | **GBPUSD, 5-minute chart.** Context only: session colours with start times in PHT, Asian range box, previous day high / low, 2-hour high / low, 00 / 50 round numbers, a *break watch* label on the first London break of the Asian range or yesterday's high / low ("6 in 10 fail", then "→ fakeout" or "→ held 30 min"), and a table: H1 trend, speed now, how big this hour usually is and how often a $5 / $10 move was possible, London vs the Asian range, your lot in $ a pip. |
-| `GBP_Signals.pine` | **GBPUSD Signals v1.0 · practice only** | **GBPUSD, 5-minute chart.** Six tested scalp setups (pullback, rally, breakout, retest, London breakout, Asian-range fakeout) as grey PRACTICE marks with stop, 1.5R target and risk in $ and %; **all off by default because none passed the test**. Table with each setup's tested result and a practice score. |
+| `GBP_Signals.pine` | **GBPUSD Signals v1.1 · practice only** | **GBPUSD, 5-minute chart.** Six tested scalp setups (pullback, rally, breakout, retest, London breakout, Asian-range fakeout) and one day trade (D7 previous-day breakout, 3R) as grey PRACTICE marks with stop, target and risk in $ and %; **all off by default because none passed** (tests 2010–2026). While a practice trade is open, orange **⚠ warnings** (W1–W5: trend turned, signal candle broken, strong candle against, no progress, gave back) show the tested chance that it still reaches the target. Table with each setup's tested result and a practice score. |
 
 Your plan (Essential) allows 5 indicators per chart. **SN1 is a sixth script, so it replaces one** — the Scalper is
 the natural one to remove (see `XAUUSD_sniper_rulebook_SN1.md` §16.6 for every Essential and Pine limit it was built to).
@@ -23,6 +23,35 @@ The two GBP scripts go on a **separate GBPUSD chart** (the limit is per chart), 
 > offline checks (names, arguments, return types, shadowing, global assignment in functions, table indices, size
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
+
+## GBPUSD wider search (8 Dec 2026) — `research/reports/gbp_search.md`, Signals v1.1
+
+You asked for more: keep looking until something works, cover scalping **and** day trading, and warn when an open
+trade has gone bad. Searching until something "looks good" on the same data finds luck, so the whole search was
+written down first (`research/prereg_v4.md` Addendum R) and judged on **untouched older data**: Oanda GBP/USD candles
+2010 → March 2020 (`research/data/README.md`), run once after every choice was made on 2020–2026.
+
+* **Tried:** fading fake breakouts of the 2-hour, Asian, previous-day and 00 / 50 levels (R1); Bollinger-band fades in
+  Asia and in London / New York (R2); a trend-pullback day trade with H4 + H1 trend (R3); a previous-day high / low
+  breakout day trade (R4); trading with or against the London move into New York (R5); time-of-day drift in every
+  hour (R6); and the dollar flows around the London 4 pm and Tokyo fixings described in research papers (R7). 30
+  versions, plus all 24 hours checked for drift.
+* **Result: nothing passed.** No version made money after costs in both 2020–2023 and 2023–2026 with a result clearly
+  different from chance, and none of the chosen versions passed the 2010–2020 test. The fades lost in every one of
+  the ten older years (−0.09 and −0.11 R a trade). The closest to working was the previous-day breakout day trade:
+  +0.09, +0.01 and +0.03 R a trade in the three periods — about break-even, with 20–28-pip stops ($8–11 at 0.04 lot)
+  and losing runs of $150–560 at 0.04 lot. It is in the Signals script as **D7**, practice only, off by default.
+  Addendum Q's six scalps also lost on 2010–2020 (−0.08 to −0.20 R), and so did the gold SN1 model (−0.04 R).
+* **Close-the-trade warnings (tested on about 120,000 trades):** after each warning the target was still reached only
+  8–20 % of the time (normally about 40 %), so the warnings do tell you the trade has turned bad. But closing at the
+  warning was on average slightly **worse** than letting the stop do its job (−0.01 to −0.10 R), in every period —
+  GBPUSD tends to bounce back a little after a sharp move. So they are shown as ⚠ warnings with those numbers
+  (your choice), not as "close now" orders.
+* **Script check:** a Python copy of D7's script logic gave the same 747 entries as the backtest engine on 2020–2026
+  candles, and the same result on 741; the other 6 are Fridays where the data feed stopped early (the engine closed
+  at the last candle, the script closes at 17:00 New York). Offline checks pass (syntax parse, names, arguments,
+  return types, shadowing, global assignment in functions, table indices; about 2,200 estimated tokens). Not compiled
+  here — if TradingView shows a red error, send the whole line with its number.
 
 ## GBPUSD (8 Dec 2026) — `GBP_Map.pine`, `GBP_Signals.pine`, `research/reports/gbp_study.md`
 

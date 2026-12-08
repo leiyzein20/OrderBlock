@@ -1,5 +1,21 @@
 # Changelog
 
+## GBPUSD Signals v1.1 — warnings and D7; Addendum R wider search
+
+* Research: `research/run_gbp2.py`, `research/reports/gbp_search.md` / `.json`; rules frozen first in
+  `research/prereg_v4.md` Addendum R; new untouched test data `research/data/gbpusd_oanda_m5_utc.csv` (Oanda 1-minute
+  → 5-minute, 2005 → 2020-05, `research/tools/oanda_merge.py`). 30 versions of fade scalps, band fades, two day trades,
+  London-move, hour-drift and fixing-flow trades: none passed discovery, none of the chosen versions passed the
+  2010–2020 holdout. Q's S1–S6 and S7 also lost on 2010–2020.
+* `GBP_Signals.pine` v1.1: **D7 previous-day breakout day trade** (H4 trend, first close beyond the previous day's
+  high / low 02:00–11:00 New York, stop = lowest low of 12 candles − 0.1 ATR, 3R, closed at 17:00 New York; practice,
+  off by default; checked against the engine: 747 / 747 entries, 741 / 747 results, the 6 are early-closing Fridays in
+  the data). **⚠ Warnings W1–W5** on every open practice trade (H1 trend turned, signal candle broken, strong candle
+  against, no progress after 30 min / 1 h, gave back from +1R), each once per trade, with its tested chance of still
+  reaching the target and how closing early compared with holding; optional alert. S1–S6 tooltips now include the
+  2010–2020 result. Table 3 × 13.
+* Offline checks pass; about 2,200 estimated tokens, main body 2,107 tokens.
+
 ## GBPUSD Map v1.0 and Signals v1.0 — new scripts; Addendum Q study
 
 * `dist/essential/GBP_Map.pine` (GBPUSD 5-minute, context only): session colours and start labels in PHT (worked out
