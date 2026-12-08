@@ -883,3 +883,127 @@ against random ≥ 2.0; discovery mean R ≥ 0 at stress cost.
 **Decision:** SIGNAL = discovery pass and holdout pass. A SIGNAL is built into a script for its own timeframe, with
 its lot shown against the $60 balance (0.01 lot = $0.10 a pip is the smallest size); everything else is reported
 and stays out of the scripts (or practice only). Nothing is re-tuned after the holdout.
+
+## Addendum T — GBPUSD confluence search: every setup the user listed, alone and with confluences, on 5 m, 15 m, 1 h, 4 h (frozen 2026-12-08, before any outcome statistic of this addendum)
+
+The user lists support / resistance, trendlines and counter-trendlines, channels, candlestick patterns, EMA 9 / 50,
+Bollinger bands, MACD, RSI divergence, overbought / oversold, breakouts, reversal patterns, FVG, order blocks, volume
+profile / POC, session volume, Wyckoff, liquidity sweeps and break-and-retest, and asks to combine and improve them.
+Each is written below as an exact rule. Every entry trigger is tested alone, with one confluence and with two, with
+four exits — about 66,000 combinations. Because the best of that many will look good by luck, the search has three
+stages and only the last, untouched one decides.
+
+**Timeframes.** 5 m, 15 m, 1 h, 4 h. Higher timeframe for the trend confluence: 5 m and 15 m → 1 h; 1 h → 4 h;
+4 h → 1 D (as Addendum S). 1 m is left out (Addendum S: costs alone are about 0.25 R a trade at 3–4-pip stops); daily
+is left out (about one trade a month — too few for combinations).
+
+**Data and periods.**
+* *Price track, 5 m / 15 m / 1 h:* design Twelve Data 2020-04-01 → 2023-06-30, check 2023-07-01 → 2026-12-08,
+  holdout Oanda 2010-01-01 → 2020-03-18.
+* *Price track, 4 h:* Oanda to 2020-03-18 then Twelve Data; design 2006 → 2012, check 2013 → 2020-03-18, holdout
+  2020-04-01 → 2026-12-08.
+* *Volume track (anything using tick volume or the volume profile), all four timeframes:* Oanda only (Twelve Data has
+  no forex volume): design 2010 → 2014, check 2015 → 2017, holdout 2018-01-01 → 2020-03-18.
+* These holdouts were also the holdouts of Addenda R / S (for other rules). Nothing in this addendum was chosen from
+  those results; a pass here is still read with that in mind.
+
+**Common rules** (as Addendum S): entry at the signal candle's close; stop never closer than 3 pips; stop first on
+the same candle; a stop fills at the candle's open when price gaps beyond it; one trade at a time per combination and
+side; shorts are the exact mirror of longs. 5 m / 15 m / 1 h: no entry on candles opening 16:00–19:00 New York or on
+Friday from 15:00; trades closed at the last candle before a gap of more than 2 hours. 4 h: held over weekends.
+Costs 0.9 pip a trade + 0.5 pip a night (Wednesday ×3); stress 1.5 pip + 1.0 pip a night.
+
+**Indicators.** EMA 9 / 21 / 50 / 200; RSI 14 (Wilder); MACD 12 / 26 / 9; Bollinger 20, 2; ATR 14; ADX 14; pivots =
+3-candle fractals (a low lower than the 3 candles on each side), usable 3 candles after the pivot; tick volume and
+its 20-candle average; previous forex day's volume profile from Oanda 5-minute candles (each candle's tick volume
+spread evenly over 1-pip bins from its low to its high; POC = the fullest bin; value area = 70 % of the volume,
+grown from the POC towards the fuller neighbour).
+
+**Entry triggers (long; shorts mirrored).** Stop = the rule's own structure − 0.1·ATR.
+1. RSI_OS — RSI crosses back above 30. Stop: lowest low of 5.
+2. RSI_DIV — a pivot low lower than the previous pivot low 5–50 candles earlier, with a higher RSI, RSI at the new
+   pivot < 40; entry when the pivot is confirmed. Stop: the pivot low.
+3. MACD_X — MACD line crosses above its signal line. Stop: lowest low of 5.
+4. MACD_DIV — as RSI_DIV with the MACD line (MACD < 0 at the new pivot). Stop: the pivot low.
+5. EMA9_50 — EMA 9 crosses above EMA 50. Stop: lowest low of 10.
+6. ENGULF — bearish candle then a bullish candle that opens at or below its close and closes at or above its open,
+   with a bigger body. Stop: lower of the two lows.
+7. PINBAR — lower wick ≥ 2 × body and ≥ 60 % of the range, close in the top third, range ≥ 0.5·ATR, low = lowest of
+   5. Stop: its low.
+8. INSIDE_BO — an inside candle, then a close above the mother candle's high. Stop: the mother candle's low.
+9. MORNSTAR — bearish candle with body ≥ 0.5·ATR, a small candle (body ≤ 0.3 × that body), then a bullish close
+   above the middle of the first body. Stop: lowest low of the three.
+10. BB_REENTRY — previous close below the lower band, this close above it. Stop: lowest low of 3.
+11. BB_SQUEEZE_BO — band width (previous candle) in the lowest 20 % of the last 120 candles, close above the upper
+    band. Stop: the middle band.
+12. DONCH_BO — close above the highest high of the previous 20 candles. Stop: lowest low of 5.
+13. BREAK_RETEST — close above the latest confirmed pivot high; within 12 candles a low at or below that level
+    + 0.2·ATR and a close above it. Stop: the retest candle's low.
+14. SWEEP — low below the latest confirmed pivot low (no older than 50 candles), close back above it. Stop: its low.
+15. SPRING (Wyckoff) — the previous 40 candles' range ≤ 8·ATR; low below that range's low, close back inside.
+    Stop: its low.
+16. FVG_RET — a bullish gap (low > the high two candles earlier, gap ≥ 0.3·ATR); within 30 candles the first candle
+    that trades into the gap: if it closes above the gap's bottom and is bullish → long; if it closes below → the gap
+    is void. Latest gap only. Stop: the lower of its low and the gap bottom.
+17. OB_RET — a displacement (close − the open 3 candles earlier ≥ 2·ATR) that closes above the latest pivot high;
+    order block = the last bearish candle in the 5 candles before the displacement; within 50 candles the first
+    candle that trades into the block: closes above the block's low and bullish → long; closes below → void. Stop:
+    the lower of its low and the block's low.
+18. SR_BOUNCE — support = the last 5 confirmed pivot lows (within 200 candles) and the previous day's low; low within
+    0.15·ATR of a support, close above it by 0.1·ATR, bullish candle. Stop: its low.
+19. TL_BOUNCE — rising line through the last two confirmed pivot lows (second higher, at most 60 candles ago); low
+    within 0.1·ATR of the line (or below it), close above it, bullish candle. Stop: its low.
+20. TL_BREAK (counter-trendline) — falling line through the last two confirmed pivot highs (second lower); close
+    crosses above it. Stop: lowest low of 10.
+21. CHANNEL — 50-candle linear regression of closes rising; low at or below the line − 2 standard errors, close back
+    above that lower channel line. Stop: its low.
+22. DOUBLE_BOTTOM — two confirmed pivot lows 10–60 candles apart within 0.3·ATR of each other; first close above the
+    highest high between them, within 30 candles of the second. Stop: the lower pivot.
+*Volume track:*
+23. POC_BOUNCE — low within 0.1·ATR of the previous day's POC (not more than 0.5·ATR below), close above it, bullish.
+    Stop: its low.
+24. VAL_BOUNCE — the same at the previous day's value-area low (shorts: value-area high).
+25. VA_REENTRY (80 % rule) — the forex day opened below the previous value-area low; the first close back above it
+    between 02:00 and 12:00 New York. Stop: lowest low since the day's open.
+26. VOL_BO — DONCH_BO with tick volume ≥ 2 × its previous 20-candle average. Stop: lowest low of 5.
+27. VOL_CLIMAX — tick volume ≥ 3 × average, lower wick ≥ 50 % of the range, close in the upper half, low = lowest of
+    20. Stop: its low.
+
+**Confluences (true at the signal candle, long view).** F1 higher-timeframe trend up; F2 close > EMA 50; F3 EMA 9 >
+EMA 50; F4 close > EMA 200; F5 RSI ≤ 40 on one of the last 3 candles; F6 RSI ≥ 50; F7 MACD histogram rising; F8 a
+support (F18's list or a 00 / 50 round number) within 0.5·ATR below the low, or touched in the last 3 candles; F9 low
+touched the lower band in the last 3 candles; F10 bullish candle closing in the top 40 % of its range; F11 02:00–12:00
+New York; F12 an RSI_DIV signal in the last 10 candles; F13 inside a live bullish FVG or order block (triggers 16 / 17
+definitions); F14 ADX ≥ 25; F15 ADX < 20; F16 a SWEEP in the last 10 candles. *Volume track only:* F17 tick volume ≥
+1.5 × its 20-candle average.
+
+**Exits.** X1 1.5R, X2 2R, X3 3R — each with a 24-candle time stop; X4 trailing: the first close below the lowest low
+of the previous 10 candles (maximum 100 candles).
+
+**Combinations.** Price track: each of triggers 1–22 × (no confluence, any one of F1–F16, any two) × 4 exits. Volume
+track: triggers 23–27 × (none, one or two of F1–F17) × 4 exits, and triggers 1–22 × F17 × (none or one of F1–F16) ×
+4 exits.
+
+**Combined models** (per timeframe, price track, all trigger events pooled, exit X2):
+* *Confluence count* — trade an event only when at least k of F1–F16 agree; k ∈ {4, …, 10}, chosen as the highest
+  design t with at least the minimum trades.
+* *Ridge score* — linear ridge regression (features standardised on design; α = 100) of the net R on F1–F16, RSI / 100,
+  MACD histogram / ATR, (close − EMA 50) / ATR, (close − EMA 200) / ATR, ADX / 100, %B, ATR / its 100-candle average,
+  stop / ATR, sine and cosine of the New York hour, and the trigger (one-hot). Trade an event when its score is at or
+  above the 90th percentile of the design period's out-of-fold scores (5 consecutive blocks). Model fitted on design
+  only and never refitted.
+
+**Stage 1 — design.** Minimum trades: 5 m 300, 15 m 200, 1 h 100, 4 h 50. Among combinations with at least that many
+design trades and a mean R > 0, the 50 with the highest design t (against zero) per timeframe and track go on.
+
+**Stage 2 — check.** At least the minimum trades; mean R > 0; t against zero ≥ 2.0; design + check mean R ≥ 0 at
+stress cost; t against random entries ≥ 2.0 (random candles where the same confluences hold, same period, session and
+side, with stops in ATR units and exits drawn from the combination's trades, 20 per trade; for the models, random
+picks of the same number of events from all pooled events). Models need the same.
+
+**Stage 3 — holdout, once.** At most the 10 stage-2 survivors with the highest check t, plus any model that passed
+stage 2: mean R > 0, t ≥ 2.6, stress mean R ≥ 0, mean R > 0 in at least 60 % of the holdout's years.
+
+**Decision.** SIGNAL = passes all three stages; it is then built into a GBPUSD script with its lot against the $60
+balance. Everything else is reported (including how many of the stage-1 best stayed positive in check — a luck
+gauge) and stays out of the scripts. Nothing is re-tuned after the holdout.
