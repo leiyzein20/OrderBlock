@@ -645,3 +645,103 @@ Risk sizing uses the user's balance as an input (default $60, risk 1 % = $0.60):
 the balance each median stop needs. Drawings (channels, trendlines, S/R zones, containers, previous-day levels) are
 specified in the rulebook from confirmed pivots; they are not backtested here and the rulebook says so. Every result
 is reported, including the rows that fail. No Pine script changes in this addendum.
+
+## Addendum Q — GBPUSD: how it moves, "breakout about to happen", and scalp setups (pullback, rally, breakout, retest, London / Asian range, SN1 port) (frozen 2026-12-08, before any outcome statistic)
+
+The user is switching from gold to GBPUSD and wants a scalper (5-minute chart, target $5–10 an hour at about 0.04 lot)
+with a separate map, a warning when a breakout is about to happen, and setups for pullbacks, rallies, breakouts and
+retests, with a judgement of how fast and how consistent the move is and whether it is a fakeout. Everything below is
+written before any setup result, speed or fakeout statistic has been computed on GBPUSD.
+
+**Data.** Twelve Data `GBP/USD` 5-minute candles 2020-03-19 → 2026-12-08 (tools/fx_td_merge.py: Sydney time → UTC,
+duplicates dropped, weekend Friday 17:00 → Sunday 17:00 New York removed). 15-minute and H1 / H4 candles are built
+from them. No volume. **Design period 2020-04-01 → 2023-06-30, check period 2023-07-01 → 2026-12-08.** 2020-03 is
+used only to warm indicators up. Decisions need both periods.
+
+**Costs (Pepperstone Razor, MT5).** Spread 0.2 pip average (Pepperstone's own table) + commission $3.50 per lot per
+side ($7 round trip = 0.7 pip) = **0.9 pip per trade** default; **1.5 pip** stress case (wider spreads at the open,
+news and slippage). 1 pip = 0.0001; at 0.04 lot one pip is $0.40, so $5 = 12.5 pips and $10 = 25 pips.
+Prices are Twelve Data's (mid) quotes; the cost is subtracted once per trade.
+
+**Clock.** Sessions in New York time (Philippine time shown in reports): Asia 19:00–02:00, London 02:00–08:00 (the
+"London open" hour 02:00–03:00 = 15:00–16:00 PHT in winter), London / New York overlap 08:00–12:00, New York
+afternoon 12:00–17:00, rollover 17:00–19:00 (thin). The forex day rolls at 17:00 New York; Fridays end at 17:00.
+
+**Common trade rules (all setups unless stated).** Entry at the close of the signal candle; stop as the setup
+defines, never closer than 3 pips (wider kept); **target 1.5R; time stop 12 candles (1 hour)** at that candle's close;
+stop counted first if stop and target are inside the same candle; no trade opens in the last hour before the Friday
+close; one trade at a time per setup and side. Results: trades, win %, mean R net of cost, 95 % range, profit
+factor, worst drawdown (R), trades a day, mean pips net, **$ per trade and $ per hour of the London + New York
+window (02:00–12:00 NY) at 0.04 lot**, by period, by session and by year. Variants reported but adopted only by
+the rule below: target 1R and 2R, time stop 6 and 24 candles, cost 1.5 pip.
+
+**H1 trend (used where stated).** H1 candles from the 5-minute candles (clock hours), EMA20 / EMA50 of H1 closes;
+up = H1 close > EMA50 and EMA20 > EMA50 (down mirrored); a closed H1 candle counts from the 5-minute candle that
+ends it. **5-minute indicators:** ATR(14) Wilder, EMA 9 / 21 / 50, Bollinger(20, 2).
+
+**Q0 How GBPUSD moves (descriptive, no decision).**
+* Range of each H1 candle (pips) by hour (New York and PHT) and session; share of hours whose range ≥ 12.5 and
+  ≥ 25 pips; the "perfect trade" per hour = max(high − open, open − low) − 0.9 pip and the share ≥ 12.5 / 25.
+* Daily range; Asian range (19:00–02:00 NY); share of days London (02:00–08:00) breaks the Asian high, the low,
+  both, neither.
+* Speed: share of 5-minute candles ≥ 5 pips; time for a 10-pip move from each session start.
+* Consistency: lag-1 autocorrelation of 5-minute, 15-minute and 1-hour returns per session (positive = moves tend
+  to continue, negative = they tend to reverse); efficiency ratio ER(12) = |close − close[12]| ÷ sum of |close
+  changes| over 12 candles.
+* Fakeouts: for breaks of (a) the Asian high / low during 02:00–05:00 NY, (b) the previous day's high / low,
+  (c) the 24-candle (2-hour) high / low, (d) round numbers 00 / 50: the share where price closes back on the other
+  side within 6 candles (fakeout rate), and the median and 75th percentile of how far it went beyond the level
+  before returning (pips), per session and period.
+
+**Q1 "Breakout about to happen" (squeeze warning).** Squeeze = Bollinger(20, 2) width on 5 m in its lowest 20 % of the
+last 100 candles **and** the last 12 candles' range ≤ 1.0 × the median 12-candle range of the same clock hour over
+the previous 20 days. Measured: the probability that the next 12 candles' range ≥ 1.5 × that hour's median
+(an expansion), after a squeeze vs all candles of the same hour; the share of expansions that go with the H1
+trend; and the fakeout rate of the first 24-candle break after a squeeze vs other 24-candle breaks.
+**The warning goes into the map only if** a squeeze raises the expansion probability by ≥ 10 percentage points in
+both periods; it is a direction-free warning unless the with-trend share is ≥ 60 % in both periods.
+
+**Q2 Setups (5 m, both sides, long rules shown; shorts mirrored).**
+* **S1 PULLBACK** — H1 up; EMA21 > EMA50 on 5 m; a candle's low ≤ EMA21 within the last 3 candles; the signal candle
+  closes above the previous candle's high and above EMA21. Stop = lowest low of the last 4 candles − 0.1·ATR.
+* **S2 RALLY** — H1 up; a candle with body ≥ 1.0·ATR, close in the top 25 % of its range, close > highest high of
+  the previous 12 candles. Stop = that candle's low − 0.1·ATR.
+* **S3 BREAKOUT** — H1 up; close > highest high of the previous 24 candles (2 hours) after at least 12 candles
+  without a new 24-candle high. Stop = max(level − 1.0·ATR, lowest low of the last 6 candles − 0.1·ATR)
+  (whichever is closer to entry, then the 3-pip minimum).
+* **S4 RETEST** — after an S3 breakout of level L (signal or not), within the next 12 candles: a candle's low ≤ L +
+  0.2·ATR and it closes > L (first time only). Stop = that candle's low − 0.2·ATR.
+* **S5 LONDON BREAKOUT** — no H1 condition; the first 5-minute close above the Asian high (19:00–02:00 NY) between
+  02:00 and 05:00 NY; Asian range must be 10–60 pips. Stop = the Asian midpoint; exit at 1.5R, stop, or 12:00 NY
+  (this setup has no 1-hour time stop).
+* **S6 ASIAN FAKEOUT (Judas swing)** — between 02:00 and 05:00 NY a candle trades ≥ 0.1·ATR below the Asian low and,
+  within 6 candles, a candle closes back above the Asian low → long. Stop = lowest low since the break − 0.1·ATR;
+  target 1.5R; exit by 12:00 NY. (The high side mirrored → short.) First signal per day and side only.
+* **S7 SN1 PORT (15 m)** — the gold rulebook's SN-15 exactly as frozen (Addendum P final model: H1 state, pools,
+  sweep → reclaim → BOS → HL → trigger, stop X − 0.25·ATR, 3R, day-end exit, window 18:00–08:00 NY) run by
+  `xauval/sp2.py` on GBPUSD 15-minute candles with the 17:00–18:00 New York rollover hour removed (so the gold engine's
+  day, 18:00 → 17:00, applies unchanged); cost 0.9 pip. Reported also without the time window.
+Labels measured on S1–S4 (never gates unless they pass the gate rule): **consistent** = ER(12) ≥ 0.30 at entry,
+**fast** = the last 3 candles' range ≥ 1.5·ATR, **squeeze before** (Q1 in the last 12 candles), **London + NY window**
+(02:00–12:00 NY), **near a round number** (entry within 3 pips of a 00 / 50 level against the trade).
+Gate rule (same as Addendum P): a label becomes a gate if mean R with it ≥ mean R without it + 0.05 in both periods
+and it keeps ≥ 40 % of the trades.
+
+**Random baseline.** For each setup, random 5-minute candles in the same H1 trend state, the same sessions and the
+same side, with the setup's own stop distances drawn in ATR units from its trades, the same target / time stop and
+cost (20 random trades per real trade, fixed seed 20261208). Welch t of the setup against its baseline per period.
+
+**Decision rule (frozen).** A setup becomes a **SIGNAL** (on by default in the Signals script) only if, at 0.9 pip
+cost, its mean R > 0 in **both** periods with ≥ 100 trades in each, its t against random ≥ 2.0 in the check period,
+and its mean R at 1.5-pip cost is ≥ 0 over the whole sample. A setup that fails is shown, if at all, as a grey
+**PRACTICE** mark (off by default) carrying its tested numbers. A target / time-stop variant replaces the default
+only if it raises mean R by ≥ 0.05 in both periods. If no setup passes, the Signals script says so in its table and
+shows practice marks only; nothing is tuned after the results to make something pass.
+
+**Q3 The $5–10 an hour check.** From Q0 and Q2: the share of London + NY hours in which even a perfect trade made
+≥ 12.5 / 25 pips; the setups' actual net $ per hour of that window at 0.04 lot; the lot size each passing setup
+would need for $5 an hour on average, and its worst drawdown in $ at that size against a $60 balance.
+
+**Map content (not backtested, labelled so).** Sessions in PHT, the Asian range box, previous day high / low, round
+numbers 00 / 50, 24-candle high / low, the squeeze warning (only if Q1 passes), the H1 trend, a speed / consistency
+meter (ATR in pips, ER(12)), and the fakeout rates from Q0 as text. No signals in the map.
