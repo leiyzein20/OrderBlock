@@ -175,3 +175,31 @@ about 98–99 % of a 24 × 5 week. Gaps longer than 30 minutes: Christmas / New 
 feed reopens on Sunday at 18:00–19:00 New York instead of 17:00 (rollover hours, never traded in the study); besides
 those, 50 holes: 35 of 35 minutes to 2 hours, 9 of 2–6 hours (largest 4 h 40 m, 2021-04-15 05:00 UTC) and 6 holiday
 closures of more than 6 hours (Christmas and New Year 2023–2026). Used only by `run_gbp.py` (`reports/gbp_study.md`).
+
+## gbpusd_oanda_m5_utc.csv (Addendum R, the untouched 2010–2020 test period)
+
+Oanda GBP/USD 1-minute candles (open, high, low, close, tick count) from the public repository
+[FutureSharks/financial-data](https://github.com/FutureSharks/financial-data) (`pyfinancialdata/data/currencies/oanda/
+GBP_USD/<year>/oanda-GBP_USD-<year>-<month>.csv`, 185 monthly files, 2005-01 → 2020-05-14), fetched on 2026-12-08 with
+a sparse `git clone` of that folder (Hugging Face and Dukascopy could not be reached from this machine; Twelve Data's
+GBP/USD 5-minute history starts on 2020-03-19). Timestamps are UTC (the week opens Sunday 22:00 UTC in the northern
+winter = 17:00 New York). The repository does not say whether the prices are bid or mid. Not committed; rebuild with:
+
+```
+git clone --depth 1 --filter=blob:none --sparse https://github.com/FutureSharks/financial-data.git repo
+git -C repo sparse-checkout set pyfinancialdata/data/currencies/oanda/GBP_USD
+python3 research/tools/oanda_merge.py --start 2005-01-01 --end 2020-05-15 -o research/data/gbpusd_oanda_m5_utc.csv \
+    repo/pyfinancialdata/data/currencies/oanda/GBP_USD
+```
+
+5,458,319 one-minute rows → 1,143,430 five-minute candles (weekend Friday 17:00 → Sunday 17:00 New York removed),
+2005-01-02 22:00 → 2020-05-14 07:55 UTC; 73,800–74,900 candles per full year (about 99.6 % of a 24 × 5 week);
+52 weekday gaps longer than 30 minutes, 23 longer than 4 hours (holidays).
+
+Checked against Twelve Data where both exist (2020-03-18 → 2020-05-14, 11,645 candles at the same timestamps): same
+clock (5-minute return correlation 0.84 at lag 0, 0.13 / −0.02 at lags ±1); opens agree (median difference 0.0 pip);
+Oanda's 5-minute highs are higher and lows lower (median +0.5 / −0.7 pip; median candle range 6.8 vs 5.0 pips in those
+crash weeks), so tight stops are hit somewhat more often on Oanda prices. Typical ranges by year are similar to the
+Twelve Data years: median 5-minute range 3.3–5.6 pips in 2012–2019 (2.9–5.0 in 2021–2026), median daily range
+80–128 pips (72–113). These range checks are the only statistics computed on the Oanda data before Addendum R was
+frozen; no setup, warning or time-of-day result was looked at.

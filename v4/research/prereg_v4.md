@@ -745,3 +745,86 @@ would need for $5 an hour on average, and its worst drawdown in $ at that size a
 **Map content (not backtested, labelled so).** Sessions in PHT, the Asian range box, previous day high / low, round
 numbers 00 / 50, 24-candle high / low, the squeeze warning (only if Q1 passes), the H1 trend, a speed / consistency
 meter (ATR in pips, ER(12)), and the fakeout rates from Q0 as text. No signals in the map.
+
+## Addendum R — GBPUSD wider search: fade scalps, day trades, time-of-day effects, close-the-trade warnings, and an untouched 2010–2020 test (frozen 2026-12-08, before any outcome statistic of this addendum)
+
+Addendum Q found no 5-minute setup that made money after costs. The user asks for a wider search ("scalping and day
+trading … until you find a profitable setup") and for a warning to close an open trade when the setup is invalidated
+or the target looks unlikely. Searching many ideas on the same data until one looks good would find luck, not an
+edge, so this addendum fixes the whole search in advance and adds a **test period nobody has looked at**.
+
+**Data and periods.** Discovery = the Addendum Q data (Twelve Data, design 2020-04-01 → 2023-06-30, check
+2023-07-01 → 2026-12-08); already seen in Q, used here to choose. **Holdout = Oanda GBP/USD 2010-01-01 → 2020-03-18**
+(`data/gbpusd_oanda_m5_utc.csv`, see data/README.md; only range statistics were computed on it before this was
+written). 2009 and earlier are used only to warm indicators up. The holdout is run **once**, after every choice below
+has been made on discovery data and written into the report.
+
+**Common rules.** As Addendum Q: entry at the signal candle's close; stop never closer than 3 pips; stop counted
+first if stop and target fall in the same candle; no entry in the last hour before the Friday close; one trade at a
+time per family and side; cost 0.9 pip a trade (stress 1.5 pip), applied to holdout trades too (today's Razor costs).
+H1 trend as in Q. **H4 trend:** 4-hour candles of the forex day (blocks starting 17:00, 21:00, 01:00, 05:00, 09:00,
+13:00 New York) from the 5-minute candles, EMA20 / EMA50 of their closes, up = close > EMA50 and EMA20 > EMA50; a
+closed H4 candle counts from the 5-minute candle that ends it. All families run on 5-minute candles; long rules
+shown, shorts mirrored.
+
+**Families.**
+* **R1 FADE (scalp, 02:00–12:00 NY).** Watched levels above price: the 2-hour high (highest high of the previous 24
+  candles), the day's Asian high (from 02:00 NY), the previous forex day's high, and a round 00 / 50 level. Break = a
+  candle closes above the level (for a round level: the previous close was below it). Fake = within the next 6
+  candles a candle closes back below that level → **short** at that close (first time per break). Stop = highest high
+  from the break candle to the entry candle + 0.1·ATR. If several levels signal on the same candle: one trade, stop
+  from the earliest of those breaks. Time stop 12 candles. Variants: target 1R / 1.5R / 2R × {any H1 state, H1 trend
+  in the trade's direction}.
+* **R2 BAND FADE (scalp).** Previous candle closed below the lower Bollinger band (20, 2), this candle closes back
+  above it → long. Stop = lowest low of the last 3 candles − 0.1·ATR. Time stop 12 candles. Variants: target = the
+  middle band at entry (trade skipped if that is less than 0.5R away) / 1R / 1.5R × session {Asia 19:00–01:00 NY,
+  London + NY 02:00–12:00 NY}.
+* **R3 TREND PULLBACK DAY TRADE.** H4 up and H1 up; the candle's low ≤ the H1 EMA20 (value of the last closed H1
+  candle) and it closes above it, close > open; 02:00–11:00 NY; first signal per day and side. Stop = lowest low of
+  the last 12 candles − 0.1·ATR. Exit at target or the 16:55 NY candle's close. Variants: target 1.5R / 2R / 3R.
+* **R4 PREVIOUS-DAY BREAKOUT DAY TRADE.** H4 up; the first close above the previous forex day's high between 02:00 and
+  11:00 NY. Stop = lowest low of the last 12 candles − 0.1·ATR. Exit at target or 16:55 NY. Variants: 1.5R / 2R / 3R.
+* **R5 LONDON MOVE → NEW YORK (day, time-based).** London move = close of the 07:55 candle − open of the 02:00 candle
+  (NY). If |move| ≥ 20 pips, enter at the 07:55 candle's close; stop 20 pips; no target; exit at the close of the
+  candle before X. Variants: direction {same as London, opposite} × X {10:00, 12:00, 16:00 NY}.
+* **R6 HOUR DRIFT (time-based).** For each New York hour, the mean of (hour close − hour open) in pips with its t,
+  per discovery period. Hours with |t| ≥ 2.5 in both design and check, same sign, are traded: enter at the previous
+  candle's close, exit at the hour's last close, direction = that sign, stop 15 pips, no target. One variant per
+  qualifying hour; no qualifying hour = no candidate.
+* **R7 FIX FLOWS (time-based, from the cited papers: the US dollar tends to strengthen in the hours before the big
+  fixings and weaken after them).** Legs (each a variant): GBPUSD short in the 1 h / 2 h before the 16:00 London fix;
+  long in the 1 h / 2 h after it; short in the hour before the Tokyo fix (09:55 Tokyo), long in the hour after it.
+  Stop 10 pips, no target, exit at the leg's end.
+* **Info only (cannot become signals here):** Q's S1–S6 (adopted versions) and S7 (SN1 port) are also run on the
+  holdout and reported.
+
+**Random baseline** (R1–R4): as Q (same side, trend state the family uses, session, period; stop sizes drawn in ATR
+units from the trades; same exits; 20 per trade; seed 20261208). Time-based families (R5–R7) are judged against zero.
+
+**Choice of variant (discovery only, before the holdout).** Per family, the variant with the highest
+min(design mean R, check mean R) at 0.9 pip; ties → the first listed. R6 takes every qualifying hour.
+
+**Discovery pass.** Mean R > 0 at 0.9 pip in design and in check, with ≥ 100 trades in each (≥ 60 for R3, R4, R5,
+R6, R7); check-period t ≥ 2 against random (R1–R4) or against zero (R5–R7); discovery mean R ≥ 0 at 1.5 pip.
+
+**Holdout pass (run once).** Mean R > 0 at 0.9 pip with **t against zero ≥ 2.6** (stricter because about ten
+candidates go to the holdout); mean R ≥ 0 at 1.5 pip; mean R > 0 in at least 6 of the 10 years 2010–2019.
+
+**Decision.** **SIGNAL** = discovery pass **and** holdout pass → a BUY / SELL in the Signals script, on by default,
+with its tested numbers. Everything else stays a grey practice mark, off by default. Nothing is re-tuned after the
+holdout; if nothing passes, the report and the script say so.
+
+**Close-the-trade warnings (tested on every trade of R1–R4's chosen variants and S1–S6, pooled, per period:
+design, check, holdout).** While a trade is open, the first candle on which:
+* **W1 H1 FLIP** — the closed-H1 trend state turns against the trade (down for a long);
+* **W2 SIGNAL CANDLE BROKEN** — a close below the signal candle's low;
+* **W3 STRONG CANDLE AGAINST** — a candle closes down with body ≥ 1·ATR;
+* **W4 NO PROGRESS** — after 6 candles (scalps) or 12 candles (R3, R4) the best price so far is below entry + 0.5R;
+* **W5 GAVE BACK** — price had reached + 1R and a candle closes at or below entry.
+For each warning: mean R of closing at that candle's close minus mean R of holding to the normal exit, over trades
+where it fired before the exit, and the share of those trades that still reached the target. A warning becomes
+**CLOSE NOW** if closing beats holding by ≥ 0.05 R in design, check **and** holdout with ≥ 200 warned trades in each;
+otherwise it is shown as **WATCH** with its measured "still reached the target" %.
+
+**$ check.** For any SIGNAL: trades a day, net $ a day and per London + NY hour at 0.04 lot, the lot needed for $5 an
+hour, and its worst drawdown in $ at that lot against a $60 balance.
