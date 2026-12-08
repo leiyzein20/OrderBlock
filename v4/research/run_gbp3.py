@@ -419,7 +419,8 @@ def stats(d, cost=COST, swap=SWAP):
                 pf=float(gw / gl) if gl > 0 else None, ddR=dd, dd_pips=ddp, net_pips=float(netp.mean()),
                 med_stop=float(d["rp"].median()), bars=float(d["bars"].mean()) if "bars" in d else None,
                 nights=float(d["nights"].mean()), swapR=float((swap * d["nights"] / d["rp"]).mean()),
-                lose_run=int(best))
+                lose_run=int(best), grossR=float((d["pips"] / d["rp"]).mean()),
+                costR=float(((cost + swap * d["nights"]) / d["rp"]).mean()))
 
 
 def months(periods, p):
@@ -658,6 +659,41 @@ def _cell(st):
     return f"{st['n']} · {_r(st['meanR'])}" if st.get("n") else "0"
 
 
+def reading(res):
+    """Plain-English reading, numbers pulled from the results."""
+    T = res["tf"]
+
+    def hv(tf, fam, k="meanR"):
+        return T[tf]["holdout"][fam]["all"].get(k)
+
+    def row(tf, fam, var):
+        return next(r for r in T[tf]["rows"] if r["family"] == fam and r["variant"] == var)
+
+    one = [T["1m"]["holdout"][f]["all"] for f in T["1m"]["holdout"]]
+    stops_1h_up = [T[tf]["holdout"][f]["risk_pct"] for tf in ("1h", "4h", "1D") for f in T[tf]["holdout"]
+                   if T[tf]["holdout"][f]["all"].get("n")]
+    r4 = row("4h", "T2", "trailing 10-candle low")
+    L = ["## What this means in plain words", ""]
+    L.append(f"* **1-minute scalping:** every setup lost about {min(-a['meanR'] for a in one):.2f}–"
+             f"{max(-a['meanR'] for a in one):.2f} R a trade in 2018–2020. Before costs they were close to zero "
+             f"({', '.join(_r(a['grossR'], 2) for a in one)} R); the 0.9-pip cost is about a quarter of a 3–4 pip stop, "
+             "so costs alone sink it.")
+    L.append(f"* **15-minute to 1-hour:** smaller losses, still not an edge. The best holdout result was the 1-hour "
+             f"breakout with a 3R target ({_r(hv('1h', 'T2'))} R, t {_r(hv('1h', 'T2', 't0'), 1)}) — "
+             "a result that size happens by luck often.")
+    L.append(f"* **4-hour:** the breakout with a trailing exit looked good in discovery ({_r(r4['design']['meanR'])} R "
+             f"and {_r(r4['check']['meanR'])} R) but it did not beat random entries clearly enough "
+             f"(t {_r(r4['random']['check']['t'], 1)}, needs 2.0) and in 2020–2026 it lost "
+             f"({_r(hv('4h', 'T2'))} R).")
+    ds = [T["1D"]["holdout"][f]["all"]["med_stop"] for f in T["1D"]["holdout"] if T["1D"]["holdout"][f]["all"].get("n")]
+    L.append(f"* **Daily:** too few trades to tell (about 1 a month or fewer), and the median stops are "
+             f"{min(ds):.0f}–{max(ds):.0f} pips.")
+    L.append(f"* **Money:** on 1-hour candles and above, one trade at the smallest lot (0.01) risks "
+             f"{min(stops_1h_up):.1f}–{max(stops_1h_up):.1f} % of a $60 account. 1 % risk would need a lot smaller "
+             "than 0.01, which the broker does not allow.")
+    return "\n".join(L)
+
+
 def write_md(res, path):
     L = []
     w = L.append
@@ -699,6 +735,22 @@ def write_md(res, path):
               f"{'yes' if dp else 'no'} | {'pass' if h['pass'] else 'fail'} | {'**SIGNAL**' if h['signal'] else '–'} |")
     w("")
     w("Holdout pass = mean R > 0, t ≥ 2.6, stress mean R ≥ 0, and mean R > 0 in at least 60 % of its years.")
+    w("")
+    w("## Before and after costs (holdout)")
+    w("")
+    w("Before costs = the price move alone, in R. Costs = spread + commission (0.9 pip) + swap, in R of each trade's "
+      "own stop. A small stop makes the same 0.9 pip a bigger share of the risk.")
+    w("")
+    w("| Timeframe | Setup | Median stop (pips) | Before costs (R) | Costs (R) | After costs (R) |")
+    w("|---|---|---|---|---|---|")
+    for tf, T in res["tf"].items():
+        for fam, h in T["holdout"].items():
+            a = h["all"]
+            if a.get("n"):
+                w(f"| {tf} | {fam} {FAMNAME[fam]} | {a['med_stop']:.1f} | {_r(a.get('grossR'))} | "
+                  f"{_r(-a['costR']) if a.get('costR') is not None else '–'} | {_r(a['meanR'])} |")
+    w("")
+    w(reading(res))
     w("")
     w("## Discovery — every variant")
     w("")

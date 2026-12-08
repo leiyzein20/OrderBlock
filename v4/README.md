@@ -24,6 +24,30 @@ The two GBP scripts go on a **separate GBPUSD chart** (the limit is per chart), 
 > estimate). If a red error appears, copy the **whole line with its number** (for a size error, the exact token
 > count it prints), say which script, and send it.
 
+## GBPUSD on other timeframes (8 Dec 2026) — `research/reports/gbp_timeframes.md`
+
+You asked not to stop at 5 minutes. Five common setups were written once in candles and run on **1-minute, 15-minute,
+30-minute, 1-hour, 4-hour and daily** charts (rules frozen first: `research/prereg_v4.md` Addendum S): **T1** pullback
+in the higher-timeframe trend, **T2** 20-candle breakout (trend following, trailing or 3R exit), **T3** fakeout fade,
+**T4** Bollinger-band fade, **T5** EMA50/200 cross (1 h and up). Costs now include **overnight swap** (assumed 0.5 pip
+a night, Wednesday ×3). Each timeframe was chosen on one stretch of data and judged once on a stretch kept aside:
+1 m on Oanda 2010–2017 → 2018–2020; 15 m / 30 m / 1 h on 2020–2026 → Oanda 2010–2020; 4 h / daily on 2006–2020 →
+2020–2026.
+
+* **Result: nothing passed, on any timeframe.** 0 of 45 versions passed discovery; 0 of 27 chosen versions passed
+  the kept-aside test. Nothing new goes into the scripts.
+* **1-minute:** every setup lost about 0.23–0.27 R a trade. Before costs they were near zero; the 0.9-pip cost is a
+  quarter of a 3–4-pip stop.
+* **15 m – 1 h:** smaller losses; the best kept-aside result was the 1-hour breakout with a 3R target, +0.03 R
+  (t 0.8 — luck-sized).
+* **4 h:** the trailing breakout looked good in 2006–2020 (+0.10 and +0.30 R) but did not beat random entries clearly
+  and lost in 2020–2026 (−0.11 R).
+* **Daily:** about one trade a month or fewer — too few to tell; median stops 81–267 pips.
+* **Money:** on 1 h and above, one trade at the smallest lot (0.01) risks 3.7–44.5 % of $60, so 1 % risk is not
+  possible there with this balance.
+* Engine checks: about 1,800 trades re-simulated by a separate plain loop (0 mismatches), higher-timeframe candles
+  always closed before use, swap nights and entry rules recomputed independently (0 differences).
+
 ## GBPUSD wider search (8 Dec 2026) — `research/reports/gbp_search.md`, Signals v1.1
 
 You asked for more: keep looking until something works, cover scalping **and** day trading, and warn when an open

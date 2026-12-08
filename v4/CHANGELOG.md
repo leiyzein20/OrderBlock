@@ -1,5 +1,14 @@
 # Changelog
 
+## Addendum S — GBPUSD on 1 m, 15 m, 30 m, 1 h, 4 h and daily (research only, no script change)
+
+* Research: `research/run_gbp3.py`, `research/reports/gbp_timeframes.md` / `.json`; rules frozen first in
+  `research/prereg_v4.md` Addendum S; new 1-minute data `research/data/gbpusd_oanda_m1_utc.csv`
+  (`research/tools/oanda_merge.py --minutes 1`). Setups T1–T5 on six timeframes with spread + commission + overnight
+  swap; 45 versions, 27 chosen and run once on kept-aside data. None passed discovery, none passed the kept-aside
+  test, so no script changes. Engine: candles per timeframe on the forex day, closed higher-timeframe trend, stops
+  filled at the open after gaps, rollover counting; checked by a separate plain loop (0 mismatches in ~1,800 trades).
+
 ## GBPUSD Signals v1.1 — warnings and D7; Addendum R wider search
 
 * Research: `research/run_gbp2.py`, `research/reports/gbp_search.md` / `.json`; rules frozen first in
